@@ -1,6 +1,7 @@
 # QuadSync
 
 **The FPV Video Editing & Synchronization Tool.**
+
 [![Discord](https://img.shields.io/badge/Discord-Join%20our%20Community-5865F2?logo=discord&logoColor=white)](DEIN_DISCORD_LINK)
 
 [![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logo=windows&logoColor=white)](DEIN_GITHUB_RELEASE_LINK)
