@@ -1,6 +1,6 @@
 # QuadSync
 <p align="center">
-  <img src="logo.png" width="70" alt="QuadSync Logo">
+  <img src="icon.ico" width="70" alt="QuadSync Logo">
 </p>
 
 
