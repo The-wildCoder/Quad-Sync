@@ -4,7 +4,7 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20our%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/kyX6gSB6MU)
 
-[![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logo=windows&logoColor=white)](DEIN_GITHUB_RELEASE_LINK)
+[![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logo=windows&logoColor=white)](https://github.com/The-wildCoder/Quad-Sync/releases)
 
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial-blue)](LICENSE)
 
