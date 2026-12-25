@@ -1,5 +1,5 @@
 // Pure logic: layouts, audio sync, FFmpeg export graph.
-const LAYOUTS = { side: 'Main + side', pip: 'Picture in picture', split: 'Equal split', cut: 'Full screen + cutaways', stack: 'Action cam top + Stickcam bottom' };
+const LAYOUTS = { side: 'Main + side', pip: 'Picture in picture', split: 'Equal split', cut: 'Full screen + cutaways', stack: 'Gfil Profile' };
 
 function layout(clips, mode, tall) {
   const order = [...clips].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
@@ -154,7 +154,9 @@ function level(s) {
 // offset = seconds that the stick video starts after the drone video.
 function stickSync([lx, ly, rx, ry], loud, move) {
   const slow = m => Float32Array.from({ length: Math.floor(m.length / 4) }, (_, i) => m[i * 4]);
-  const pairs = [[loud, ly], [slow(move[0]), lx], [slow(move[1]), ry], [slow(move[2]), rx]].map(p => p.map(level));
+  const pairs = [[loud, ly], [slow(move[0]), lx], [slow(move[1]), ry], [slow(move[2]), rx]].map(p => p.map(level))
+    .filter(p => p[0].some(v => v)); // a silent DVR has no loudness to compare
+  if (!pairs.length) return { offset: 0, r: 0, ratio: 0, reliable: false };
   const na = Math.min(...pairs.map(p => p[0].length)), nb = lx.length, min = Math.max(200, Math.floor(Math.min(na, nb) / 2));
   if (Math.min(na, nb) < min) return { offset: 0, r: 0, ratio: 0, reliable: false };
   let size = 1; while (size < na + nb) size *= 2;
@@ -165,7 +167,7 @@ function stickSync([lx, ly, rx, ry], loud, move) {
     const cr = ar.map((v, i) => v * br[i] + ai[i] * bi[i]), ci = ai.map((v, i) => v * br[i] - ar[i] * bi[i]);
     fft(cr, ci, true);
     // Sign depends on how the camera looks at the sticks, so only the strength counts.
-    cr.forEach((v, i) => sum[i] += Math.abs(v) / size / 4);
+    cr.forEach((v, i) => sum[i] += Math.abs(v) / size / pairs.length);
   }
   const over = l => Math.min(nb, na - l) - Math.max(0, -l), at = l => sum[(l + size) % size] / Math.sqrt(over(l));
   let best = min - nb, score = -Infinity, second = 0;

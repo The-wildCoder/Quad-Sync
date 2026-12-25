@@ -98,6 +98,9 @@ input[data-k=br]{--track:linear-gradient(90deg,#000,#fff)}
 input[data-k=ct]{--track:linear-gradient(90deg,#808080,#808080 15%,#222 55%,#000 75%,#fff 75%)}
 input[data-k=sat]{--track:linear-gradient(90deg,#808080,#9a6a6a 20%,#c8a020 40%,#20c040 60%,#0090ff 80%,#e000ff)}
 input[data-k=temp]{--track:linear-gradient(90deg,#0066ff,#ddd 50%,#ff8800)}
+#exportBar{width:240px;height:12px;accent-color:#1cc4f7}#exportBar[hidden]{display:none}
+#layoutMenu{position:fixed;z-index:50;display:flex;gap:10px;align-items:flex-start;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+#layoutMenu[hidden]{display:none}#layoutMenu>div{display:flex;flex-direction:column;gap:4px}#layoutMenu button{text-align:left}#layoutMenu button[aria-pressed=true]{border-color:#1cc4f7}
 </style>
 <header>
 <img src="icon.png" alt="" width="32" height="32" ><strong>Quad Sync</strong>
@@ -112,7 +115,7 @@ input[data-k=temp]{--track:linear-gradient(90deg,#0066ff,#ddd 50%,#ff8800)}
 <select id="fps"><option>30</option><option selected>60</option><option>120</option></select>
 <select id="codec"><option value="h264">H.264</option><option value="h265">H.265</option></select>
 <label><input id="mbps" type="number" value="20" min="1"> Mbps</label>
-<button id="export">Export MP4</button><button id="cancel">Cancel export</button>
+<button id="export">Export MP4</button><button id="cancel">Cancel export</button><progress id="exportBar" max="1" value="0" hidden></progress>
 </footer>
 <div id="tl"></div>
 <script src="core.js"></script>
@@ -120,7 +123,7 @@ input[data-k=temp]{--track:linear-gradient(90deg,#0066ff,#ddd 50%,#ff8800)}
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
-let clips = [], T = 0, playing = false, prev = 0, busy = false, sel = null, even = false;
+let clips = [], T = 0, playing = false, prev = 0, busy = false, sel = null, even = false, preset = null;
 const tall = () => $('#format').value === 'tall';
 const say = (m, warn) => { $('#msg').textContent = m; $('#msg').classList.toggle('warn', !!warn); };
 // Quintic smootherstep: speed and acceleration are zero at both ends.
@@ -142,7 +145,10 @@ const total = () => clips.length ? Math.max(...clips.map(c => span(c)[1])) - t0(
 for (const [v, n] of Object.entries(LAYOUTS)) $('#mode').add(new Option(n, v));
 
 const rank = c => ({ 'Action cam': 0, DVR: 2 })[c.role] ?? 1;
-const defaults = c => { c.fit = c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain'; c.mute = c.role === 'DVR'; if ($('#mode').value === 'stack') c.fit = 'cover'; };
+const defaults = c => { c.fit = c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain'; c.mute = c.role === 'DVR'; if ($('#mode').value === 'stack') c.fit = 'cover';
+  const { x, y, w, h, ...look } = preset?.roles[c.role] || {};
+  Object.assign(c, look);
+  if (c.v) applyGrade(c); };
 function reorder() { clips.sort((a, b) => rank(a) - rank(b)); clips.forEach((c, i) => c.main = !i); arrange(); }
 function role(name, m) {
   if (/dvr|fpv|goggle|\.avi$/i.test(name) || m.h <= 576) return 'DVR';
@@ -151,6 +157,7 @@ function role(name, m) {
   return 'Other';
 }
 async function add(paths) {
+  const before = clips.length;
   for (const p of paths) {
     try {
       const m = await ipc.invoke('probe', p), name = p.split(/[\\/]/).pop();
@@ -160,6 +167,7 @@ async function add(paths) {
     } catch (e) { say(`Could not import ${p}: ${e.message}`); }
   }
   reorder();
+  if (preset?.autoSync && clips.length > before) askRoles();
 }
 let gradeOpen = false, grades = 0;
 function applyGrade(c) {
@@ -218,9 +226,16 @@ function fit() {
   }));
 }
 function arrange() {
+  window.syncLayoutLabel?.();
   if (clips.length && !clips.some(c => c.main))
     (clips.find(c => c.role === 'Action cam') || clips[0]).main = true;
-  fit(); layout(clips, $('#mode').value, tall()); cards(); place(); timeline();
+  fit(); layout(clips, $('#mode').value, tall());
+  // Box positions saved in the preset win over the standard layout.
+  if (preset?.mode === $('#mode').value) for (const c of clips) {
+    const p = preset.roles[c.role];
+    if (p && clips.filter(o => o.role === c.role).length === 1) Object.assign(c, { x: p.x, y: p.y, w: p.w, h: p.h });
+  }
+  cards(); place(); timeline();
 }
 function place() {
   for (const c of clips) Object.assign(c.el.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%', zIndex: c.z }), c.v.style.objectFit = c.fit;
@@ -423,8 +438,9 @@ async function sync() {
 }
 // The user marks both stick tips once; they are then followed through the whole video.
 function pickSticks(c) {
-  const drone = clips.find(o => o !== c && o.main && o.role !== 'Handcam') || clips.find(o => o.role === 'Action cam' && o !== c);
-  if (busy || !drone?.audio) return say('Stick sync needs an action cam video with sound.', true);
+  const drone = clips.find(o => o !== c && o.main && o.role !== 'Handcam') || clips.find(o => o.role === 'Action cam' && o !== c)
+    || clips.find(o => o !== c && o.role !== 'Handcam');
+  if (busy || !drone) return say('Stick sync needs a drone video (action cam or DVR).', true);
   const dlg = document.createElement('dialog'), pts = [];
   dlg.innerHTML = `<p></p><div style="position:relative"><video muted style="display:block;max-width:80vw;max-height:65vh;cursor:crosshair"></video></div>
     <input type="range" min="0" max="${c.dur}" step=".04" value="0" style="width:100%"><button>Cancel</button>`;
@@ -442,7 +458,7 @@ function pickSticks(c) {
     dlg.close();
     guard(() => locked(async () => {
       say('Analyzing stick movements… this can take a few minutes.');
-      const r = await ipc.invoke('stick-sync', c.path, drone.path, pts, +seek.value), offset = drone.offset + r.offset;
+      const r = await ipc.invoke('stick-sync', c.path, drone.path, pts, +seek.value, drone.audio), offset = drone.offset + r.offset;
       if (r.reliable) { c.offset = offset; even = true; T = 0; c.sync = { state: 'ok', text: `Synchronized to ${drone.name} by stick movements. Please check in the preview.` }; }
       else c.sync = { state: 'warn', guess: r.r ? offset : undefined, text: `Unreliable stick match.${r.r ? ` Best guess ${offset.toFixed(2)} s.` : ''}` };
       // The drone video is what the sticks were matched to, so it is no longer unsynchronized.
@@ -474,8 +490,11 @@ async function guard(fn) {
 $('#add').onclick = () => guard(async () => add(await ipc.invoke('open')));
 $('#auto').onclick = () => guard(async () => {
   if (!clips.length) await add(await ipc.invoke('open'));
-  if ($('#mode').value !== 'stack') $('#mode').value = 'side';
+  if ($('#mode').value !== 'stack' && !preset) $('#mode').value = 'side';
   await locked(async () => { even = false; arrange(); await sync(); even = true; fit(); cards(); timeline(); T = 0; });
+  // A handcam is matched by its stick movements; the dialog opens right after the other videos are done.
+  const hand = clips.find(c => c.role === 'Handcam');
+  if (hand) setTimeout(() => pickSticks(hand));
 });
 $('#mode').onchange = () => {
   if ($('#mode').value === 'stack') {
@@ -495,12 +514,14 @@ $('#export').onclick = () => guard(async () => {
   const duration = total();
   o.out = await ipc.invoke('save-path', data.map(c => c.path));
   if (!o.out) return;
-  o.overlay = await SponsorUI.render(o, duration, p => say(`Preparing sponsor frames ${Math.round(p * 100)}%`));
-  try { say('Exported ' + await ipc.invoke('export', data, { ...o, overlay: o.overlay && [...o.overlay] })); }
-  finally { SponsorUI.cleanup(o.overlay); }
+  $('#exportBar').value = 0; $('#exportBar').hidden = false;
+  try {
+    o.overlay = await SponsorUI.render(o, duration, p => say(`Preparing sponsor frames ${Math.round(p * 100)}%`));
+    say('Exported ' + await ipc.invoke('export', data, { ...o, overlay: o.overlay && [...o.overlay] })); }
+  finally { $('#exportBar').hidden = true; SponsorUI.cleanup(o.overlay); }
 });
 $('#cancel').onclick = () => { SponsorUI.cancel(); ipc.invoke('cancel'); };
-ipc.on('progress', (_, p) => say(`Exporting ${Math.round(p * 100)}%`));
+ipc.on('progress', (_, p) => { $('#exportBar').hidden = false; $('#exportBar').value = p; say(`Exporting ${Math.round(p * 100)}%`); });
 ondragover = e => e.preventDefault();
 ondrop = e => {
   e.preventDefault();
@@ -516,3 +537,5 @@ timeline();
 requestAnimationFrame(tick);
 </script>
 <script src="info.js"></script>
+<script src="presets.js"></script>
+<script src="layout-menu.js"></script>

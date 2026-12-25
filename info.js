@@ -1,6 +1,7 @@
 // An (i) next to every setting; hovering it explains what the setting does.
 (() => {
   const HELP = {
+    presets: 'Save your settings under a name and load them again.',
     auto: 'Synchronizes all videos and trims them to the same length.',
     mode: 'How the videos are arranged.',
     role: 'What kind of recording this is. Affects layout and sync.', main: 'The other videos are aligned to this one.',

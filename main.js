@@ -45,14 +45,15 @@ ipcMain.handle('features', async (_, p) => {
 });
 ipcMain.handle('motion', async (_, p) => motion(await run(FF, ['-v', 'error', '-i', p, '-t', '900', '-an',
   '-vf', 'fps=25,crop=iw*0.8:ih*0.7,scale=64:36:flags=area,format=gray', '-f', 'rawvideo', '-'])));
-ipcMain.handle('stick-sync', async (_, stick, drone, pts, at) => {
+ipcMain.handle('stick-sync', async (_, stick, drone, pts, at, sound = true) => {
   const grey = (p, vf) => run(FF, ['-v', 'error', '-i', p, '-t', '900', '-an', '-vf', vf, '-f', 'rawvideo', '-']);
   const sticks = track(await grey(stick, 'fps=25,scale=320:180,format=gray'), pts, Math.round(at * 25));
-  const b = await run(FF, ['-v', 'error', '-i', drone, '-t', '900', '-vn', '-af', 'aresample=async=1:first_pts=0', '-ac', '1', '-ar', '8000', '-f', 's16le', '-']);
+  const b = sound ? await run(FF, ['-v', 'error', '-i', drone, '-t', '900', '-vn', '-af', 'aresample=async=1:first_pts=0', '-ac', '1', '-ar', '8000', '-f', 's16le', '-']) : Buffer.alloc(0);
   const pcm = new Int16Array(b.buffer, b.byteOffset, b.length >> 1);
   const loud = Float32Array.from({ length: Math.floor(pcm.length / 320) }, (_, i) =>
     Math.log(100 + Math.sqrt(pcm.subarray(i * 320, i * 320 + 320).reduce((a, v) => a + v * v, 0) / 320)));
-  return stickSync(sticks, loud, motion(await grey(drone, 'fps=25,crop=iw*0.8:ih*0.7,scale=64:36:flags=area,format=gray')));
+  const move = motion(await grey(drone, 'fps=25,crop=iw*0.8:ih*0.7,scale=64:36:flags=area,format=gray'));
+  return stickSync(sticks, sound ? loud : new Float32Array(Math.floor(move[0].length / 4)), move);
 });
 // Loudness peaks for the audio tracks in the timeline, 50 per second.
 ipcMain.handle('wave', async (_, p) => {
