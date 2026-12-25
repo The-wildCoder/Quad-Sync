@@ -6,7 +6,7 @@
 
 <div align="center">
 
-**The FPV Video Editing & Synchronization Tool.**
+**FPV Video Editing & Synchronization Tool.**
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20our%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/kyX6gSB6MU)
 [![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logo=windows&logoColor=white)](https://github.com/The-wildCoder/Quad-Sync/releases)
