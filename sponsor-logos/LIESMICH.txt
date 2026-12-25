@@ -1,0 +1,2 @@
+Hier die Sponsor-Logos reinlegen (PNG, SVG oder WebP, am besten mit transparentem Hintergrund).
+Unterordner werden in der App zu Kategorien.

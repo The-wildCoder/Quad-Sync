@@ -1,0 +1,518 @@
+<!doctype html><meta charset="utf-8"><title>Quad Sync</title>
+<style>
+:root{color-scheme:dark;--bg:#15171b;--panel:#1d2025;--raised:#272b32;--hover:#30353e;--line:#343943;--text:#e8eaee;--dim:#969eab;--hot:#1cc4f7;--ok:#4cc38a;--bad:#ff6b5e;
+--hover-ease:cubic-bezier(.4,0,.2,1);--g2:ease;--fast:140ms;--slide:380ms;--r:6px}
+*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden;display:grid;grid:auto minmax(0,1fr) auto minmax(120px,26vh)/minmax(0,1fr) clamp(270px,26vw,360px);background:var(--bg);color:var(--text);font:13px/1.4 Inter,"Segoe UI",system-ui,sans-serif}
+header,footer{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);flex-wrap:wrap;border-bottom:1px solid var(--line)}
+footer{border-top:1px solid var(--line);border-bottom:0}
+button,select,input[type=number]{font:inherit;height:32px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:0 12px}
+button,select{cursor:pointer;transition:background-color var(--fast) var(--hover-ease),border-color var(--fast) var(--hover-ease),transform var(--fast) var(--g2)}
+button:hover,select:hover{background:var(--hover);border-color:#4a515e}button:active{transform:scale(.96)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:-2px}
+#auto,#export{background:var(--hot);border-color:var(--hot);color:#08141a;font-weight:600}#auto:hover,#export:hover{background:#55d3fa}
+select,::picker(select){appearance:base-select}
+select{align-items:center;min-height:32px;gap:8px}
+::picker(select){background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:4px;box-shadow:0 8px 24px #0008;opacity:0;translate:0 -6px;transition:opacity var(--fast) var(--g2),translate var(--fast) var(--g2),display var(--fast) allow-discrete,overlay var(--fast) allow-discrete}
+select:open::picker(select){opacity:1;translate:0 0}@starting-style{select:open::picker(select){opacity:0;translate:0 -6px}}
+option{padding:6px 10px;border-radius:4px;color:var(--text)}option:hover,option:focus{background:var(--hover)}
+input[type=number]{width:72px}input[type=range]{width:100%;accent-color:var(--hot);margin:4px 0;cursor:pointer}
+main{display:grid;place-items:center;container-type:size;min-height:0;min-width:0}
+#stage{position:relative;width:min(96cqw,170cqh);aspect-ratio:16/9;background:#000;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 12px 32px #0007}
+#stage.tall{width:min(96cqw,54cqh);aspect-ratio:9/16}
+.box{position:absolute;cursor:move}.box video{width:100%;height:100%;pointer-events:none}
+.box:hover{outline:2px solid var(--hot)}.grip{position:absolute;right:0;bottom:0;width:14px;height:14px;background:var(--hot);cursor:nwse-resize;opacity:0;transition:opacity var(--fast) var(--hover-ease)}.box:hover .grip{opacity:1}
+aside{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-left:1px solid var(--line)}
+.strip,.view{overflow:clip}.strip{border-bottom:1px solid var(--line);flex:none}.view{flex:1;min-height:0}
+.tabs,.track{display:flex;position:relative}
+/* Slide with 'left', not 'transform': dropdown menus are positioned from the layout and ignore transforms. */
+.track{height:100%;left:calc(var(--i) * -100%);transition:left var(--slide) var(--g2)}
+.tabs::after{content:"";position:absolute;bottom:0;height:2px;width:calc(100% / var(--n));left:calc(var(--i) * 100% / var(--n));background:var(--hot);transition:left var(--slide) var(--g2)}
+.tabs button{flex:1 1 0;min-width:0;padding:0 8px;height:42px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;border:0;border-radius:0;color:var(--dim)}
+.tabs button[aria-pressed=true]{color:var(--text);font-weight:600}
+.tabs button[data-state=warn]::before,.tabs button[data-state=error]::before{content:"● ";color:var(--bad)}.tabs button[data-state=ok]::before,.tabs button[data-state=ref]::before{content:"● ";color:var(--ok)}
+.card{flex:0 0 100%;min-width:0;overflow:auto;padding:16px;display:flex;flex-wrap:wrap;gap:12px 8px;align-content:flex-start;align-items:center}
+.card label.ctl{width:100%}.card output{float:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.status{width:100%;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--dim);border-radius:var(--r);background:var(--bg)}
+.status[data-state=ok],.status[data-state=ref]{border-left-color:var(--ok)}.status[data-state=warn],.status[data-state=error]{border-left-color:var(--bad)}
+#tl{grid-column:1/-1;overflow:auto;position:relative;background:var(--bg);border-top:1px solid var(--line)}
+.row{height:34px;position:relative;border-bottom:1px solid var(--line)}
+.bar{position:absolute;top:4px;bottom:4px;background:#3c5573;border:1px solid #5a7698;border-radius:4px;cursor:grab;overflow:hidden;white-space:nowrap;padding:2px 8px}.bar:hover{background:#476487}
+#head{position:absolute;top:0;bottom:0;width:2px;background:var(--hot);pointer-events:none}
+#msg{color:var(--dim);max-height:60px;overflow:auto;flex:1;min-width:200px}#msg.warn{color:var(--bad)}
+[hidden]{display:none!important}
+body.lib{grid-template-columns:232px minmax(0,1fr) clamp(270px,26vw,340px)}
+button[aria-pressed=true]#spToggle{border-color:var(--hot)}
+#lib{display:flex;flex-direction:column;gap:8px;min-height:0;padding:12px;background:var(--panel);border-right:1px solid var(--line)}
+#lib h2{margin:0;font-size:13px}#lib .hint{margin:0;color:var(--dim);font-size:12px}
+input[type=text]{font:inherit;height:32px;width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:0 8px}
+.folders,.actions{display:flex;flex-wrap:wrap;gap:6px}.folders select,.folders input,.actions>*{flex:1 1 90px}.actions .primary{flex-basis:100%;border-color:var(--hot)}
+.tiles{flex:1;min-height:60px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
+.tiles .empty{grid-column:1/-1;color:var(--dim);margin:8px 0}
+.tile{height:auto;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0;cursor:grab}.tile[aria-pressed=true]{border-color:var(--hot)}
+.tile span:not(.thumb){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.tile small{color:var(--bad);font-size:11px}
+.thumb{display:grid;place-items:center;aspect-ratio:4/3;border-radius:4px;padding:6px;background:repeating-conic-gradient(#3a3f47 0 25%,#2c3036 0 50%) 0 0/12px 12px}
+.thumb img{max-width:100%;max-height:100%;min-height:0;object-fit:contain}
+#spCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+#spGuides{position:absolute;inset:0;pointer-events:none;z-index:51}
+#spGuides.grid{background-image:linear-gradient(to right,#ffffff24 1px,transparent 1px),linear-gradient(to bottom,#ffffff24 1px,transparent 1px)}
+#spGuides div{position:absolute}.safe{border:1px dashed #ffffff80}.gx{top:0;bottom:0;width:1px;background:#4fd8ff}.gy{left:0;right:0;height:1px;background:#4fd8ff}
+.sp{position:absolute;z-index:60;cursor:move;touch-action:none}.sp:hover{outline:1px solid var(--hot)}.sp.on{outline:2px solid var(--hot)}.sp.ghost{outline-style:dashed}.sp.clash{outline-color:var(--bad)}
+.sp.ghost::after{content:attr(data-note);position:absolute;left:0;top:100%;margin-top:6px;font-size:11px;white-space:nowrap;background:#000c;padding:1px 6px;border-radius:3px}
+.sp i{display:none;position:absolute;width:11px;height:11px;background:var(--hot);border:1px solid #000;border-radius:2px}.sp.on i{display:block}
+.sp .nw{left:-6px;top:-6px;cursor:nwse-resize}.sp .ne{right:-6px;top:-6px;cursor:nesw-resize}.sp .sw{left:-6px;bottom:-6px;cursor:nesw-resize}.sp .se{right:-6px;bottom:-6px;cursor:nwse-resize}
+.sp i.rot{left:calc(50% - 6px);top:-26px;border-radius:50%;cursor:grab}
+.panelHead{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.scroll{flex:1;min-height:0;overflow:auto}
+#spWarn:not(:empty){margin:10px 12px;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--bad);border-radius:var(--r);background:var(--bg)}#spWarn p{margin:0 0 6px}
+details{border-bottom:1px solid var(--line)}summary{padding:10px 12px;cursor:pointer;font-weight:600}summary:hover{background:var(--raised)}
+details .body{display:flex;flex-direction:column;gap:8px;padding:2px 12px 14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.f{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center}.f>span{color:var(--dim)}.f input[type=number]{width:100%;padding:0 6px}.f em{color:var(--dim);font-style:normal}
+.f.wide{grid-template-columns:64px minmax(0,1fr) auto}.f.wide select{min-width:0;width:100%}.f output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.check{display:flex;gap:8px;align-items:center}.sub{color:var(--dim)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr)}.seg button{border-radius:0;padding:0}.seg button:first-child{border-radius:var(--r) 0 0 var(--r)}.seg button:last-child{border-radius:0 var(--r) var(--r) 0}
+.corners{display:grid;grid-template-columns:1fr 1fr;gap:4px}.corners .mid{grid-column:1/-1}
+#tlin{position:relative;min-height:100%}
+#spTrack{position:relative;border-bottom:1px solid var(--line);background:#1a1d22}#spTrack .empty{position:absolute;left:10px;top:6px;color:var(--dim)}
+.bar.sponsor{bottom:auto;height:24px;background:#1c546b;border-color:#2e89a8;touch-action:none}.bar.sponsor:hover{background:#22627b}.bar.sponsor.on{border-color:var(--hot);box-shadow:0 0 0 1px var(--hot)}.bar.sponsor.off{opacity:.45}
+.bar.sponsor>span:not(.ramp){position:relative}.ramp{position:absolute;top:0;bottom:0;background:#0006}.ramp.in{left:0;clip-path:polygon(0 0,100% 0,0 100%)}.ramp.out{right:0;clip-path:polygon(0 0,100% 0,100% 100%)}
+.edge{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize}.edge.l{left:0}.edge.r{right:0}.edge:hover{background:var(--hot)}
+@media (prefers-reduced-motion:reduce){:root{--fast:0ms;--slide:0ms}}
+/* Sliders that belong together share a colour. */
+input[type=range]:is([data-k=vol],[data-k=fi],[data-k=fo]){accent-color:#4ade80}
+input[type=range]:is([data-k=in],[data-k=out],[data-k=start],[data-k=end],[data-k=duration]){accent-color:#facc15}
+input[type=range]:is([data-k=offset],[data-k=nudge]){accent-color:#1cc4f7}
+input[type=range]:is([data-k=x],[data-k=y],[data-k=w],[data-k=h],[data-k=scale],[data-k=rot]){accent-color:#a78bfa}
+input[type=range][data-k=opacity]{accent-color:#ff3ea5}
+input[type=range]:is([data-k$=".dur"],[data-k$=".delay"]){accent-color:#f87171}
+.bar.audio,.bar.audio:hover{background:#163d27;border-color:#2f7a4f}
+.grade summary{cursor:pointer;width:100%}.grade{width:100%}
+input[type=range]:is([data-k=br],[data-k=ct],[data-k=sat],[data-k=temp]){accent-color:#e2e8f0}
+.i{display:inline-block;width:14px;height:14px;margin:0 4px;border:1px solid var(--dim);border-radius:50%;color:var(--dim);font:italic 10px/13px serif;text-align:center;cursor:help;vertical-align:middle;flex:none}
+#tip{position:fixed;z-index:100;max-width:240px;padding:6px 8px;background:#000;color:#fff;border:1px solid #1cc4f7;border-radius:6px;font-size:12px;pointer-events:none}
+header .i{width:11px;height:11px;font-size:8px;line-height:10px;margin:0 10px 0 -3px}
+/* The colour grading tracks show what the slider does. */
+input[type=range]:is([data-k=br],[data-k=ct],[data-k=sat],[data-k=temp]){appearance:none;height:8px;border-radius:4px;border:1px solid #555;background:var(--track)}
+input[type=range]:is([data-k=br],[data-k=ct],[data-k=sat],[data-k=temp])::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #222;box-shadow:0 0 0 1px #aaa}
+input[data-k=br]{--track:linear-gradient(90deg,#000,#fff)}
+input[data-k=ct]{--track:linear-gradient(90deg,#808080,#808080 15%,#222 55%,#000 75%,#fff 75%)}
+input[data-k=sat]{--track:linear-gradient(90deg,#808080,#9a6a6a 20%,#c8a020 40%,#20c040 60%,#0090ff 80%,#e000ff)}
+input[data-k=temp]{--track:linear-gradient(90deg,#0066ff,#ddd 50%,#ff8800)}
+</style>
+<header>
+<img src="icon.png" alt="" width="32" height="32" ><strong>Quad Sync</strong>
+<button id="add">Import videos</button><button id="auto">Auto create</button><button id="spToggle" aria-pressed="false">Sponsors</button>
+<select id="format"><option value="tall">9:16 portrait</option><option value="wide">16:9 landscape</option></select><select id="mode"></select><span id="msg">Import or drop your recordings, then press Auto create.</span>
+</header>
+<div id="lib" hidden></div>
+<main><div id="stage" class="tall"></div></main><aside id="side"></aside><aside id="spPanel" hidden></aside>
+<footer>
+<button id="play">Play</button><input id="seek" type="range" min="0" step="0.01" value="0" style="flex:1;width:auto"><span id="time">0.00 s</span>
+<select id="height"><option value="1080">1080p</option><option value="2160">4K</option></select>
+<select id="fps"><option>30</option><option selected>60</option><option>120</option></select>
+<select id="codec"><option value="h264">H.264</option><option value="h265">H.265</option></select>
+<label><input id="mbps" type="number" value="20" min="1"> Mbps</label>
+<button id="export">Export MP4</button><button id="cancel">Cancel export</button>
+</footer>
+<div id="tl"></div>
+<script src="core.js"></script>
+<script src="sponsor.js"></script>
+<script>
+const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
+const $ = s => document.querySelector(s), ctx = new AudioContext();
+let clips = [], T = 0, playing = false, prev = 0, busy = false, sel = null, even = false;
+const tall = () => $('#format').value === 'tall';
+const say = (m, warn) => { $('#msg').textContent = m; $('#msg').classList.toggle('warn', !!warn); };
+// Quintic smootherstep: speed and acceleration are zero at both ends.
+document.documentElement.style.setProperty('--g2', `linear(${Array.from({ length: 41 }, (_, i) => { const t = i / 40; return (t * t * t * (t * (t * 6 - 15) + 10)).toFixed(5); })})`);
+const STATUS = { none: 'Not synchronized yet. Press Auto create.', ref: 'Reference: other videos are aligned to this one.', manual: 'Offset adjusted manually.' };
+function select(c) {
+  sel = c;
+  $('#side').style.setProperty('--i', clips.indexOf(c));
+  document.querySelectorAll('.tabs button').forEach((b, i) => b.setAttribute('aria-pressed', clips[i] === c));
+  document.querySelectorAll('.card').forEach((d, i) => d.inert = clips[i] !== c);
+}
+function manual(c) {
+  c.sync = { state: 'manual' };
+  const i = clips.indexOf(c), s = document.querySelectorAll('.status')[i];
+  if (s) { s.textContent = STATUS.manual; s.dataset.state = document.querySelectorAll('.tabs button')[i].dataset.state = 'manual'; }
+}
+const t0 = () => clips.length ? Math.min(...clips.map(c => span(c)[0])) : 0;
+const total = () => clips.length ? Math.max(...clips.map(c => span(c)[1])) - t0() : 0;
+for (const [v, n] of Object.entries(LAYOUTS)) $('#mode').add(new Option(n, v));
+
+const rank = c => ({ 'Action cam': 0, DVR: 2 })[c.role] ?? 1;
+const defaults = c => { c.fit = c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain'; c.mute = c.role === 'DVR'; if ($('#mode').value === 'stack') c.fit = 'cover'; };
+function reorder() { clips.sort((a, b) => rank(a) - rank(b)); clips.forEach((c, i) => c.main = !i); arrange(); }
+function role(name, m) {
+  if (/dvr|fpv|goggle|\.avi$/i.test(name) || m.h <= 576) return 'DVR';
+  if (/hand/i.test(name) || m.h > m.w) return 'Handcam';
+  if (/gopro|^gopr|^g[xh]\d|insta|action|dji/i.test(name)) return 'Action cam';
+  return 'Other';
+}
+async function add(paths) {
+  for (const p of paths) {
+    try {
+      const m = await ipc.invoke('probe', p), name = p.split(/[\\/]/).pop();
+      const c = { ...m, path: p, name, role: role(name, m), offset: 0, nudge: 0, sync: { state: 'none' }, in: 0, out: m.dur, vol: 100, mute: false, fi: 0, fo: 0 };
+      defaults(c);
+      mount(c); clips.push(c); even = false; // not synchronized yet
+    } catch (e) { say(`Could not import ${p}: ${e.message}`); }
+  }
+  reorder();
+}
+let gradeOpen = false, grades = 0;
+function applyGrade(c) {
+  const g = grade(c);
+  c.gid ||= `grade${++grades}`;
+  document.getElementById(c.gid)?.parentNode.remove();
+  c.v.style.filter = g ? `url(#${c.gid})` : '';
+  if (!g) return;
+  const first = g.gain.map((v, i) => `${[0, 1, 2].map(j => i === j ? v : 0).join(' ')} 0 ${g.lift}`).join(' ');
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><filter id="${c.gid}" color-interpolation-filters="sRGB">
+    <feColorMatrix values="${first} 0 0 0 1 0"/><feColorMatrix values="${g.mix.map(r => `${r.join(' ')} 0 0`).join(' ')} 0 0 0 1 0"/></filter></svg>`);
+}
+function mount(c) {
+  c.el = document.createElement('div'); c.el.className = 'box';
+  c.el.innerHTML = '<video preload="auto"></video><div class="grip"></div>';
+  const v = c.v = c.el.firstChild;
+  // Sound plays from its own element, so it can be slid against the picture.
+  v.muted = true; c.br ??= 100; c.ct ??= 100; c.sat ??= 100; c.temp ??= 0; c.a = new Audio(); c.shift = c.shift || 0;
+  c.gain = ctx.createGain(); ctx.createMediaElementSource(c.a).connect(c.gain).connect(ctx.destination);
+  applyGrade(c);
+  let tried = false;
+  const proxy = async () => {
+    if (tried) return; tried = true; say(`Making a preview copy of ${c.name}…`);
+    try { v.src = pathToFileURL(await ipc.invoke('proxy', c.path)).href; say('Preview ready. Export still uses the original.'); }
+    catch (e) { say(e.message); }
+  };
+  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || proxy();
+  v.src = pathToFileURL(c.path).href;
+  c.el.onpointerdown = e => {
+    SponsorUI.deselect(); select(c);
+    const r = $('#stage').getBoundingClientRect(), size = e.target.className === 'grip', s = { ...c };
+    drag(e, (dx, dy) => {
+      const lim = (v, a, b) => Math.min(b, Math.max(a, v));
+      if (size) { c.w = lim(s.w + dx / r.width, .1, 1 - c.x); c.h = lim(s.h + dy / r.height, .1, 1 - c.y); }
+      else { c.x = lim(s.x + dx / r.width, 0, 1 - c.w); c.y = lim(s.y + dy / r.height, 0, 1 - c.h); }
+      place();
+    });
+  };
+  $('#stage').append(c.el);
+}
+function drag(e, move, done) {
+  const x = e.clientX, y = e.clientY;
+  onpointermove = m => move(m.clientX - x, m.clientY - y);
+  onpointerup = () => { onpointermove = onpointerup = null; done && done(); };
+  e.preventDefault();
+}
+// After Auto create all videos keep the same length, also while offsets are being adjusted.
+function fit() {
+  if (!even || !clips.length) return;
+  if (!trimToCommon(clips)) say('Warning: the videos do not overlap at these offsets, so they are not trimmed.', true);
+  document.querySelectorAll('.card').forEach((d, i) => ['in', 'out'].forEach(k => {
+    const input = d.querySelector(`input[data-k="${k}"]`);
+    if (!input || !clips[i]) return;
+    input.value = clips[i][k];
+    d.querySelector(`[data-o="${k}"]`).textContent = clips[i][k].toFixed(2) + ' s';
+  }));
+}
+function arrange() {
+  if (clips.length && !clips.some(c => c.main))
+    (clips.find(c => c.role === 'Action cam') || clips[0]).main = true;
+  fit(); layout(clips, $('#mode').value, tall()); cards(); place(); timeline();
+}
+function place() {
+  for (const c of clips) Object.assign(c.el.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%', zIndex: c.z }), c.v.style.objectFit = c.fit;
+}
+function cards() {
+  if (!clips.includes(sel)) sel = clips.find(c => c.main) || clips[0];
+  const scroll = [...document.querySelectorAll('.card')].map(d => d.scrollTop);
+  const tabs = document.createElement('div'); tabs.className = 'tabs';
+  tabs.append(...clips.map(c => {
+    const b = document.createElement('button');
+    b.textContent = b.title = c.name;
+    b.dataset.state = c.sync.state;
+    b.onclick = () => select(c);
+    return b;
+  }));
+  const panels = clips.map(c => {
+    const d = document.createElement('div'); d.className = 'card';
+    const text = (k, v) => ['br', 'ct', 'sat', 'temp'].includes(k) ? v : k === 'vol' ? v + '%' : k === 'nudge' ? `${v > 0 ? '+' : ''}${(+v).toFixed(3)} s` : (+v).toFixed(2) + ' s';
+    const slider = (k, label, min, max, step, off) => `<label class="ctl">${label} <output data-o="${k}">${text(k, c[k])}</output><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${c[k]}" ${off ? 'disabled' : ''}></label>`;
+    const longest = Math.max(...clips.map(o => o.dur));
+    d.innerHTML = `<div class="status" role="status" data-state="${c.sync.state}"></div><select data-k="role">${['Action cam', 'Handcam', 'DVR', 'Other'].map(r => `<option ${r === c.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      <label><input type="radio" name="main" data-k="main" ${c.main ? 'checked' : ''}>Main</label>
+      <label><input type="checkbox" data-k="cover" ${c.fit === 'cover' ? 'checked' : ''}>Crop to fill</label>
+      ${slider('vol', 'Volume', 0, 200, 1, !c.audio)}
+      <label class="ctl"><input type="checkbox" data-k="mute" ${c.mute ? 'checked' : ''}>${c.audio ? 'Mute' : 'Mute (no audio)'}</label>
+      ${slider('fi', 'Audio fade in', 0, 5, .1)}${slider('fo', 'Audio fade out', 0, 5, .1)}
+      ${slider('in', 'Trim start', 0, c.dur, .01)}${slider('out', 'Trim end', 0, c.dur, 'any')}
+      ${slider('offset', 'Sync offset', Math.min(-c.dur, c.offset), Math.max(longest, c.offset), 'any')}
+      ${slider('nudge', 'Fine offset (added to sync)', -2, 2, 'any')}
+      <details class="grade" ${gradeOpen ? 'open' : ''}><summary>Color grading</summary>
+        ${slider('br', 'Brightness', 50, 150, 1)}${slider('ct', 'Contrast', 50, 150, 1)}
+        ${slider('sat', 'Saturation', 0, 200, 1)}${slider('temp', 'Temperature', -100, 100, 1)}
+        <button data-f="color">Reset colors</button></details>
+      <div style="width:100%"><button data-f="-1">−1 frame</button></div><div style="width:100%"><button data-f="1">+1 frame</button></div><div style="width:100%"><button data-f="reset">Reset fine offset</button></div><div style="width:100%"><button data-f="0">Remove</button></div>`;
+    d.querySelector('.status').textContent = c.sync.text || STATUS[c.sync.state];
+    if (c.role === 'Handcam') {
+      const b = document.createElement('button'); b.textContent = 'Sync by sticks'; b.onclick = () => pickSticks(c);
+      d.querySelector('.status').after(b);
+    }
+    if (c.sync.guess !== undefined) d.querySelector('.status').insertAdjacentHTML('afterend', '<button data-f="guess">Try best guess</button>');
+    d.querySelector('.grade').ontoggle = e => gradeOpen = e.target.open;
+    d.oninput = e => {
+      const k = e.target.dataset.k, v = +e.target.value;
+      if (k === 'mute') c.mute = e.target.checked;
+      if (e.target.type !== 'range') return;
+      if (k === 'in') c.in = Math.max(0, Math.min(v, c.out - .1));
+      else if (k === 'out') c.out = Math.min(c.dur, Math.max(v, c.in + .1));
+      else { c[k] = v; if (k === 'offset') manual(c); if (k === 'nudge') c.reseek = true; }
+      if (k === 'in' || k === 'out') even = false; // trimmed by hand
+      e.target.value = c[k];
+      if (['br', 'ct', 'sat', 'temp'].includes(k)) { d.querySelector(`[data-o="${k}"]`).textContent = c[k]; return applyGrade(c); }
+      d.querySelector(`[data-o="${k}"]`).textContent = text(k, c[k]);
+      fit(); timeline();
+    };
+    d.onchange = e => {
+      const k = e.target.dataset.k;
+      if (k === 'main') { clips.forEach(o => o.main = o === c); arrange(); }
+      else if (k === 'role') { c.role = e.target.value; defaults(c); reorder(); }
+      else if (k === 'cover') { c.fit = e.target.checked ? 'cover' : 'contain'; place(); }
+    };
+    d.onclick = e => {
+      const f = e.target.dataset.f;
+      if (f === undefined) return;
+      if (f === 'guess') { c.offset = c.sync.guess; c.sync = { state: 'warn', text: 'Unverified guess applied. Check it in the preview.' }; fit(); cards(); timeline(); return; }
+      if (f === 'color') { Object.assign(c, { br: 100, ct: 100, sat: 100, temp: 0 }); applyGrade(c); cards(); return; }
+      if (f === '0') { document.getElementById(c.gid)?.parentNode.remove(); c.v.pause(); c.a.pause(); c.a.removeAttribute('src'); c.v.removeAttribute('src'); c.el.remove(); clips.splice(clips.indexOf(c), 1); arrange(); }
+      else {
+        c.nudge = f === 'reset' ? 0 : Math.max(-2, Math.min(2, c.nudge + f / c.fps));
+        c.reseek = true; fit(); cards(); timeline();
+      }
+    };
+    return d;
+  });
+  const box = (cls, kids) => { const d = document.createElement('div'); d.className = cls; d.append(...kids); return d; };
+  const track = box('track', panels);
+  $('#side').style.setProperty('--i', clips.indexOf(sel));
+  $('#side').style.setProperty('--n', clips.length || 1);
+  $('#side').replaceChildren(box('strip', [tabs]), box('view', [track]));
+  panels.forEach((d, i) => d.scrollTop = scroll[i] || 0);
+  if (sel) select(sel);
+}
+function timeline() {
+  const len = SponsorUI.length(), start = t0();
+  $('#seek').max = len;
+  const inner = document.createElement('div'); inner.id = 'tlin';
+  inner.append(SponsorUI.track(len), ...clips.map(c => {
+    const row = document.createElement('div'), bar = document.createElement('div');
+    row.className = 'row'; bar.className = 'bar'; bar.textContent = c.name;
+    bar.style.left = (span(c)[0] - start) / len * 100 + '%'; bar.style.width = (c.out - c.in) / len * 100 + '%';
+    bar.onpointerdown = e => { SponsorUI.deselect(); select(c); const o = c.offset, x = bar.offsetLeft;
+      drag(e, dx => { manual(c); c.offset = o + dx / $('#tl').clientWidth * len; bar.style.left = x + dx + 'px'; }, () => { fit(); cards(); timeline(); }); };
+    row.append(bar);
+    return c.audio ? [row, audioRow(c, len, start)] : [row];
+  }).flat(), Object.assign(document.createElement('div'), { id: 'head' }));
+  $('#tl').replaceChildren(inner);
+  for (const c of clips) c.draw?.();
+}
+// One audio track per video. It covers the same cut as the video; dragging slides the sound inside it.
+function audioRow(c, len, start) {
+  const row = document.createElement('div'), bar = document.createElement('div'), wave = document.createElement('canvas');
+  row.className = 'row'; bar.className = 'bar audio';
+  bar.style.left = (span(c)[0] - start) / len * 100 + '%'; bar.style.width = (c.out - c.in) / len * 100 + '%';
+  bar.title = 'Drag to sync the sound by hand. Double-click resets it.';
+  wave.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  const label = document.createElement('span'); label.style.position = 'relative';
+  c.draw = () => {
+    label.textContent = `♪ ${c.name}${c.shift ? ` (${c.shift > 0 ? '+' : ''}${c.shift.toFixed(2)} s)` : ''}`;
+    const w = wave.width = Math.min(4000, bar.clientWidth), h = wave.height = 32, g = wave.getContext('2d');
+    g.fillStyle = '#4ade80';
+    for (let x = 0; c.wave && x < w; x++) {
+      const v = c.wave[Math.floor((c.in - c.shift + x / w * (c.out - c.in)) * 50)] || 0;
+      g.fillRect(x, h / 2 - v * h / 2, 1, Math.max(1, v * h));
+    }
+  };
+  // null marks a waveform that is still loading.
+  if (c.wave === undefined) { c.wave = null; ipc.invoke('wave', c.path).then(p => { c.wave = p; c.draw(); }).catch(e => say(e.message)); }
+  bar.onpointerdown = e => {
+    SponsorUI.deselect(); select(c);
+    const from = c.shift;
+    drag(e, dx => { c.shift = from + dx / $('#tl').clientWidth * len; c.draw(); });
+  };
+  bar.ondblclick = () => { c.shift = 0; c.draw(); };
+  bar.append(wave, label); row.append(bar); return row;
+}
+function tick(now) {
+  if (playing) T += (now - prev) / 1000;
+  prev = now;
+  if (T >= total()) { T = total(); playing = false; }
+  const at = T + t0();
+  for (const c of clips) {
+    const [s, e] = span(c), on = at >= s && at < e, local = at - c.offset - c.nudge, k = (c.z - 1) * 4 % 8;
+    const shown = on && (!c.cut || (T % 12 >= 8 - k && T % 12 <= 11.9 - k));
+    c.el.style.visibility = shown ? 'visible' : 'hidden';
+    const fade = Math.min(1, c.fi ? (at - s) / c.fi : 1, c.fo ? (e - at) / c.fo : 1);
+    c.gain.gain.value = on && !c.mute ? c.vol / 100 * Math.max(0, fade) : 0;
+    // A changed fine offset seeks at once, even if it is smaller than the normal playback tolerance.
+    if (on && c.v.readyState && (c.reseek || Math.abs(c.v.currentTime - local) > (playing ? .15 : .01)) && !c.v.seeking) { c.v.currentTime = local; c.reseek = false; }
+    if (playing && on) { if (c.v.paused) c.v.play().catch(() => {}); } else if (!c.v.paused) c.v.pause();
+    const a = c.a, t = local - c.shift, sound = c.audio && on && t >= 0 && t < c.dur;
+    if (c.v.src && a.src !== c.v.src) a.src = c.v.src;
+    if (sound && a.readyState && Math.abs(a.currentTime - t) > (playing ? .15 : .01) && !a.seeking) a.currentTime = t;
+    if (playing && sound) { if (a.paused) a.play().catch(() => {}); } else if (!a.paused) a.pause();
+  }
+  SponsorUI.frame();
+  $('#seek').max = SponsorUI.length(); $('#seek').value = T; $('#time').textContent = T.toFixed(2) + ' s';
+  $('#play').textContent = playing ? 'Pause' : 'Play';
+  const h = $('#head'); if (h) h.style.left = T / SponsorUI.length() * $('#tl').clientWidth + 'px';
+  requestAnimationFrame(tick);
+}
+async function sync() {
+  const ref = clips.find(c => c.main && c.audio) || clips.find(c => c.audio), feat = new Map();
+  for (const c of clips) {
+    c.sync = c.audio ? { state: 'none' } : { state: 'error', text: 'No audio track. Align this video manually.' };
+    if (!c.audio) continue;
+    say(`Analyzing audio: ${c.name}…`);
+    feat.set(c, await ipc.invoke('features', c.path));
+  }
+  if (ref) ref.sync = { state: 'ref' };
+  const done = ref ? [ref] : [], open = clips.filter(c => c !== ref && c.audio);
+  // A video may match another synced camera better than the reference, so try every pair.
+  while (open.length) {
+    say(`Matching ${open.length} video(s)…`);
+    await new Promise(r => setTimeout(r, 30));
+    const pairs = done.flatMap(d => open.map(p => ({ d, p, r: correlate(feat.get(d), feat.get(p)) }))).sort((a, b) => b.r.score - a.r.score);
+    const hit = pairs.find(x => x.r.reliable);
+    if (!hit) {
+      for (const p of open) {
+        const x = pairs.find(q => q.p === p), guess = x.d.offset + x.r.offset;
+        p.sync = { state: 'warn', guess: x.r.score ? guess : undefined, text: `Unreliable: no clear audio match, offset left unchanged.${x.r.score ? ` Best guess ${guess.toFixed(2)} s.` : ''}` };
+      }
+      break;
+    }
+    const { d, p, r } = hit;
+    p.offset = d.offset + r.offset;
+    p.sync = { state: 'ok', text: `Synchronized to ${d.name}. Peak ${r.ratio.toFixed(1)}× above the next candidate.` };
+    done.push(p); open.splice(open.indexOf(p), 1);
+  }
+  // Second method for drone cameras whose audio did not match: compare the picture movement.
+  const onDrone = c => c.role !== 'Handcam';
+  const rest = clips.filter(c => onDrone(c) && c !== ref && c.sync.state !== 'ok');
+  const anchors = clips.filter(c => onDrone(c) && ['ref', 'ok'].includes(c.sync.state));
+  const moves = new Map(), get = async c => moves.get(c) || moves.set(c, await ipc.invoke('motion', c.path)).get(c);
+  for (const p of rest) {
+    let best;
+    for (const d of anchors) {
+      say(`Comparing camera movement: ${p.name}…`);
+      const r = correlate(await get(d), await get(p));
+      if (!best || r.r > best.r.r) best = { d, r };
+    }
+    if (!best || !best.r.score) continue;
+    const { d, r } = best, offset = d.offset + r.offset;
+    if (r.r >= .25 && r.ratio >= 1.25) {
+      p.offset = offset;
+      p.sync = { state: 'ok', text: `Synchronized to ${d.name} by camera movement. Please check in the preview.` };
+      anchors.push(p);
+    } else p.sync = { state: 'warn', guess: offset, text: `Unreliable: neither audio nor camera movement gave a clear match. Best guess ${offset.toFixed(2)} s.` };
+  }
+  const bad = clips.filter(c => ['warn', 'error', 'none'].includes(c.sync.state)).map(c => c.name);
+  say(bad.length ? `Warning: could not synchronize ${bad.join(', ')}. Check before exporting.` : 'All videos synchronized. Check the preview, then export.', bad.length);
+}
+// The user marks both stick tips once; they are then followed through the whole video.
+function pickSticks(c) {
+  const drone = clips.find(o => o !== c && o.main && o.role !== 'Handcam') || clips.find(o => o.role === 'Action cam' && o !== c);
+  if (busy || !drone?.audio) return say('Stick sync needs an action cam video with sound.', true);
+  const dlg = document.createElement('dialog'), pts = [];
+  dlg.innerHTML = `<p></p><div style="position:relative"><video muted style="display:block;max-width:80vw;max-height:65vh;cursor:crosshair"></video></div>
+    <input type="range" min="0" max="${c.dur}" step=".04" value="0" style="width:100%"><button>Cancel</button>`;
+  const p = dlg.querySelector('p'), v = dlg.querySelector('video'), seek = dlg.querySelector('input');
+  p.textContent = 'Find a frame with both sticks visible, then click the LEFT stick tip.';
+  v.src = c.v.src || pathToFileURL(c.path).href;
+  seek.oninput = () => { v.currentTime = +seek.value; pts.length = 0; dlg.querySelectorAll('i').forEach(i => i.remove()); p.textContent = 'Click the LEFT stick tip.'; };
+  dlg.querySelector('button').onclick = () => dlg.close();
+  dlg.onclose = () => dlg.remove();
+  v.onclick = e => {
+    const x = e.offsetX / v.clientWidth, y = e.offsetY / v.clientHeight;
+    pts.push([x, y]);
+    v.parentNode.insertAdjacentHTML('beforeend', `<i style="position:absolute;left:${x * v.clientWidth - 6}px;top:${y * v.clientHeight - 6}px;width:8px;height:8px;border:2px solid #0cf;border-radius:50%;pointer-events:none"></i>`);
+    if (pts.length < 2) return p.textContent = 'Now click the RIGHT stick tip.';
+    dlg.close();
+    guard(() => locked(async () => {
+      say('Analyzing stick movements… this can take a few minutes.');
+      const r = await ipc.invoke('stick-sync', c.path, drone.path, pts, +seek.value), offset = drone.offset + r.offset;
+      if (r.reliable) { c.offset = offset; even = true; T = 0; c.sync = { state: 'ok', text: `Synchronized to ${drone.name} by stick movements. Please check in the preview.` }; }
+      else c.sync = { state: 'warn', guess: r.r ? offset : undefined, text: `Unreliable stick match.${r.r ? ` Best guess ${offset.toFixed(2)} s.` : ''}` };
+      // The drone video is what the sticks were matched to, so it is no longer unsynchronized.
+      if (drone.sync.state === 'none') drone.sync = { state: 'ref' };
+      say(c.sync.text, !r.reliable); fit(); cards(); timeline();
+    }));
+  };
+  document.body.append(dlg); dlg.showModal();
+}
+// Blocks mouse, keyboard and file drops while videos are being synchronized, so nothing can be moved.
+let lock = null;
+async function locked(fn) {
+  playing = false; SponsorUI.stopPreview();
+  lock = document.createElement('dialog');
+  lock.innerHTML = '<strong>Synchronizing… please wait</strong><p></p><progress></progress>';
+  lock.style.textAlign = 'center';
+  const show = () => lock.querySelector('p').textContent = $('#msg').textContent;
+  const watch = new MutationObserver(show); watch.observe($('#msg'), { childList: true, characterData: true, subtree: true });
+  lock.oncancel = e => e.preventDefault();
+  document.body.append(lock); lock.showModal(); show();
+  try { await fn(); } finally { watch.disconnect(); lock.close(); lock.remove(); lock = null; }
+}
+for (const type of ['keydown', 'keyup', 'dragover', 'drop'])
+  addEventListener(type, e => { if (lock) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+async function guard(fn) {
+  if (busy) return; busy = true;
+  try { await fn(); } catch (e) { say(e.message); } busy = false;
+}
+$('#add').onclick = () => guard(async () => add(await ipc.invoke('open')));
+$('#auto').onclick = () => guard(async () => {
+  if (!clips.length) await add(await ipc.invoke('open'));
+  if ($('#mode').value !== 'stack') $('#mode').value = 'side';
+  await locked(async () => { even = false; arrange(); await sync(); even = true; fit(); cards(); timeline(); T = 0; });
+});
+$('#mode').onchange = () => {
+  if ($('#mode').value === 'stack') {
+    $('#format').value = 'tall'; $('#stage').classList.add('tall');
+    clips.forEach(c => c.fit = 'cover');
+  }
+  arrange();
+};
+$('#format').onchange = () => { $('#stage').classList.toggle('tall', tall()); arrange(); };
+$('#play').onclick = () => { SponsorUI.stopPreview(); ctx.resume(); if (T >= total()) T = 0; playing = !playing; };
+$('#seek').oninput = e => { SponsorUI.stopPreview(); T = +e.target.value; };
+$('#export').onclick = () => guard(async () => {
+  if (!clips.length) return say('Import videos first.');
+  playing = false;
+  const data = clips.map(({ el, v, a, gain, wave, ...c }) => c);
+  const o = { tall: tall(), height: +$('#height').value, fps: +$('#fps').value, codec: $('#codec').value, mbps: +$('#mbps').value || 20 };
+  const duration = total();
+  o.out = await ipc.invoke('save-path', data.map(c => c.path));
+  if (!o.out) return;
+  o.overlay = await SponsorUI.render(o, duration, p => say(`Preparing sponsor frames ${Math.round(p * 100)}%`));
+  try { say('Exported ' + await ipc.invoke('export', data, { ...o, overlay: o.overlay && [...o.overlay] })); }
+  finally { SponsorUI.cleanup(o.overlay); }
+});
+$('#cancel').onclick = () => { SponsorUI.cancel(); ipc.invoke('cancel'); };
+ipc.on('progress', (_, p) => say(`Exporting ${Math.round(p * 100)}%`));
+ondragover = e => e.preventDefault();
+ondrop = e => {
+  e.preventDefault();
+  const p = [...e.dataTransfer.files].map(f => webUtils.getPathForFile(f)).filter(Boolean), logo = f => /\.(png|svg|webp)$/i.test(f);
+  if (p.some(logo)) SponsorUI.importLogos(p.filter(logo));
+  const videos = p.filter(f => !logo(f));
+  if (videos.length) guard(() => add(videos));
+};
+</script>
+<script src="sponsor-ui.js"></script>
+<script>
+timeline();
+requestAnimationFrame(tick);
+</script>
+<script src="info.js"></script>
