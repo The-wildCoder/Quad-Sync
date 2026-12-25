@@ -7,6 +7,7 @@
 [![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logo=windows&logoColor=white)](DEIN_GITHUB_RELEASE_LINK)
 
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial-blue)](LICENSE)
+
 QuadSync is an open-source video editing tool built specifically for FPV pilots. It combines automatic footage synchronization with dedicated editing features, allowing you to turn your FPV recordings into finished videos without complicated editing workflows.
 
 ## Features
