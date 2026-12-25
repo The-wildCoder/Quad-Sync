@@ -1,33 +1,31 @@
-# Quad Sync
+# QuadSync
 
-Sync action cam, stick cam and DVR footage of FPV flights. Open source (MIT).
+**The FPV Video Editing & Synchronization Tool.**
 
-Windows installer: double-click `Installer-erstellen.bat`. The installer appears in `dist`.
-It bundles FFmpeg (ffmpeg-static, GPL-3.0).
+QuadSync is an open-source video editing tool built specifically for FPV pilots. It combines automatic footage synchronization with dedicated editing features, allowing you to turn your FPV recordings into finished videos without complicated editing workflows.
 
-Needs Node.js 20+. Run `npm install`, then `npm start`. `npm test` checks sync and export.
+## Features
 
-Workflow: import or drop videos, press **Auto create**, adjust, then **Export MP4**.
-Roles are guessed from file names and size; change them or the main video in the side panel.
+- **Automatic Synchronization:** Sync Action Cam, Stick Cam and DVR footage automatically.
+- **FPV Video Editing:** Combine multiple camera recordings into customizable layouts.
+- **Auto Create:** Automatically align and trim recordings to their shared duration.
+- **Fine Offset:** Precisely adjust synchronization.
+- **Sponsor Overlays:** Add sponsor logos directly to your videos.
+- **Custom Animations:** Customize logo animations, opacity, positioning, scaling and timing.
+- **Sponsor Library:** Import, organize and reuse sponsor logos.
+- **Live Preview:** Preview your edits before exporting.
+- **MP4 Export:** Export your finished FPV videos.
 
-**Auto create** trims all videos to the time they all cover. **Fine offset** adds up to ±2 s on top of the
-synchronized offset without changing it. Trimming a video by hand ends the automatic equal length.
+## Installation
 
-## Sponsor overlays
-Press **Sponsors**, import PNG, SVG or WebP logos, then drag one onto the preview or the sponsor track.
-Transparent background preferred (PNG/SVG). No background images preferred.
+Download the latest Windows installer from the [Releases](../../releases) section and run it.
 
-Select a logo to edit position, transform, opacity, animations and timing in the right panel.
-Delete removes it, Ctrl+D duplicates, arrow keys nudge 1 px (Shift: 10), Alt while dragging turns snapping off.
-Sponsor times count from the start of the finished video.
+Windows SmartScreen or antivirus software may display a security warning because the installer is not widely recognized or signed. Only proceed if you downloaded it from the official QuadSync repository.
 
-Put logo files into the `sponsor-logos` folder (**Open logo folder**). They appear when you return to the app;
-a subfolder becomes a category. Deleting a logo in the app also deletes its file there.
-Placements on the timeline are not saved: there is no project saving yet.
+The rest of the installation is straightforward.
 
-## Code
-`core.js` (layouts, sync, export graph), `main.js` (FFmpeg), `index.html` (interface),
-`sponsor.js` (animation and export plan, shared by preview and export), `sponsor-ui.js` (sponsor interface), `library.js` (logo storage).
+## License
 
-Limits: sync analyzes the first 30 minutes of audio,
-does not correct clock drift, and needs a sound both recordings share; no multiple cuts per video, project saving.
+QuadSync is licensed under the **PolyForm Noncommercial License 1.0.0**.
+
+Free for noncommercial use, subject to the license terms. Commercial use requires separate permission.
