@@ -27,4 +27,4 @@ Changes since 0.1.0.
 - Light and dark theme.
 - Export also as MOV, MKV, WebM, GIF or MP3, next to MP4.
 
-The web and Android versions sync by sound only, have no music or logos, export up to 1080p and do not save projects.
+The web and Android versions have the features of the desktop app. Projects are kept on the device.

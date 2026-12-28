@@ -78,12 +78,15 @@ public class MainActivity extends Activity {
 
     /* The page hands over the finished video in pieces. */
     @JavascriptInterface public void start(String name, String type) {
+        // Videos go to Movies, GIFs to Pictures, MP3s to Music.
+        String mime = type.split(";")[0];
+        boolean sound = mime.startsWith("audio/"), picture = mime.startsWith("image/");
         ContentValues v = new ContentValues();
-        v.put(MediaStore.Video.Media.DISPLAY_NAME, name.replaceAll("[\\\\/:*?\"<>|]", " "));
-        v.put(MediaStore.Video.Media.MIME_TYPE, type.startsWith("video/webm") ? "video/webm" : "video/mp4");
-        v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Quad Sync");
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name.replaceAll("[\\\\/:*?\"<>|]", " "));
+        v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, (sound ? "Music" : picture ? "Pictures" : "Movies") + "/Quad Sync");
         try {
-            saved = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+            saved = getContentResolver().insert(sound ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI : picture ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
             out = getContentResolver().openOutputStream(saved);
         } catch (Exception e) { drop(); }
     }

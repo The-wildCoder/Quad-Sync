@@ -170,7 +170,7 @@ const Finder = (() => {
     added(false);
   }
   /** Many files dropped on the editor belong into the match window. */
-  const wants = paths => !window.webVersion && (clips.some(c => c.role !== 'Handcam') ? paths.length > 1 : paths.length > 3);
+  const wants = paths => (clips.some(c => c.role !== 'Handcam') ? paths.length > 1 : paths.length > 3);
   return { apart, order, choose, covers, onClockOf, wants, open, isOpen: () => !!d?.open };
 })();
 if (typeof module !== 'undefined') module.exports = Finder;

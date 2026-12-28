@@ -50,8 +50,10 @@ On macOS, open the app once, then allow it under **System Settings → Privacy &
 
 ## Web and Android
 
-Both run entirely on the device; no video is uploaded. Compared with the desktop app they sync by sound only,
-cannot use music or logos, export at up to 1080p in real time and do not save projects.
+Both run entirely on the device and have the features of the desktop app. Projects, videos, logos and music
+are kept in the app's own storage on the phone; nothing is uploaded. They need iOS 17 or Android 10 or newer.
+On an iPhone, add the page to the Home Screen, so Safari does not clear the storage. Analyzing and exporting take
+longer than on a computer.
 
 ## Quick start
 
@@ -73,7 +75,7 @@ npm run dist
 ```
 
 `npm run dist` builds the Windows installer into `dist`. If it fails with a "symbolic link" error, run `build-installer.bat` instead; it asks for admin rights.
-`npm run web` packs the web version into `web-upload/`.
+`npm run web` packs the web version into `web-upload/`. `web.js`, `web-media.js` and `web-export.js` stand in for the desktop parts.
 `node android/build.js` builds the Android app; it needs the Android SDK, a JDK and your own signing key.
 A version tag (`v*`) builds the Windows, Linux and macOS packages on GitHub.
 

@@ -1,118 +1,230 @@
-// Web version: stands in for the desktop parts. Everything runs on the visitor's device, nothing is uploaded.
+// Web and Android version: stands in for the desktop parts, so the interface is the same as on a computer.
+// Everything runs and is stored on the visitor's device, nothing is uploaded.
 if (!window.require) (() => {
   window.webVersion = true;
-  const files = new Map(), handlers = {}; let count = 0, cancelled = false;
-  const register = f => { const p = `${++count}/${f.name}`; files.set(p, { file: f, url: URL.createObjectURL(f) }); return p; };
-  const open = () => new Promise(done => {
-    const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'video/*', multiple: true });
-    i.onchange = () => done([...i.files].map(register));
+  const handlers = {};
+
+  /* ---------- storage on the device ---------- */
+  const opened = new Promise((ok, no) => {
+    const r = indexedDB.open('quadsync', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('media'); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  async function db(store, mode, fn) {
+    const t = (await opened).transaction(store, mode), req = fn(t.objectStore(store));
+    return new Promise((ok, no) => { t.oncomplete = () => ok(req?.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed.')); });
+  }
+  const full = e => say(`Not saved on this device: ${e.name === 'QuotaExceededError' ? 'not enough free space.' : e.message}`, true);
+
+  // A small file system, so the desktop code for projects and logos runs unchanged. /app stays, /tmp is forgotten.
+  const mem = new Map();
+  const persist = p => p.startsWith('/app/') && db('files', 'readwrite', s => mem.has(p) ? s.put(mem.get(p), p) : s.delete(p)).catch(full);
+  const gone = p => Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' });
+  const under = dir => [...mem.keys()].filter(k => k.startsWith(dir + '/'));
+  const path = {
+    join: (...a) => a.filter(Boolean).join('/').replace(/\/+/g, '/'),
+    dirname: p => p.slice(0, p.lastIndexOf('/')) || '/',
+    basename: (p, ext) => { const b = p.slice(p.lastIndexOf('/') + 1); return ext && b.endsWith(ext) ? b.slice(0, -ext.length) : b; },
+    extname: p => /(?!^)\.[^./]*$/.exec(p.slice(p.lastIndexOf('/') + 1))?.[0] || '',
+    resolve: (...a) => path.join(...a)
+  };
+  const fs = {
+    readFileSync(p, enc) { const e = mem.get(p); if (!e) throw gone(p); return !enc ? e.data : typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data); },
+    writeFileSync(p, data) { mem.set(p, { data, time: Date.now() }); persist(p); },
+    renameSync(a, b) { const e = mem.get(a); if (!e) throw gone(a); mem.set(b, e); mem.delete(a); persist(a); persist(b); },
+    copyFileSync(a, b) { fs.writeFileSync(b, fs.readFileSync(a)); },
+    existsSync: p => mem.has(p) || under(p).length > 0,
+    mkdirSync() {},
+    mkdtempSync: prefix => prefix + Math.random().toString(36).slice(2, 8),
+    rmSync(p, o) { for (const k of [p, ...o?.recursive ? under(p) : []]) if (mem.delete(k)) persist(k); },
+    statSync(p) { const e = mem.get(p); if (!e && !under(p).length) throw gone(p); return { size: e?.data.length || 0, mtimeMs: e?.time || 0, isFile: () => !!e }; },
+    readdirSync(dir, o) {
+      const names = new Map();
+      for (const k of under(dir)) { const rest = k.slice(dir.length + 1), name = rest.split('/')[0]; names.set(name, names.get(name) || rest.includes('/')); }
+      return [...names].map(([name, folder]) => o?.withFileTypes ? { name, isDirectory: () => folder, isFile: () => !folder } : name);
+    }
+  };
+  window.Buffer = { from: x => typeof x === 'string' ? { toString: () => btoa(Array.from(new TextEncoder().encode(x), b => String.fromCharCode(b)).join('')) } : new Uint8Array(x) };
+
+  /* ---------- videos and songs ---------- */
+  // path -> { file: what the user chose, blob: what is played (a converted copy for AVI), url }
+  const files = new Map();
+  function register(file, p = `media/${file.size}-${file.lastModified}/${file.name}`) {
+    if (!files.has(p)) files.set(p, { file, blob: file, url: URL.createObjectURL(file) });
+    return p;
+  }
+  async function load(p) {
+    if (!files.has(p)) { const f = await db('media', 'readonly', s => s.get(p)).catch(() => null); if (f) register(f, p); }
+    if (!files.has(p)) throw new Error('The file is not on this device any more.');
+    return files.get(p);
+  }
+  // Videos of a project are copied into the app's storage, so the project opens again without choosing them anew.
+  let copying = Promise.resolve();
+  const keep = p => copying = copying.then(async () => {
+    if (!files.has(p) || await db('media', 'readonly', s => s.count(p))) return;
+    navigator.storage?.persist?.();
+    await db('media', 'readwrite', s => s.put(files.get(p).file, p));
+  }).catch(full);
+  const readProject = f => { try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); return [...d.clips, ...d.songs || []].map(x => x.path); } catch { return []; } };
+  const songsFile = '/app/music.json', songList = () => { try { return JSON.parse(fs.readFileSync(songsFile, 'utf8')); } catch { return []; } };
+  // Copies that no project and no song needs any more are removed.
+  async function sweep() {
+    await copying;
+    const used = new Set([...under('/app/projects').flatMap(readProject), ...songList().map(s => s.path)]);
+    for (const k of await db('media', 'readonly', s => s.getAllKeys())) if (!used.has(k)) await db('media', 'readwrite', s => s.delete(k));
+  }
+
+  const choose = (accept, multiple = true) => new Promise(done => {
+    const i = Object.assign(document.createElement('input'), { type: 'file', accept, multiple });
+    i.onchange = () => done([...i.files]);
     i.oncancel = () => done([]);
     i.click();
   });
-  // The sound alone, cut out of an MP4/MOV; other files are decoded as a whole, if they fit into memory.
-  async function packed(file) {
-    const found = await mp4Sound(file).catch(() => null);
-    if (found) return found;
-    if (file.size > 4e8) throw new Error('This file is too large to read its sound here.');
-    return { data: new Uint8Array(await file.arrayBuffer()), skip: 0 };
+
+  /* ---------- projects, logos, music ---------- */
+  // Desktop files that are plain Node modules.
+  async function cjs(name) {
+    const module = { exports: {} };
+    new Function('module', 'exports', 'require', await (await fetch(name)).text())(module, module.exports, window.require);
+    return module.exports;
   }
-  async function pcm(p, rate = 8000) {
-    const { data, skip } = await packed(files.get(p).file);
-    if (!data) throw new Error('No sound.');
-    const audio = await new OfflineAudioContext(1, 1, rate).decodeAudioData(data.buffer);
-    return Int16Array.from(audio.getChannelData(0).subarray(Math.round(skip * rate)), v => Math.max(-1, Math.min(1, v)) * 32767);
+  let store, logos;
+  const ready = (async () => {
+    const keys = await db('files', 'readonly', s => s.getAllKeys()), values = await db('files', 'readonly', s => s.getAll());
+    keys.forEach((k, i) => mem.set(k, values[i]));
+    const [P, L] = await Promise.all([cjs('projects-main.js'), cjs('library.js')]);
+    store = P.projects('/app/projects');
+    logos = L.library('/app/sponsor-logos');
+  })();
+  ready.catch(full);
+
+  const logoUrls = new Map();
+  const withUrls = v => ({ ...v, items: v.items.map(i => {
+    const key = `${i.path}?${i.stamp}`;
+    if (!i.data && mem.has(i.path) && !logoUrls.has(key)) logoUrls.set(key, URL.createObjectURL(new Blob([mem.get(i.path).data], { type: /webp$/i.test(i.path) ? 'image/webp' : 'image/png' })));
+    return { ...i, data: i.data || logoUrls.get(key) };
+  }) });
+  // Chosen or dropped logo files are put where the library can read them.
+  async function stage(file) {
+    const p = `/tmp/pick/${Math.random().toString(36).slice(2, 8)}/${file.name}`;
+    fs.writeFileSync(p, new Uint8Array(await file.arrayBuffer()));
+    return p;
   }
-  const probe = p => new Promise((ok, no) => {
-    const v = Object.assign(document.createElement('video'), { preload: 'metadata', muted: true, src: files.get(p).url });
-    v.onloadedmetadata = async () => {
-      const audio = await pcm(p).then(() => true, () => false);
-      ok({ dur: v.duration, w: v.videoWidth, h: v.videoHeight, fps: 30, audio });
-    };
-    v.onerror = () => no(new Error('This browser cannot play the file.'));
+  async function sponsors(action, ...a) {
+    if (action === 'add') a[0] = await Promise.all(a[0].map(async p => files.has(p) ? stage(files.get(p).file) : p));
+    return withUrls(logos[action](...a));
+  }
+
+  const songLength = p => new Promise((ok, no) => {
+    const a = new Audio();
+    a.preload = 'metadata'; a.onloadedmetadata = () => ok(a.duration); a.onerror = () => no(new Error('No sound')); a.src = files.get(p).url;
   });
-  async function wave(p) {
-    const s = await pcm(p);
-    return Array.from({ length: Math.ceil(s.length / 160) }, (_, i) => s.subarray(i * 160, i * 160 + 160).reduce((m, v) => Math.max(m, Math.abs(v)), 0) / 32767);
-  }
-  // Sound only: reading every frame of a video is too slow in a browser.
-  async function match(list) {
-    const found = [], edges = [];
-    for (const c of list) {
-      say(`Analyzing sound: ${c.name}…`);
-      const s = c.audio ? await pcm(c.path, RATE).catch(() => null) : null;
-      found.push({ dur: c.dur, still: c.role === 'Handcam', loose: c.role === 'DVR', pcm: s, sound: s && spectrum(s) });
+  const SITES = { youtube: 'https://www.youtube.com/audiolibrary', soundcloud: 'https://soundcloud.com/search/sounds?q=fpv&filter.license=to_share', pixabay: 'https://pixabay.com/music/' };
+  async function music(action, arg) {
+    if (action === 'site') return void open(SITES[arg], '_blank');
+    if (action === 'pick') return (await choose('audio/*')).map(f => register(f));
+    await ready;
+    if (action === 'exists') return load(arg).then(() => true, () => false);
+    const list = songList();
+    const view = async () => { const l = songList(); await Promise.all(l.map(s => load(s.path).catch(() => {}))); return { library: l.filter(s => files.has(s.path)), fresh: [] }; };
+    if (action === 'add') {
+      const added = [], errors = [];
+      for (const p of arg) try {
+        const { file } = await load(p), dur = await songLength(p);
+        if (!(dur > 0)) throw new Error('No sound');
+        if (!list.some(s => s.path === p)) list.push({ path: p, name: file.name.replace(/\.\w+$/, ''), dur, size: file.size });
+        added.push(p); keep(p);
+      } catch { errors.push(p.split('/').pop()); }
+      fs.writeFileSync(songsFile, JSON.stringify(list.sort((a, b) => a.name.localeCompare(b.name))));
+      return { added, errors, ...await view() };
     }
-    for (let a = 0; a < found.length; a++) for (let b = a + 1; b < found.length; b++) {
-      say('Matching the recordings…'); await new Promise(r => setTimeout(r, 30));
-      edges.push({ a, b, ...window.match(found[a], found[b]) });
-    }
-    return { still: found.map(() => false), edges };
+    if (action === 'remove') { fs.writeFileSync(songsFile, JSON.stringify(list.filter(s => s.path !== arg))); sweep(); }
+    return view();
   }
-  // Records the running preview, so an export takes as long as the video.
-  async function record(o) {
-    const h = Math.min(o.height, 1080), w = Math.round(h * 16 / 9);
-    const canvas = Object.assign(document.createElement('canvas'), { width: o.tall ? h : w, height: o.tall ? w : h });
-    const g = canvas.getContext('2d'), sound = ctx.createMediaStreamDestination(), stream = canvas.captureStream(30);
-    clips.forEach(c => c.gain.connect(sound));
-    stream.addTrack(sound.stream.getAudioTracks()[0]);
-    // AAC first: many apps cannot use Opus sound in an MP4.
-    const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
-    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.min(o.mbps, 12) * 1e6 }), parts = [];
-    rec.ondataavailable = e => parts.push(e.data);
-    const stopped = new Promise(r => rec.onstop = r);
-    cancelled = false; T = 0; await ctx.resume(); playing = true; rec.start(1000);
-    await new Promise(done => (function draw() {
-      Scene.paint(g, canvas.width, canvas.height); // shortcut: transitions are hard cuts here, draw them on the canvas when the web version needs them
-      handlers.progress?.(null, total() ? T / total() : 1);
-      if (playing && !cancelled) requestAnimationFrame(draw); else done();
-    })());
-    playing = false; rec.stop(); await stopped;
-    clips.forEach(c => c.gain.disconnect(sound));
-    if (cancelled) throw new Error('Export cancelled.');
-    const file = new File(parts, `quad-sync.${type.includes("mp4") ? "mp4" : "webm"}`, { type: type.split(";")[0] });
-    // Phones only allow saving after a tap, so the result waits behind a button.
-    const d = document.createElement('dialog');
-    d.innerHTML = '<p>Your video is ready.</p><button>Save video</button> <button>Close</button>';
-    const [save, close] = d.querySelectorAll('button');
-    save.onclick = async () => {
-      if (window.Android) return androidSave(file, save); // the Android app: its web view cannot download or share files
-      if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
-      Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }).click();
-    };
-    close.onclick = () => d.remove();
-    document.body.append(d); d.showModal();
-    return file.name;
+
+  const projectFile = name => `/app/projects/${name.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Project'}.quadsync`;
+  function write(p) {
+    const file = store.save(p), d = JSON.parse(p.text);
+    for (const c of [...d.clips, ...d.songs || []]) keep(c.path);
+    return file;
   }
-  async function androidSave(file, button) {
-    button.disabled = true;
-    Android.start(file.name, file.type);
-    for (let at = 0; at < file.size; at += 3 << 18) {
-      const url = await new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file.slice(at, at + (3 << 18))); });
-      if (!Android.write(url.slice(url.indexOf(',') + 1))) break;
-    }
-    button.textContent = Android.done() ? 'Saved in Movies/Quad Sync' : 'Saving failed';
-    button.disabled = false;
-  }
-  const desktopOnly = () => { throw new Error('Only available in the desktop app.'); };
+
+  /* ---------- what the desktop app does in its main process ---------- */
   const calls = {
-    open, probe, wave, strip: async () => [], ear: async () => 'both', export: (_, o) => record(o), sync: match, 'save-path': () => 'video',
-    cancel: () => cancelled = true, proxy: desktopOnly, sponsors: () => ({ items: [], folders: [], templates: [] })
+    open: async () => (await choose('video/*,.avi,.mkv,.ts')).map(f => register(f)),
+    'open-logos': async () => Promise.all((await choose('.png,.svg,.webp')).map(stage)),
+    'open-logo-folder': async () => 'Logos are stored inside the app. Use "Add logos".',
+    sponsors: async (...a) => { await ready; return sponsors(...a); },
+    music,
+    probe: async p => WebMedia.probe(p),
+    projects: async () => { await ready; return store.list(); },
+    'project-read': async file => {
+      await ready;
+      await Promise.all(readProject(file).map(p => load(p).catch(() => {})));
+      return store.read(file);
+    },
+    'project-write': async p => { await ready; return write(p); },
+    'project-remove': async file => { await ready; store.forget(file); if (store.own(file)) fs.rmSync(file); sweep(); },
+    'project-pick': async () => {
+      const [f] = await choose('.quadsync,application/json', false);
+      if (!f) return null;
+      await ready;
+      let file = projectFile(f.name.replace(/\.quadsync$/i, ''));
+      for (let n = 2; mem.has(file); n++) file = projectFile(`${f.name.replace(/\.quadsync$/i, '')} ${n}`);
+      fs.writeFileSync(file, await f.text());
+      return file;
+    },
+    'project-target': async name => { const n = await askText('Save project as', name); return n && projectFile(n); },
+    'save-path': async (_, type = 'mp4') => `fpv-edit.${type}`,
+    'show-file': async () => {},
+    cancel: async () => WebExport.cancel(),
+    export: async (clips, o) => WebExport.run(clips, o),
+    sync: async list => WebMedia.sync(list),
+    'stick-sync': async (...a) => WebMedia.stickSync(...a),
+    find: async (ref, list) => WebMedia.find(ref, list),
+    'find-stop': async () => WebMedia.stop(),
+    kind: async (...a) => WebMedia.kind(...a),
+    wave: async p => WebMedia.wave(p),
+    ear: async p => WebMedia.ear(p),
+    loudness: async (...a) => WebMedia.loudness(...a),
+    strip: async (...a) => WebMedia.strip(...a),
+    still: async p => WebMedia.still(p),
+    proxy: async p => WebMedia.proxy(p)
   };
   const modules = {
-    electron: { ipcRenderer: { invoke: async (name, ...a) => (calls[name] || desktopOnly)(...a), on: (n, f) => handlers[n] = f }, webUtils: { getPathForFile: register } },
-    url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) }
+    electron: {
+      ipcRenderer: {
+        invoke: async (name, ...a) => { if (!calls[name]) throw new Error('Not available here.'); return calls[name](...a); },
+        sendSync: (name, p) => { if (name === 'project-write-now' && store) write(p); },
+        on: (n, f) => handlers[n] = f
+      },
+      webUtils: { getPathForFile: f => register(f) },
+      webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
+    },
+    url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
+    fs, path, os: { tmpdir: () => '/tmp' }
   };
   window.require = name => modules[name] || {};
+  window.Web = { files, load, register, handlers, fs, cjs };
+
   addEventListener('load', () => {
-    window.pickSticks = () => say('Clicking the sticks only works in the desktop app. Drag the handcam in the timeline instead.', true);
-    document.head.insertAdjacentHTML('beforeend', `<style>#spToggle,#spToggle+.i,.row.sponsors,.sponsor-track,#typeRow,#rail [data-pane=logos]{display:none!important}
+    modules.electron.webFrame.setZoomFactor(+Settings.size);
+    // Phones: one column, preview first, tools as a row that scrolls sideways.
+    document.head.insertAdjacentHTML('beforeend', `<style>
       @media(max-width:800px){body,body.lib{display:flex;flex-direction:column;height:auto;min-height:100dvh;overflow:auto}
         header{order:-2;flex-wrap:wrap;row-gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}header button{white-space:nowrap}
         main{order:-1;height:62dvh;flex:none}#rail{flex-direction:row;overflow-x:auto;flex:none}#rail button{flex:1 0 64px}
-        #pane,#side,#spPanel,#songPanel{flex:none;width:auto;max-height:none;overflow:visible}#tl{flex:none;height:300px}#tools{overflow-x:auto}#tools>*{flex:none}#zoom{width:90px}}
+        #pane,#side,#spPanel,#songPanel{flex:none;width:auto;max-height:none;overflow:visible}#tl{flex:none;height:300px}#tools{overflow-x:auto}#tools>*{flex:none}#zoom{width:90px}
+        dialog{max-width:100vw;max-height:100dvh;overflow:auto}
+        #match .flow{display:flex;flex-direction:column;overflow:auto}#match section{flex:none;min-height:180px}#match .flow>.link{display:none}#match .many .list{grid-template-columns:1fr}
+        #layEdit .work{grid-template-columns:1fr}#layEdit .hold{height:44dvh}
+        dialog .line{grid-template-columns:1fr}}
         .box,#tlin .bar,#ruler{touch-action:none}</style>`);
     const inline = () => document.querySelectorAll('video').forEach(v => v.playsInline = true);
     new MutationObserver(inline).observe(document.body, { childList: true, subtree: true });
     addEventListener('pointerdown', () => ctx.resume(), true);
+    // A phone may end the app at any time once it is out of sight.
+    addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+    ready.then(sweep).catch(() => {});
   });
 })();

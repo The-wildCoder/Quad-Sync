@@ -30,9 +30,9 @@ if (!LANGUAGES[Settings.language]) Settings.language = 'en';
       <h3>Appearance</h3>
       ${pick('theme', 'Theme', { system: 'Same as Windows', dark: 'Dark', light: 'Light' })}
       ${pick('language', 'Language', LANGUAGES)}
-      ${window.webVersion ? '' : pick('size', 'Text and button size', { .9: 'Small', 1: 'Normal', 1.15: 'Large', 1.3: 'Very large' })}
+      ${pick('size', 'Text and button size', { .9: 'Small', 1: 'Normal', 1.15: 'Large', 1.3: 'Very large' })}
       ${check('hints', 'Help icons', 'Small “i” with an explanation next to settings')}
-      ${window.webVersion ? '' : check('start', 'Start menu', 'Show your projects when Quad Sync opens')}
+      ${check('start', 'Start menu', 'Show your projects when Quad Sync opens')}
       <h3>New videos</h3>
       ${pick('format', 'Start with format', { tall: 'Portrait 9:16', wide: 'Landscape 16:9' })}
       ${pick('mode', 'Start with layout', LAYOUTS)}

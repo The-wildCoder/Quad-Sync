@@ -14,8 +14,12 @@
     "ffprobe-static": "^3.1.0"
   },
   "devDependencies": {
+    "@mediabunny/aac-encoder": "^1.66.8",
+    "@mediabunny/mp3-encoder": "^1.66.8",
     "electron": "^39.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "^26.0.0",
+    "gifenc": "^1.0.3",
+    "mediabunny": "^1.66.8"
   },
   "build": {
     "appId": "at.quadsync.app",

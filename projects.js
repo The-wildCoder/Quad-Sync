@@ -1,4 +1,4 @@
-// Projects in the window: start screen, automatic saving, open, rename. Not available in the web version.
+// Projects in the window: start screen, automatic saving, open, rename. The web version keeps them on the device.
 let project = { file: null, name: '' }, saved = '', keep = true; // keep: false while videos are missing, so nothing gets lost by saving
 
 const projectName = () => project.name || (clips[0] ? `${clips[0].name.replace(/\.\w+$/, '')} · ${new Date().toLocaleDateString(Settings.language)}` : '');
@@ -20,7 +20,7 @@ function pack() {
 let saving = null, pictured = false; // pictured: the list already has a picture of this project
 async function saveNow() {
   while (saving) await saving;
-  if (window.webVersion || !keep || !clips.length || (saved && projectText() === saved && (pictured || !clips.find(c => c.main)?.v.videoWidth))) return;
+  if (!keep || !clips.length || (saved && projectText() === saved && (pictured || !clips.find(c => c.main)?.v.videoWidth))) return;
   const p = pack(), target = project;
   saving = ipc.invoke('project-write', p).then(file => { target.file = file; if (project === target) { saved = p.text; pictured = !!p.thumb; } },
     e => say(`The project could not be saved: ${e.message}`, true)).finally(() => saving = null);
@@ -28,7 +28,7 @@ async function saveNow() {
 }
 let later;
 window.changed = () => { clearTimeout(later); later = setTimeout(() => busy ? changed() : saveNow(), 1000); };
-addEventListener('beforeunload', () => { if (!window.webVersion && keep && clips.length && projectText() !== saved) ipc.sendSync('project-write-now', pack()); });
+addEventListener('beforeunload', () => { if (keep && clips.length && projectText() !== saved) ipc.sendSync('project-write-now', pack()); });
 
 async function clearProject() {
   await saveNow(); clearTimeout(later);
@@ -111,7 +111,7 @@ async function fillStart() {
   }));
 }
 async function showStart() {
-  if (window.webVersion || busy || document.querySelector('dialog[open]')) return;
+  if (busy || document.querySelector('dialog[open]')) return;
   playing = false; await saveNow(); $('#startNote').textContent = ''; await fillStart(); $('#start').showModal(); ($('#recent .open') || $('#startNew')).focus({ focusVisible: false });
 }
 $('#startNew').onclick = () => guard(newProject);
@@ -120,4 +120,4 @@ $('#startOpen').onclick = () => guard(openProject);
 $('#startSettings').onclick = () => $('#settings').click();
 $('#back').onclick = () => $('#start').close();
 $('#home').onclick = showStart;
-if (!window.webVersion && Settings.start) showStart();
+if (Settings.start) showStart();

@@ -240,6 +240,8 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
 <script src="mp4audio.js"></script>
 <script src="web.js"></script>
+<script src="web-media.js"></script>
+<script src="web-export.js"></script>
 <script src="edit.js"></script>
 <script src="core.js"></script>
 <script src="motion.js"></script>
@@ -291,7 +293,7 @@ async function add(paths, quiet) {
   found.forEach(f => f.catch(() => {}));
   for (const [i, p] of paths.entries()) {
     try {
-      const m = await found[i], name = p.split(/[\\/]/).pop(), kind = quiet || window.webVersion ? null : await ipc.invoke('kind', p, m.dur, m.w, m.h).catch(() => null);
+      const m = await found[i], name = p.split(/[\\/]/).pop(), kind = quiet ? null : await ipc.invoke('kind', p, m.dur, m.w, m.h).catch(() => null);
       const c = { ...m, path: p, name, role: kind?.sure > .6 ? kind.name : role(name, m), offset: 0, rate: 1, nudge: 0, sync: { state: 'none' }, in: 0, out: m.dur, vol: 100, mute: false, fi: 0, fo: 0 };
       defaults(c);
       mount(c); clips.push(c); even = false; // not synchronized yet
