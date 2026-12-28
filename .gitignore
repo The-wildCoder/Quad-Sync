@@ -1,0 +1,6 @@
+node_modules/
+dist/
+sponsor-logos/*
+!sponsor-logos/README.txt
+web-upload/
+quad-sync-web.zip

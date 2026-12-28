@@ -2,7 +2,7 @@
 // Uses the page's globals (clips, T, playing, total, tall, drag, timeline, say). All names are set as text, never HTML.
 window.SponsorUI = (() => {
 const S = Sponsor, fs = require('fs'), os = require('os'), nodePath = require('path');
-const items = [], images = new Map(), boxes = new Map(), open = { General: true, 'Position & transform': false, Appearance: true, 'Animation in': false, 'Animation out': false, Timing: true };
+const items = [], images = new Map(), boxes = new Map(), open = { Text: true, General: true, 'Size & position': false, Appearance: true, 'Animation in': false, 'Animation out': false, Timing: true };
 const view = { safe: false, grid: false, snap: true, inside: true, step: 5 };
 let lib = { folders: [], items: [] }, cur = null, folder = '*', picked = null, stopAt = null, guides = {}, format = null, cancelled = false;
 
@@ -15,6 +15,47 @@ const stage = $('#stage'), canvas = h('canvas', { id: 'spCanvas' }), guideBox = 
 stage.append(canvas, guideBox);
 const exportSize = () => { const s = +$('#height').value, long = s * 16 / 9; return tall() ? [s, long] : [long, s]; };
 const free = it => S.freeSpot(it, items.filter(o => o !== it), ...exportSize(), length());
+
+/* ---------- texts ---------- */
+// A text is drawn into a picture and then behaves like a logo: moving, turning, animations, timeline and export are the same.
+const FONTS = ['Segoe UI', 'Arial Black', 'Impact', 'Bahnschrift', 'Georgia', 'Comic Sans MS', 'Consolas', 'Segoe Script'];
+const PLAIN = { value: 'Your text', font: 'Segoe UI', color: '#ffffff', bold: true, italic: false, align: 'center', stroke: 0, strokeColor: '#000000', box: false, boxColor: '#000000', shadow: true };
+const STYLES = [{}, { font: 'Impact', bold: false, stroke: 12, shadow: false }, { font: 'Arial Black', color: '#ffe14d', stroke: 10, shadow: false }, { color: '#111111', box: true, boxColor: '#ffffff', shadow: false },
+  { box: true, boxColor: '#1cc4f7', color: '#06141a', shadow: false }, { font: 'Bahnschrift', bold: false }, { font: 'Georgia', bold: false, italic: true }, { font: 'Segoe Script', bold: false }];
+function typeset(t) {
+  const px = 120, lines = String(t.value || ' ').split('\n'), c = h('canvas'), x = c.getContext('2d'), font = `${t.italic ? 'italic ' : ''}${t.bold ? 700 : 400} ${px}px "${t.font}", "Segoe UI Emoji", sans-serif`;
+  x.font = font; const wide = Math.max(px / 2, ...lines.map(l => x.measureText(l).width)), pad = 24 + t.stroke + (t.box ? 22 : 0), step = px * 1.18;
+  c.width = Math.ceil(Math.min(8000, wide + pad * 2)); c.height = Math.ceil(lines.length * step + pad * 2 - px * .1);
+  x.font = font; x.textBaseline = 'middle'; x.textAlign = t.align; x.lineJoin = 'round';
+  if (t.box) { x.fillStyle = t.boxColor; x.beginPath(); x.roundRect(4, 4, c.width - 8, c.height - 8, 26); x.fill(); }
+  lines.forEach((l, i) => {
+    const y = pad + step * (i + .5) - px * .05, at = t.align === 'left' ? pad : t.align === 'right' ? c.width - pad : c.width / 2;
+    if (t.shadow) { x.shadowColor = '#000c'; x.shadowBlur = 16; x.shadowOffsetY = 5; }
+    if (t.stroke) { x.strokeStyle = t.strokeColor; x.lineWidth = t.stroke * 2; x.strokeText(l, at, y); }
+    x.fillStyle = t.color; x.fillText(l, at, y); x.shadowColor = 'transparent';
+  });
+  return c;
+}
+/** Redraws texts that changed. The letters keep their size when words are added; the frame grows. */
+function texts() {
+  for (const it of items) {
+    if (!it.text) continue;
+    const { shape, ...look } = it.text, key = JSON.stringify(look); it.logo = `text:${it.id}`;
+    if (images.get(it.logo)?.key === key) continue;
+    const img = typeset(it.text); images.set(it.logo, { key, img, ready: true, opaque: false, done: Promise.resolve() });
+    if (shape && (shape[0] !== img.width || shape[1] !== img.height)) { it.w *= img.width / shape[0]; it.h *= img.height / shape[1]; }
+    it.text.shape = [img.width, img.height];
+  }
+}
+function addText(style = {}) {
+  const end = total(), text = { ...PLAIN, ...style, value: window.tr?.(PLAIN.value) || PLAIN.value }, img = typeset(text), [W, H] = exportSize(), k = Math.min(W, H);
+  let start = T; if (end && start > end - 1) start = Math.max(0, end - 5);
+  const ht = .13, it = S.create('', { name: 'Text', text: { ...text, shape: [img.width, img.height] }, h: ht, w: ht * img.width / img.height, y: .5, x: .5, start, end: end ? Math.min(start + 5, end) : start + 5 });
+  const most = W / k * .9; if (it.w > most) { it.h *= most / it.w; it.w = most; }
+  items.push(it); texts(); playing = false; stopAt = null; select(it.id); T = S.restTime(it, length()); timeline(); write();
+}
+const write = () => { const a = $('#spPanel textarea'); a?.focus(); a?.select(); };
+const textStyles = () => STYLES.map(st => { const c = typeset({ ...PLAIN, ...st, value: 'Text' }), b = btn('', () => addText(st), { className: 'style', title: 'Add text' }); c.style.cssText = 'height:44px;max-width:100%'; b.append(c); return b; });
 
 /* ---------- library ---------- */
 const call = (...a) => ipc.invoke('sponsors', ...a);
@@ -91,19 +132,19 @@ function renderLibrary() {
       for (const i of items.filter(i => i.logo === entry.id)) remove(i.id);
       images.delete(entry.id); picked = null; setLibrary(await call('remove', entry.id));
     });
-    actions = h('div', { className: 'actions' }, btn('Add at playhead', () => add(entry.id), { className: 'primary' }), name, move, del);
+    actions = h('div', { className: 'actions' }, btn('Add to video', () => add(entry.id), { className: 'primary' }), name, move, del);
   }
   const dropFolder = folder !== '*' && folder !== '' ? btn('Remove folder', async () => setLibrary(await call('removeFolder', folder)), { title: 'Logos move to Unsorted' }) : null;
-  box.replaceChildren(h('h2', { textContent: 'Sponsor library' }),
-    h('p', { className: 'hint', textContent: 'Transparent background preferred (PNG/SVG). No background images preferred.' }),
-    btn('Import logos', async () => importLogos(await ipc.invoke('open-logos'))),
+  box.replaceChildren(h('h2', { textContent: 'Logos' }),
+    h('p', { className: 'hint', textContent: 'PNG or SVG with a transparent background looks best.' }),
+    btn('Add logos', async () => importLogos(await ipc.invoke('open-logos'))),
     btn('Open logo folder', async () => { const problem = await ipc.invoke('open-logo-folder'); if (problem) say(problem, true); },
       { title: 'Files you put into sponsor-logos appear here' }),
     h('div', { className: 'folders' }, pick, newFolder, dropFolder), tiles, actions || '');
   tiles.scrollTop = scroll || 0;
 }
 function show(on) {
-  $('#lib').hidden = !on; document.body.classList.toggle('lib', on);
+  $('#lib').hidden = !on;
   $('#spToggle').setAttribute('aria-pressed', on);
 }
 
@@ -133,17 +174,19 @@ function remove(id) {
 function duplicate() {
   const it = item(); if (!it) return;
   const copy = JSON.parse(JSON.stringify(it)), len = it.end - it.start, end = total();
-  copy.id = S.create().id; copy.name = `${it.name} copy`;
+  copy.id = S.create().id; copy.name = it.text ? it.name : `${it.name} copy`; texts();
   if (!it.continuous && (!end || it.end + len <= end + .001)) { copy.start = it.end; copy.end = it.end + len; }
   else free(copy);
   items.push(copy); select(copy.id); T = S.restTime(copy, length()); timeline();
 }
 function select(id) {
+  Music.drop();
   if (cur !== id) { cur = id; buildPanel(); } else sync();
   $('#side').hidden = true; $('#spPanel').hidden = false;
   timeline();
 }
 function deselect() {
+  Music.drop();
   if (!cur && !$('#side').hidden) return;
   cur = null; guides = {}; $('#side').hidden = false; $('#spPanel').hidden = true; timeline();
 }
@@ -220,19 +263,24 @@ function buildPanel() {
   const anim = (side, delayLabel) => section(`Animation ${side}`,
     choice('Type', `${side}.type`, Object.entries(S.TYPES)),
     row(num('Duration', `${side}.dur`, .1, 's'), num(delayLabel, `${side}.delay`, .1, 's')),
-    choice('Easing', `${side}.ease`, Object.entries(S.EASE).map(([v, [n]]) => [v, n])),
+    choice('Speed curve', `${side}.ease`, Object.entries(S.EASE).map(([v, [n]]) => [v, n])),
     btn(`Preview animation ${side}`, () => preview(side)));
   const group = (label, ...kids) => h('div', { className: 'seg', role: 'group', ariaLabel: label }, ...kids);
+  const color = (label, key) => keyed(h('label', { className: 'f wide' }, h('span', { textContent: label }), h('input', { type: 'color', ariaLabel: label })), key);
+  const words = h('textarea', { ariaLabel: 'Text', rows: 3 }); words.dataset.k = 'text.value';
+  const stroke = keyed(h('label', { className: 'f wide' }, h('span', { textContent: 'Outline' }), h('input', { type: 'range', min: 0, max: 30, step: 1, ariaLabel: 'Outline' }), h('output')), 'text.stroke');
   panel.replaceChildren(
-    h('div', { className: 'panelHead' }, btn('Back to videos', deselect), h('strong', { textContent: 'Sponsor' })),
+    h('div', { className: 'panelHead' }, btn('Back to videos', deselect), h('strong', { textContent: it.text ? 'Text' : 'Logo' })),
     h('div', { className: 'scroll' },
       h('div', { id: 'spWarn' }),
-      section('General', text, choice('Logo', 'logo', lib.items.map(e => [e.id, e.name])), check('Visible', 'visible'),
+      it.text ? section('Text', words, choice('Font', 'text.font', FONTS.map(f => [f, f])), color('Color', 'text.color'), row(check('Bold', 'text.bold'), check('Italic', 'text.italic')),
+        choice('Align', 'text.align', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]), stroke, color('Outline color', 'text.strokeColor'), check('Shadow', 'text.shadow'), check('Background', 'text.box'), color('Background color', 'text.boxColor')) : null,
+      section('General', it.text ? null : text, it.text ? null : choice('Logo', 'logo', lib.items.map(e => [e.id, e.name])), check('Visible', 'visible'),
         row(btn('Duplicate', duplicate), btn('Delete', () => remove(cur)))),
-      section('Position & transform',
+      section('Size & position',
         row(num('X', 'x', 1, 'px'), num('Y', 'y', 1, 'px')), row(num('Width', 'w', 1, 'px'), num('Height', 'h', 1, 'px')),
         check('Keep aspect ratio', 'lock'),
-        btn('Restore logo shape', () => { const img = images.get(it.logo).img; it.h = it.w * img.naturalHeight / img.naturalWidth; sync(); }),
+        btn('Restore logo shape', () => { const img = images.get(it.logo).img; it.h = it.w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width); sync(); }),
         range('Scale', 'scale', 10, 300), range('Rotation', 'rot', -180, 180),
         h('span', { className: 'sub', textContent: 'Align' }),
         group('Horizontal alignment', ...['left', 'center', 'right'].map(a => btn(a[0].toUpperCase() + a.slice(1), () => arrange(a, null)))),
@@ -240,8 +288,8 @@ function buildPanel() {
         h('span', { className: 'sub', textContent: 'Corners and center' }),
         h('div', { className: 'corners' }, btn('Top left', () => arrange('left', 'top')), btn('Top right', () => arrange('right', 'top')),
           btn('Center', () => arrange('center', 'middle'), { className: 'mid' }), btn('Bottom left', () => arrange('left', 'bottom')), btn('Bottom right', () => arrange('right', 'bottom'))),
-        viewCheck('Align inside safe area (5%)', 'inside'), viewCheck('Show safe-area guides', 'safe'),
-        viewCheck('Snap to edges and overlays (Alt: off)', 'snap'), viewCheck('Snap to grid', 'grid'),
+        viewCheck('Keep distance to the edge', 'inside'), viewCheck('Show edge guides', 'safe'),
+        viewCheck('Snap to edges (Alt: off)', 'snap'), viewCheck('Snap to grid', 'grid'),
         h('label', { className: 'f wide' }, h('span', { textContent: 'Grid size' }),
           h('select', { ariaLabel: 'Grid size', onchange: e => view.step = +e.target.value },
             ...[2.5, 5, 10].map(v => new Option(`${v}% of short side`, v, false, v === view.step))))),
@@ -249,15 +297,16 @@ function buildPanel() {
       anim('in', 'Delay'), anim('out', 'End early'),
       section('Timing', check('Visible for the whole video', 'continuous'),
         row(num('Start', 'start', .1, 's'), num('End', 'end', .1, 's')), num('Visible for', 'duration', .1, 's'),
-        btn('Start at playhead', () => { field(it, 'start')[1](T); sync(); timeline(); }))));
+        btn('Start at current time', () => { field(it, 'start')[1](T); sync(); timeline(); }))));
   panel.oninput = e => {
     const k = e.target.dataset.k;
     if (!k) return;
     const el = e.target, v = el.type === 'checkbox' ? el.checked : el.type === 'number' || el.type === 'range' ? el.valueAsNumber : el.value;
     if (Number.isNaN(v)) return;
-    field(item(), k)[1](v);
+    const it = item(); field(it, k)[1](v);
     sync(el);
-    if (['name', 'start', 'end', 'duration', 'continuous', 'visible'].includes(k) || /^(in|out)\./.test(k)) timeline();
+    if (it.text) { texts(); it.name = it.text.value.split('\n')[0].slice(0, 40) || 'Text'; }
+    if (['name', 'text.value', 'start', 'end', 'duration', 'continuous', 'visible'].includes(k) || /^(in|out)\./.test(k)) timeline();
   };
   panel.onfocusout = () => setTimeout(() => sync());
   sync();
@@ -272,7 +321,7 @@ function sync(typing = document.activeElement) {
     if (el.type === 'range' && !output && el !== typing) [el.min, el.max] = limits(it, k, v);
     if (el.type === 'checkbox') el.checked = v;
     else if (el !== typing || el.type === 'range') el.value = v;
-    if (output) output.textContent = v + (k === 'rot' ? '°' : '%');
+    if (output) output.textContent = k === 'text.stroke' ? v : v + (k === 'rot' ? '°' : '%');
     const [group, name] = k.split('.');
     el.disabled = it.continuous && ['start', 'end', 'duration'].includes(k) || !!name && name !== 'type' && it[group].type === 'none';
   }
@@ -302,7 +351,7 @@ function preview(side) {
 function hitBox(it) {
   if (boxes.has(it.id)) return boxes.get(it.id);
   const box = h('div', { className: 'sp' }, ...['nw', 'ne', 'sw', 'se', 'rot'].map(c => h('i', { className: c })));
-  box.onpointerdown = e => press(e, it);
+  box.onpointerdown = e => press(e, it); box.ondblclick = () => it.text && write();
   stage.append(box); boxes.set(it.id, box);
   return box;
 }
@@ -364,6 +413,7 @@ function frame() {
     if (playing) { playing = false; T = S.restTime(stopAt.back, length()); }
     stopAt = null;
   }
+  texts();
   const W = stage.clientWidth, H = stage.clientHeight, dpr = devicePixelRatio, len = length(), t = previewTime();
   const now = tall(), [ew, eh] = exportSize();
   if (format !== null && format !== now) { for (const i of items) S.reframe(i, eh, ew, ew, eh); sync(); }
@@ -405,7 +455,7 @@ function track(len) {
     const ramp = side => h('span', { className: `ramp ${side}` });
     const bar = h('div', { className: 'bar sponsor', title: `${it.name}\nDrag to move, drag the ends to change duration` },
       ramp('in'), ramp('out'), h('span', { textContent: it.name }), h('i', { className: 'edge l' }), h('i', { className: 'edge r' }));
-    bar.classList.toggle('on', it.id === cur); bar.classList.toggle('off', !it.visible);
+    bar.classList.toggle('on', it.id === cur); bar.classList.toggle('text', !!it.text); bar.classList.toggle('off', !it.visible);
     const place = () => {
       const [a, b] = S.timing(it, len), d = Math.max(.001, b - a);
       Object.assign(bar.style, { left: a / len * 100 + '%', width: d / len * 100 + '%', top: n * 30 + 3 + 'px' });
@@ -415,7 +465,7 @@ function track(len) {
     bar.onpointerdown = ev => {
       const edge = ev.target.classList.contains('edge') ? ev.target.classList[1] : '';
       playing = false; stopAt = null;
-      if (cur !== it.id) { cur = it.id; buildPanel(); }
+      Music.drop(); if (cur !== it.id) { cur = it.id; buildPanel(); }
       $('#side').hidden = true; $('#spPanel').hidden = false;
       el.querySelectorAll('.bar').forEach(b => b.classList.toggle('on', b === bar));
       const [s0, e0] = S.timing(it, len), width = el.clientWidth, max = total() || Infinity;
@@ -445,13 +495,13 @@ function track(len) {
     el.append(bar);
   }
   el.style.height = Math.max(1, lanes.length) * 30 + 'px';
-  if (!items.length) el.append(h('span', { className: 'empty', textContent: 'Sponsor track: drag a logo here' }));
+  if (!items.length) el.append(h('span', { className: 'empty', textContent: 'Text and logos appear here' }));
   return el;
 }
 
 /* ---------- drag and drop, keyboard ---------- */
 const logoDrag = e => e.dataTransfer.types.includes('application/x-sponsor');
-for (const zone of [stage, $('#tl')]) {
+for (const zone of [stage, $('#tlin')]) {
   zone.addEventListener('dragover', e => { if (logoDrag(e)) e.preventDefault(); });
   zone.addEventListener('drop', e => {
     if (!logoDrag(e)) return;
@@ -475,7 +525,7 @@ addEventListener('keydown', e => {
 /* ---------- export ---------- */
 // Draws only the frames that differ. Returns null when no logo appears, otherwise the FFmpeg overlay layers.
 async function render(o, duration, progress) {
-  cancelled = false;
+  cancelled = false; texts();
   const list = JSON.parse(JSON.stringify(items));
   for (const it of list) {
     const rec = images.get(it.logo);
@@ -520,6 +570,6 @@ $('#height').addEventListener('change', () => sync());
 const reload = () => call('list').then(setLibrary).catch(e => say(`Sponsor library: ${e.message}`, true));
 reload();
 addEventListener('focus', reload); // picks up files copied into the logo folder
-return { items, frame, track, length, deselect, render, importLogos, add, select, remove, duplicate,
+return { addText, textStyles, items, frame, track, length, deselect, render, importLogos, add, select, remove, duplicate,
   cancel: () => cancelled = true, cleanup: o => o && fs.rmSync(o.dir, { recursive: true, force: true }), stopPreview: () => stopAt = null };
 })();

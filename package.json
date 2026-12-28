@@ -1,11 +1,11 @@
 {
-  "name": "fpv-multicam",
+  "name": "quad-sync",
   "productName": "Quad Sync",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test-sponsor.js && node test.js",
+    "test": "node test-motion.js && node test-finder.js && node test-edit.js && node test-sponsor.js && node test-projects.js && node test-tidy.js && node test.js",
     "dist": "electron-builder --win"
   },
   "dependencies": {
@@ -22,6 +22,14 @@
       "node_modules/ffmpeg-static/**",
       "node_modules/ffprobe-static/**"
     ],
+    "electronLanguages": [
+      "en-US",
+      "de",
+      "es",
+      "fr"
+    ],
+    "compression": "maximum",
+    "afterPack": "./build-slim.js",
     "win": {
       "target": "nsis",
       "icon": "icon.ico"
@@ -29,6 +37,25 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "files": [
+      "**/*",
+      "!test*.js",
+      "!build-slim.js",
+      "!*.bat",
+      "!web-upload",
+      "!quad-sync-web.zip",
+      "!node_modules/ffprobe-static/bin/{darwin,linux}/**",
+      "!node_modules/ffprobe-static/bin/win32/ia32/**",
+      "!docs",
+      "!.github",
+      "!*.md"
+    ]
+  },
+  "license": "GPL-3.0-only",
+  "description": "Sync and edit FPV action cam, stick cam and DVR footage",
+  "allowScripts": {
+    "electron": true,
+    "ffmpeg-static": true
   }
 }

@@ -1,47 +1,73 @@
-# QuadSync
-<p align="center">
-  <img src="icon.ico" width="70" alt="QuadSync Logo">
-</p>
+<p align="center"><img src="icon-192.png" width="96" alt=""></p>
+<h1 align="center">Quad Sync</h1>
+<p align="center">Sync and edit the action cam, stick cam and goggle DVR of your FPV flights.</p>
 
+![Editor](docs/editor.png)
 
-<div align="center">
-
-**FPV Video Editing & Synchronization Tool.**
-
-[![Discord](https://img.shields.io/badge/Discord-Join%20our%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/kyX6gSB6MU)
-[![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logo=windows&logoColor=white)](https://github.com/The-wildCoder/Quad-Sync/releases)
-[![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial-blue)](LICENSE)
-
-</div>
-
-
-
-
-
-QuadSync is an open-source video editing tool built specifically for FPV pilots. It combines automatic footage synchronization with dedicated editing features, allowing you to turn your FPV recordings into finished videos without complicated editing workflows.
+Quad Sync lines up all recordings of one flight by itself and turns them into a finished 9:16 or 16:9 video. Everything runs on your computer; no video is uploaded.
 
 ## Features
 
-- **Automatic Synchronization:** Sync Action Cam, Stick Cam and DVR footage automatically.
-- **FPV Video Editing:** Combine multiple camera recordings into customizable layouts.
-- **Auto Create:** Automatically align and trim recordings to their shared duration.
-- **Fine Offset:** Precisely adjust synchronization.
-- **Sponsor Overlays:** Add sponsor logos directly to your videos.
-- **Custom Animations:** Customize logo animations, opacity, positioning, scaling and timing.
-- **Sponsor Library:** Import, organize and reuse sponsor logos.
-- **Live Preview:** Preview your edits before exporting.
-- **MP4 Export:** Export your finished FPV videos.
+- **Automatic sync** by motor pitch, camera movement and the hands on the sticks. It corrects the inexact clock of goggle recorders and says so when recordings do not belong to the same flight.
+- **Match clips**: drop one clip and a whole folder of others, and it finds the ones from the same flight. A small network recognizes DVR, action cam and stick cam.
+- **Editor**: split, trim, reorder, 8 transitions, keyframes, undo.
+- **Layouts**: big + small, picture in picture, split screen and your own.
+- **Texts and logos** with animations.
+- **Sound**: volume from 0 to 1000 % per piece, automatic balance between drone and stick cam, your own music. One-sided DVR sound plays on both ears.
+- **Export** as MP4, MOV, MKV, WebM, GIF or MP3.
+- **Projects** that save themselves, light and dark theme, English, Deutsch, Español, Français.
 
-## Installation
+![Sync](docs/sync.png)
 
-Download the latest Windows installer from the [Releases](../../releases) section and run it.
+## Install (Windows)
 
-Windows SmartScreen or antivirus software may display a security warning because the installer is not widely recognized or signed. Only proceed if you downloaded it from the official QuadSync repository.
+Download `Quad Sync Setup` from the **Releases** page of this repository and run it.
+The installer is not signed, so Windows SmartScreen may show a warning.
 
-The rest of the installation is straightforward.
+## Quick start
+
+1. Press **Add videos**, or drop your recordings into the window.
+2. Check the camera type of each clip in the side panel.
+3. Press **Sync videos** at the top.
+4. Pick a layout, cut, add texts or music.
+5. Press **Export**.
+
+## Run from source
+
+Needs [Node.js](https://nodejs.org) 22 or newer.
+
+```
+npm install
+npm start
+npm test
+npm run dist
+```
+
+`npm run dist` builds the Windows installer into `dist`. If it fails with a "symbolic link" error, run `build-installer.bat` instead; it asks for admin rights.
+`build-web.bat` packs a smaller web version that syncs by sound only.
+
+## Code
+
+| File | Purpose |
+|---|---|
+| `main.js` | Electron main process, FFmpeg, search for matching clips |
+| `index.html`, `editor.js`, `timeline.js` | Interface, preview, timeline |
+| `core.js`, `edit.js` | Layouts, scenes, transitions, keyframes and the export graph |
+| `sync.js`, `sync-worker.js` | Synchronization |
+| `classify.js`, `classify.json`, `finder.js` | Camera recognition and **Match clips** |
+| `sponsor.js`, `sponsor-ui.js`, `library.js` | Logos and texts |
+| `music.js`, `projects.js`, `settings.js` | Music, projects, settings |
+| `tidy.js` | Keeps the cache folders small |
+| `i18n.js` | Translations, one line per text: `EN\|DE\|ES\|FR` |
+
+## Known limits
+
+- Sync reads the first 30 minutes of each video.
+- Camera recognition was trained on few recordings, for the stick cam on just one. The menu on each clip corrects it.
+- The preview shows the outgoing scene of a transition as a still picture; the export blends both moving pictures.
+- Texts and music stay at their time when you cut the video.
+- Tested on Windows only.
 
 ## License
 
-QuadSync is licensed under the **PolyForm Noncommercial License 1.0.0**.
-
-Free for noncommercial use, subject to the license terms. Commercial use requires separate permission.
+[GPL-3.0](LICENSE). Bundled programs have their own licenses, see [THIRD-PARTY.md](THIRD-PARTY.md).

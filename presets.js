@@ -26,15 +26,15 @@
 
   function dialog(html) {
     const d = document.createElement('dialog');
-    d.innerHTML = html; d.onclose = () => d.remove();
+    d.innerHTML = html; d.onclose = () => Motion.leave(d);
     document.body.append(d); d.showModal();
     return d;
   }
   function manage() {
     if (busy) return;
-    const d = dialog(`<p><select></select></p><p><input type="text" placeholder="Preset name" maxlength="40"></p>
-      <p><label><input type="checkbox" data-c="def"> Use as default at start</label></p>
-      <p><label><input type="checkbox" data-c="auto"> Auto-sync after import</label></p>
+    const d = dialog(`<h2>Presets</h2><p>Save layout, look, sound and export settings under a name.</p><p><select></select></p><p><input type="text" placeholder="Preset name" maxlength="40"></p>
+      <p><label><input type="checkbox" data-c="def"> Use when the app starts</label></p>
+      <p><label><input type="checkbox" data-c="auto"> Sync after adding videos</label></p>
       <button data-a="save">Save current settings</button> <button data-a="load">Load</button> <button data-a="del">Delete</button> <button data-a="close">Close</button>`);
     const list = d.querySelector('select'), name = d.querySelector('input[type=text]'), [def, auto] = d.querySelectorAll('[data-c]');
     const show = chosen => {
@@ -64,10 +64,10 @@
 
   // Asked after an import when the preset has auto-sync: which video is what, then Auto create runs.
   window.askRoles = () => {
-    const d = dialog('<strong>Which video is what?</strong><div></div><button data-a="ok">Sync now</button> <button data-a="no">Cancel</button>');
+    const d = dialog('<strong>Which video is which?</strong><div></div><button data-a="ok">Sync now</button> <button data-a="no">Cancel</button>');
     const rows = clips.map((c, i) => {
       const p = document.createElement('p');
-      p.innerHTML = `<span></span> <select>${['Action cam', 'Handcam', 'DVR', 'Other'].map(r => `<option ${r === c.role ? 'selected' : ''}>${r}</option>`).join('')}</select> <label><input type="radio" name="askMain" ${c.main ? 'checked' : ''}> Main</label>`;
+      p.innerHTML = `<span></span> <select>${['Action cam', 'Handcam', 'DVR', 'Other'].map(r => `<option value="${r}" ${r === c.role ? 'selected' : ''}>${r === 'DVR' ? 'DVR (goggles)' : r}</option>`).join('')}</select> <label><input type="radio" name="askMain" ${c.main ? 'checked' : ''}> Main video</label>`;
       p.querySelector('span').textContent = c.name;
       d.querySelector('div').append(p);
       return { c, p };
@@ -77,7 +77,7 @@
       const ok = e.target.dataset.a === 'ok';
       let main;
       for (const { c, p } of rows) {
-        c.role = p.querySelector('select').value; defaults(c);
+        c.role = p.querySelector('select').value; c.ownRole = true; defaults(c);
         if (p.querySelector('input').checked) main = c;
       }
       reorder();
@@ -89,7 +89,8 @@
 
   const button = document.createElement('button');
   button.id = 'presets'; button.onclick = manage;
-  $('#msg').before(button);
+  button.hidden = true; document.body.append(button); // opened from the Project menu
   button.textContent = 'Presets';
-  apply(store.def);
+  window.defaultPreset = () => apply(store.def);
+  defaultPreset();
 })();

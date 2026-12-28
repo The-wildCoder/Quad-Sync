@@ -5,17 +5,17 @@
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // 'smooth', 'glide' and 'depart' are G2 continuous where they meet the resting logo.
 const EASE = {
-  smooth: ['Smooth (G2)', t => t * t * t * (t * (t * 6 - 15) + 10)],
-  glide: ['Glide to rest (G2 at rest)', t => 1 - (1 - t) ** 3],
-  depart: ['Gather speed (G2 at start)', t => t * t * t],
-  linear: ['Linear', t => t]
+  smooth: ['Smooth', t => t * t * t * (t * (t * 6 - 15) + 10)],
+  glide: ['Slow end', t => 1 - (1 - t) ** 3],
+  depart: ['Slow start', t => t * t * t],
+  linear: ['Even', t => t]
 };
-const TYPES = { none: 'None (cut)', fade: 'Fade', 'slide-left': 'Slide: left', 'slide-right': 'Slide: right',
-  'slide-top': 'Slide: top', 'slide-bottom': 'Slide: bottom', scale: 'Scale' };
+const TYPES = { none: 'None', fade: 'Fade', 'slide-left': 'From left', 'slide-right': 'From right',
+  'slide-top': 'From top', 'slide-bottom': 'From bottom', scale: 'Scale' };
 const SAFE = .05;
 
 const create = (logo, o = {}) => ({
-  id: Math.random().toString(36).slice(2, 10), logo, name: 'Sponsor',
+  id: Math.random().toString(36).slice(2, 10), logo, name: 'Logo',
   x: .5, y: .5, w: .18, h: .18, lock: true, scale: 100, rot: 0, opacity: 100, visible: true,
   start: 0, end: 5, continuous: false,
   in: { type: 'fade', dur: .5, delay: 0, ease: 'smooth' },

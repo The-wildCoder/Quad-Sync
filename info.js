@@ -1,13 +1,12 @@
 // An (i) next to every setting; hovering it explains what the setting does.
 (() => {
   const HELP = {
-    presets: 'Save your settings under a name and load them again.',
-    auto: 'Synchronizes all videos and trims them to the same length.',
+    auto: 'Lines up all videos and cuts them to the same length.',
     mode: 'How the videos are arranged.',
-    role: 'What kind of recording this is. Affects layout and sync.', main: 'The other videos are aligned to this one.',
+    role: 'Which camera recorded this video.', main: 'The other videos follow this one.',
     cover: 'Fills the box and cuts off the edges.', 
-    in: 'Cuts away the beginning.', out: 'Where this video ends.', offset: 'Moves the video in time to match the others.',
-    nudge: 'Small correction of up to 2 seconds on top of the sync.', 
+    in: 'Cuts away the beginning.', out: 'Where this video ends.', offset: 'Moves the video earlier or later. Sync sets this for you.',
+    nudge: 'Small correction after syncing, up to 2 seconds.', 
     temp: 'Left is colder (blue), right is warmer (orange).', 
     guess: 'Applies the uncertain sync result.',
     lock: 'Keeps width and height in proportion.', 
@@ -16,12 +15,12 @@
     ease: 'How the animation speeds up and slows down.'
   };
   const TEXT = {
-    'Sync by sticks': 'Synchronizes using your stick movements.', 
+    'Sync by clicking the sticks': 'Click both stick tips once. Useful if the automatic sync fails.', 
     'Restore logo shape': 'Restores the original proportions.', Align: 'Places the logo at an edge or the middle.',
     'Corners and center': 'Places the logo in a corner or the center.', 
-    'Align inside safe area (5%)': 'Keeps a margin to the edges when aligning.', 'Show safe-area guides': 'Draws the margin in the preview.',
-    'Snap to edges and overlays (Alt: off)': 'Logos snap to edges while dragging.', 'Snap to grid': 'Logos snap to a grid while dragging.',
-    'Start at playhead': 'Logo starts at the current time.', 
+    'Keep distance to the edge': 'Keeps a margin to the edges when aligning.', 'Show edge guides': 'Draws the margin in the preview.',
+    'Snap to edges (Alt: off)': 'Logos snap to edges while dragging.', 'Snap to grid': 'Logos snap to a grid while dragging.',
+    'Start at current time': 'Logo starts at the current time.', 
   };
   const icon = text => {
     const i = Object.assign(document.createElement('span'), { className: 'i', textContent: 'i', onclick: e => e.preventDefault() });
