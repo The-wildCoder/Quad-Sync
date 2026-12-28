@@ -13,6 +13,8 @@ for (const [from, to] of [['mediabunny/dist/bundles/mediabunny.min.cjs', 'mediab
   // gifenc is a CommonJS module: give it a global name.
   fs.writeFileSync(`web-upload/vendor/${to}`, to === 'gifenc.js' ? `var gifenc = {};\n(function (exports) {\n${code}\n})(gifenc);\n` : code);
 }
+// Browsers ask again before using a stored copy, so an update never mixes old and new files.
+fs.writeFileSync('web-upload/.htaccess', '<FilesMatch "\\.(html|js|json|webmanifest)$">\n  Header set Cache-Control "no-cache"\n</FilesMatch>\n');
 // Every script of the page must be in the list.
 for (const [, f] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"]+)"/g)) if (!FILES.includes(f)) throw new Error(`build-web.js does not list ${f}`);
 console.log(`web-upload: ${FILES.length} files`);
