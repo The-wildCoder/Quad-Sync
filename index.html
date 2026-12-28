@@ -209,7 +209,7 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 #head{z-index:7;will-change:transform}#lib{border:0;padding:0;flex:1}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js"></script>
+<script src="settings.js?v=c5877d0f"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version">v2</small></button>
 <button id="auto">Sync videos</button>
@@ -238,15 +238,15 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 <label class="line"><span>Data rate (Mbps)</span><input id="mbps" type="number" value="20" min="1" max="200"></label>
 <label class="line"><span>Compression</span><select id="codec"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (smaller file)</option></select></label></details>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js"></script>
-<script src="web.js"></script>
-<script src="web-media.js"></script>
-<script src="web-export.js"></script>
-<script src="edit.js"></script>
-<script src="core.js"></script>
-<script src="motion.js"></script>
-<script src="sync.js"></script>
-<script src="sponsor.js"></script>
+<script src="mp4audio.js?v=c5877d0f"></script>
+<script src="web.js?v=c5877d0f"></script>
+<script src="web-media.js?v=c5877d0f"></script>
+<script src="web-export.js?v=c5877d0f"></script>
+<script src="edit.js?v=c5877d0f"></script>
+<script src="core.js?v=c5877d0f"></script>
+<script src="motion.js?v=c5877d0f"></script>
+<script src="sync.js?v=c5877d0f"></script>
+<script src="sponsor.js?v=c5877d0f"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -693,17 +693,17 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sponsor-ui.js"></script>
-<script src="music.js"></script>
-<script src="timeline.js"></script>
-<script src="finder.js"></script>
-<script src="info.js"></script>
-<script src="presets.js"></script>
-<script src="layout-menu.js"></script>
-<script src="layout-editor.js"></script>
-<script src="editor.js"></script>
-<script src="projects.js"></script>
+<script src="sponsor-ui.js?v=c5877d0f"></script>
+<script src="music.js?v=c5877d0f"></script>
+<script src="timeline.js?v=c5877d0f"></script>
+<script src="finder.js?v=c5877d0f"></script>
+<script src="info.js?v=c5877d0f"></script>
+<script src="presets.js?v=c5877d0f"></script>
+<script src="layout-menu.js?v=c5877d0f"></script>
+<script src="layout-editor.js?v=c5877d0f"></script>
+<script src="editor.js?v=c5877d0f"></script>
+<script src="projects.js?v=c5877d0f"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js"></script>
+<script src="i18n.js?v=c5877d0f"></script>
