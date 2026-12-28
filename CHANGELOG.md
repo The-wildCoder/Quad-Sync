@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- **Updates:** Windows, Linux (AppImage and deb) and Android find new versions on GitHub by themselves and install them after you agree. macOS tells you and opens the download.
+- **Web and Android sync:** shortened videos, videos whose sound or picture starts late and goggle recordings with lost pictures were off by up to a second or more. They now match the desktop app. The preview on phones catches up after a jump.
+- **Web and Android:** syncing, Match clips and the export work on in the background. If iOS pauses them, they continue when you come back.
+- **Settings:** clearer spacing on phones; the theme is called "Same as device".
+
 ## 2.0.0
 
 Changes since 0.1.0.

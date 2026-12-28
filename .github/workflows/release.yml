@@ -51,4 +51,4 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" dist/*.exe dist/*.AppImage dist/*.deb dist/*.dmg --clobber
+          gh release upload "$TAG" dist/*.exe dist/*.blockmap dist/latest.yml dist/latest-linux.yml dist/*.AppImage dist/*.deb dist/*.dmg --clobber

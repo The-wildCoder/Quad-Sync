@@ -298,7 +298,16 @@ Move the playhead inside the selected video.|Setz die Abspielmarke ins gewählte
 This is the only piece. Use Remove to take the video out.|Das ist das einzige Stück. Nutze „Video entfernen“.|Es el único trozo. Usa Quitar vídeo.|C’est le seul morceau. Utilise Retirer la vidéo.
 Drag to sync the sound by hand. Double-click resets it.|Ziehen verschiebt den Ton. Doppelklick setzt zurück.|Arrastra para mover el sonido. Doble clic restablece.|Glisse pour décaler le son. Double-clic pour réinitialiser.
 Drag to make this piece longer or shorter.|Ziehen macht das Stück länger oder kürzer.|Arrastra para alargar o acortar.|Glisse pour allonger ou raccourcir.
-Same as Windows|Wie Windows|Igual que Windows|Comme Windows
+You can minimize this. It keeps running in the background, and if your phone pauses it, it continues when you come back.|Du kannst das minimieren. Es läuft im Hintergrund weiter, und falls dein Handy es pausiert, geht es weiter, sobald du zurückkommst.|Puedes minimizarlo. Sigue funcionando en segundo plano y, si tu teléfono lo pausa, continúa cuando vuelvas.|Tu peux réduire la fenêtre. Le travail continue en arrière-plan et, si ton téléphone le met en pause, il reprend à ton retour.
+Want it faster?|Soll es schneller gehen?|¿Lo quieres más rápido?|Tu veux aller plus vite ?
+Download the live version on GitHub|Lade die Live-Version auf GitHub herunter|Descarga la versión en vivo en GitHub|Télécharge la version live sur GitHub
+Update available|Update verfügbar|Actualización disponible|Mise à jour disponible
+Quad Sync {} is ready.|Quad Sync {} ist bereit.|Quad Sync {} está lista.|Quad Sync {} est prête.
+Update now|Jetzt aktualisieren|Actualizar ahora|Mettre à jour
+Later|Später|Más tarde|Plus tard
+Getting the update…|Update wird geladen…|Descargando la actualización…|Téléchargement de la mise à jour…
+The update could not be loaded.|Das Update konnte nicht geladen werden.|No se pudo descargar la actualización.|Impossible de télécharger la mise à jour.
+Same as device|Wie das Gerät|Igual que el dispositivo|Comme l’appareil
 Appearance|Aussehen|Apariencia|Apparence
 Theme|Design|Tema|Thème
 Dark|Dunkel|Oscuro|Sombre

@@ -24,6 +24,29 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 
+// Updates come from the GitHub releases. Windows and Linux fetch and install them; macOS only allows that for apps signed by
+// Apple, so there the download page of the new version opens.
+const REPO = 'The-wildCoder/Quad-Sync';
+let update = null;
+const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+async function checkUpdate(tell) {
+  if (process.platform === 'darwin') {
+    const r = await (await fetch(`https://api.github.com/repos/${REPO}/releases/latest`)).json(), version = r.tag_name?.replace(/^v/, '');
+    const file = r.assets?.find(a => a.name.endsWith(`mac-${process.arch}.dmg`));
+    if (version && file && newer(version, app.getVersion())) { update = () => shell.openExternal(file.browser_download_url); tell(version); }
+    return;
+  }
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.on('error', () => {}); // offline, or the release is still being built
+  autoUpdater.on('update-downloaded', i => { update = () => autoUpdater.quitAndInstall(true, true); tell(i.version); });
+  await autoUpdater.checkForUpdates();
+}
+app.whenReady().then(() => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (app.isPackaged) win.webContents.once('did-finish-load', () => checkUpdate(v => win.isDestroyed() || win.webContents.send('update-ready', v)).catch(() => {}));
+});
+ipcMain.handle('update-install', () => update?.());
+
 // The installed app lives inside a read-only archive, so its logo folder is in the user's data folder.
 const logoDir = path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'sponsor-logos');
 const sponsors = () => library(logoDir, path.join(app.getPath('userData'), 'sponsors'));

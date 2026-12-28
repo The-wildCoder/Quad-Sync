@@ -14,8 +14,8 @@ for (const d of ['res/mipmap-xxxhdpi', 'classes', 'dex']) fs.mkdirSync(path.join
 run('node', ['build-web.js']);
 fs.copyFileSync(path.join(root, 'icon-192.png'), path.join(out, 'res/mipmap-xxxhdpi/ic_launcher.png'));
 run(exe('aapt2'), ['compile', '--dir', path.join(out, 'res'), '-o', path.join(out, 'res.zip')]);
-run(exe('aapt2'), ['link', '-I', jar, '--manifest', 'android/AndroidManifest.xml', '-o', path.join(out, 'unsigned.apk'), path.join(out, 'res.zip')]);
-run('javac', ['--release', '17', '-Xlint:-options', '-classpath', jar, '-d', path.join(out, 'classes'), 'android/MainActivity.java']);
+run(exe('aapt2'), ['link', '-I', jar, '--version-name', version, '--version-code', version.split('.').reduce((a, v) => a * 100 + +v, 0) + '', '--manifest', 'android/AndroidManifest.xml', '-o', path.join(out, 'unsigned.apk'), path.join(out, 'res.zip')]);
+run('javac', ['--release', '17', '-Xlint:-options', '-classpath', jar, '-d', path.join(out, 'classes'), 'android/MainActivity.java', 'android/WorkService.java']);
 const classes = fs.readdirSync(path.join(out, 'classes/at/quadsync/app')).map(f => path.join(out, 'classes/at/quadsync/app', f));
 run('java', ['-cp', path.join(tools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '29', '--lib', jar, '--output', path.join(out, 'dex'), ...classes]);
 // aapt2 on Windows writes subfolders of assets with backslashes, so the web files go in with jar.
