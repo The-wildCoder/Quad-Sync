@@ -8,7 +8,7 @@ const Music = (() => {
   const url = p => pathToFileURL(p).href;
 
   /* ---------- library ---------- */
-  async function reload() { if (window.webVersion) return; ({ library, fresh } = await ipc.invoke('music', 'list')); if (Panes.now() === 'music') Panes.refresh(); }
+  async function reload() { ({ library, fresh } = await ipc.invoke('music', 'list')); if (Panes.now() === 'music') Panes.refresh(); }
   async function bring(paths, use) {
     const r = await ipc.invoke('music', 'add', paths); ({ library, fresh } = r); if (Panes.now() !== 'music') Panes.open('music'); else Panes.refresh();
     if (r.errors.length) say(`Cannot be read: ${r.errors.join(', ')}`, true); else say(r.added.length === 1 ? 'Added to your music.' : `${r.added.length} songs added to your music.`);
@@ -27,13 +27,12 @@ const Music = (() => {
     const tryIt = el('button', { className: 'try', textContent: '▶', title: 'Listen', onclick: () => listen(l, tryIt) });
     return el('div', { className: 'song' }, tryIt, el('span', { title: l.name }, el('b', { textContent: l.name }), el('small', { textContent: long(l.dur) })), el('button', { className: 'plus', textContent: '+', title: 'Add to video', onclick: () => put(l) }), kill); };
   function pane() {
-    if (window.webVersion) return [el('p', { className: 'hint', textContent: 'Music needs the desktop app.' })];
     const list = el('div', { className: 'songs' }), fill = () => { const f = library.filter(l => l.name.toLowerCase().includes(query.toLowerCase())); list.replaceChildren(...(f.length ? f.map(row) : [el('p', { className: 'hint', textContent: library.length ? 'Nothing found.' : 'Your music appears here. Add files or drop them onto the window.' })])); }; fill();
     const search = el('input', { type: 'text', placeholder: 'Search your music', value: query, ariaLabel: 'Search your music', oninput: () => { query = search.value; fill(); } });
     return [el('button', { className: 'primary', textContent: '+ Add music', onclick: async () => { const p = await ipc.invoke('music', 'pick'); if (p.length) bring(p); } }), library.length > 6 ? search : null,
       fresh.length ? el('h3', { textContent: 'New in your downloads' }) : null, ...fresh.map(f => el('div', { className: 'song' }, el('span', { title: f.name }, el('b', { textContent: f.name })), el('button', { className: 'plus', textContent: '+', title: 'Add to your music', onclick: () => bring([f.path]) }))),
       el('h3', { textContent: 'Your music' }), list, el('h3', { textContent: 'Find music' }), el('div', { className: 'tilesx' }, ...[['youtube', 'YouTube Audio Library'], ['soundcloud', 'SoundCloud'], ['pixabay', 'Pixabay Music']].map(([k, n]) => el('button', { textContent: n, onclick: () => ipc.invoke('music', 'site', k) }))),
-      el('p', { className: 'hint', textContent: 'Opens in your browser. Download a song there and it shows up here. Only use music you are allowed to use.' })].filter(Boolean);
+      el('p', { className: 'hint', textContent: window.webVersion ? 'Opens in your browser. Download a song there, then add it with "+ Add music". Only use music you are allowed to use.' : 'Opens in your browser. Download a song there and it shows up here. Only use music you are allowed to use.' })].filter(Boolean);
   }
 
   /* ---------- selected song ---------- */

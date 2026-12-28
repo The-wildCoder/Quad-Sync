@@ -1,0 +1,3 @@
+<FilesMatch "\.(html|js|json|webmanifest)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>

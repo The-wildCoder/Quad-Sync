@@ -25,8 +25,8 @@ function popMenu(button, items) {
   menu.querySelector('button').focus({ focusVisible: false });
 }
 $('#projectMenu').onclick = () => popMenu($('#projectMenu'), [
-  ...(window.webVersion ? [] : [['Start menu', showStart]]), ['New project', () => guard(newProject)],
-  ...(window.webVersion ? [] : [['Open…', () => guard(openProject), 'Ctrl+O'], ['Rename…', renameProject], ['Save as…', () => guard(saveProject), 'Ctrl+S'], null, ['Match clips…', () => Finder.open()]]), null,
+  ['Start menu', showStart], ['New project', () => guard(newProject)],
+  ['Open…', () => guard(openProject), 'Ctrl+O'], ['Rename…', renameProject], ['Save as…', () => guard(saveProject), 'Ctrl+S'], null, ['Match clips…', () => Finder.open()], null,
   [$('#presets').textContent, () => $('#presets').click()]
 ]);
 
@@ -52,7 +52,7 @@ $('#exportDialog').onchange = e => {
   localStorage.setItem('export', JSON.stringify(Object.fromEntries(EXPORT.map(k => [k, $('#' + k).value]))));
 };
 window.exported = file => {
-  if (window.webVersion) return; // the web version offers its own save button
+  if (window.webVersion) return WebExport.offer(); // phones save or share through a button
   const d = document.createElement('dialog');
   d.innerHTML = '<h2>Your video is ready</h2><p></p><div class="buttons"><button>Close</button><button class="primary">Show in folder</button></div>';
   d.querySelector('p').textContent = file;

@@ -100,5 +100,12 @@ async function sound(file) {
   }
   return { data, skip };
 }
-if (typeof module !== 'undefined') module.exports = { sound }; else window.mp4Sound = sound;
+/** When the camera recorded, in ms, or null. */
+async function created(file) {
+  const m = await moov(file), h = m && child(m, 'mvhd');
+  if (!h) return null;
+  const s = h.getUint8(0) === 1 ? Number(h.getBigUint64(4)) : h.getUint32(4);
+  return s ? (s - 2082844800) * 1000 : null; // counted from 1904
+}
+if (typeof module !== 'undefined') module.exports = { sound, created }; else { window.mp4Sound = sound; window.mp4Created = created; }
 })();
