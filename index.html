@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><title>Quad Sync</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest">
+<!doctype html><meta charset="utf-8"><title>Quad Sync</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Quad Sync"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#15171b">
 <style>
 :root{color-scheme:dark;--bg:#15171b;--panel:#1d2025;--raised:#272b32;--hover:#30353e;--line:#343943;--text:#e8eaee;--dim:#969eab;--hot:#1cc4f7;--ok:#4cc38a;--bad:#ff6b5e;--on-hot:#08141a;--hot-hover:#55d3fa;--edge:#4a515e;--clip:#3c5573;--clip-line:#5a7698;--clip-hover:#476487;--sound:#163d27;--sound-line:#2f7a4f;--wave:#4ade80;--logo:#1c546b;--logo-line:#2e89a8;--logo-hover:#22627b;--lane:#1a1d22;--pick:#fff;
 --hover-ease:cubic-bezier(.4,0,.2,1);--g2:ease;--fast:140ms;--slide:380ms;--r:6px}
@@ -238,6 +238,7 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 <label class="line"><span>Data rate (Mbps)</span><input id="mbps" type="number" value="20" min="1" max="200"></label>
 <label class="line"><span>Compression</span><select id="codec"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (smaller file)</option></select></label></details>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
+<script src="mp4audio.js"></script>
 <script src="web.js"></script>
 <script src="edit.js"></script>
 <script src="core.js"></script>

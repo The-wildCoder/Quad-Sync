@@ -4,3 +4,6 @@ sponsor-logos/*
 !sponsor-logos/README.txt
 web-upload/
 quad-sync-web.zip
+.claude/
+*.idsig
+*.jks

@@ -19,10 +19,26 @@ Quad Sync lines up all recordings of one flight by itself and turns them into a 
 
 ![Sync](docs/sync.png)
 
-## Install (Windows)
+## Install
 
-Download `Quad Sync Setup` from the **Releases** page of this repository and run it.
-The installer is not signed, so Windows SmartScreen may show a warning.
+Download from the **Releases** page of this repository:
+
+| System | File |
+|---|---|
+| Windows | `Quad Sync Setup … .exe` |
+| macOS, Apple silicon | `…-mac-arm64.dmg` |
+| macOS, Intel | `…-mac-x64.dmg` |
+| Linux | `…-linux-x86_64.AppImage` or `…-linux-amd64.deb` |
+| Android 10 or newer | `…-android.apk` |
+| iPhone, iPad | open [quadsync.space](https://quadsync.space) in Safari, then **Share → Add to Home Screen** |
+
+The packages are not signed by Microsoft or Apple, so Windows SmartScreen may show a warning.
+On macOS, open the app once, then allow it under **System Settings → Privacy & Security → Open Anyway**.
+
+## Web and Android
+
+Both run entirely on the device; no video is uploaded. Compared with the desktop app they sync by sound only,
+cannot use music or logos, export at up to 1080p in real time and do not save projects.
 
 ## Quick start
 
@@ -44,7 +60,9 @@ npm run dist
 ```
 
 `npm run dist` builds the Windows installer into `dist`. If it fails with a "symbolic link" error, run `build-installer.bat` instead; it asks for admin rights.
-`build-web.bat` packs a smaller web version that syncs by sound only.
+`npm run web` packs the web version into `web-upload/`.
+`node android/build.js` builds the Android app; it needs the Android SDK, a JDK and your own signing key.
+A version tag (`v*`) builds the Linux and macOS packages on GitHub.
 
 ## Code
 
@@ -66,7 +84,7 @@ npm run dist
 - Camera recognition was trained on few recordings, for the stick cam on just one. The menu on each clip corrects it.
 - The preview shows the outgoing scene of a transition as a still picture; the export blends both moving pictures.
 - Texts and music stay at their time when you cut the video.
-- Tested on Windows only.
+- The desktop app has been used on Windows only. The Linux and macOS packages are built automatically and have not been tried by hand.
 
 ## License
 

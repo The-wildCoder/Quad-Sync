@@ -1,0 +1,35 @@
+# Builds the Linux and macOS packages for a version tag and adds them to the release of that tag.
+name: Release builds
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag: { description: Release tag to add the packages to, required: true }
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, flag: --linux }
+          - { os: macos-latest, flag: --mac --arm64 }
+          - { os: macos-15-intel, flag: --mac --x64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder ${{ matrix.flag }} --publish never
+      - name: Upload to the release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" dist/*.AppImage dist/*.deb dist/*.dmg --clobber

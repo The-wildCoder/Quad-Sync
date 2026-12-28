@@ -5,8 +5,9 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test-motion.js && node test-finder.js && node test-edit.js && node test-sponsor.js && node test-projects.js && node test-tidy.js && node test.js",
-    "dist": "electron-builder --win"
+    "test": "node test-motion.js && node test-finder.js && node test-edit.js && node test-sponsor.js && node test-projects.js && node test-tidy.js && node test.js && node test-mp4audio.js",
+    "dist": "electron-builder --win",
+    "web": "node build-web.js"
   },
   "dependencies": {
     "ffmpeg-static": "^5.2.0",
@@ -32,7 +33,11 @@
     "afterPack": "./build-slim.js",
     "win": {
       "target": "nsis",
-      "icon": "icon.ico"
+      "icon": "icon.ico",
+      "files": [
+        "!node_modules/ffprobe-static/bin/{darwin,linux}/**",
+        "!node_modules/ffprobe-static/bin/win32/ia32/**"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -40,22 +45,51 @@
     },
     "files": [
       "**/*",
+      "!build-web.js",
+      "!web-upload",
+      "!quad-sync-web.zip",
+      "!android",
       "!test*.js",
       "!build-slim.js",
       "!*.bat",
-      "!web-upload",
-      "!quad-sync-web.zip",
-      "!node_modules/ffprobe-static/bin/{darwin,linux}/**",
-      "!node_modules/ffprobe-static/bin/win32/ia32/**",
       "!docs",
       "!.github",
       "!*.md"
-    ]
+    ],
+    "artifactName": "Quad-Sync-${version}-${os}-${arch}.${ext}",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icon.png",
+      "category": "AudioVideo",
+      "files": [
+        "!node_modules/ffprobe-static/bin/{darwin,win32}/**"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "icon.png",
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "files": [
+        "!node_modules/ffprobe-static/bin/{linux,win32}/**"
+      ]
+    }
   },
   "license": "GPL-3.0-only",
   "description": "Sync and edit FPV action cam, stick cam and DVR footage",
   "allowScripts": {
     "electron": true,
     "ffmpeg-static": true
+  },
+  "homepage": "https://quadsync.space",
+  "author": {
+    "name": "The-wildCoder",
+    "email": "121772097+The-wildCoder@users.noreply.github.com"
   }
 }
