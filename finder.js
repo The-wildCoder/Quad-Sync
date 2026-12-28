@@ -1,0 +1,176 @@
+// Many recordings of one day: which of them belong to this drone video? The clock decides the order, picture and sound decide the answer.
+const Finder = (() => {
+  const HOUR = 36e5;
+  /** Milliseconds between two recordings by their clocks. Camera clocks are often a time zone apart, so whole hours cost only a little. */
+  function apart(a, b) {
+    if (!a.start || !b.start) return Infinity;
+    const gap = h => Math.max(0, b.start + h * HOUR - a.start - a.dur * 1e3, a.start - b.start - h * HOUR - b.dur * 1e3);
+    return Math.min(...[0, 1, -1, 2, -2].map(h => gap(h) + Math.abs(h) * 6e5));
+  }
+  const order = (ref, list) => [...list].sort((a, b) => { const x = apart(ref, a), y = apart(ref, b); return x === y ? 0 : x - y; });
+  /** Shared seconds of a found recording and the drone video, on the clock of the drone video. */
+  const shared = (ref, c) => Math.min(ref.dur, c.edge.offset + c.edge.rate * c.dur) - Math.max(0, c.edge.offset);
+  const covers = (ref, c) => !!c.edge?.ok && c.edge.strength >= 2 && shared(ref, c) >= ref.dur * .9;
+  /** Splits checked recordings into take, unsure and no. One camera cannot film twice at the same time: the stronger match wins. */
+  function choose(ref, list) {
+    const take = [], unsure = [], no = [];
+    for (const c of [...list].sort((a, b) => (b.edge?.strength || 0) - (a.edge?.strength || 0))) {
+      if (!c.edge?.ok) (c.edge && (c.edge.conflict || c.edge.guess !== undefined) ? unsure : no).push(c);
+      else if (shared(ref, c) <= 0) no.push(c);
+      else if (take.some(o => o.role === c.role && Math.min(o.edge.offset + o.dur, c.edge.offset + c.dur) - Math.max(o.edge.offset, c.edge.offset) > 1)) unsure.push(c);
+      else take.push(c);
+    }
+    return { take, unsure, no };
+  }
+
+  /** Places everything on the clock of the main video, whichever side was searched from. list = [{ offset, rate }] on the clock of the reference. */
+  const onClockOf = (main, list) => list.map(p => ({ offset: (p.offset - main.offset) / main.rate, rate: p.rate / main.rate }));
+  if (typeof document === 'undefined') return { apart, order, choose, covers, onClockOf };
+
+  const KINDS = { DVR: 'DVR', 'Action cam': 'Action cam', Handcam: 'Stick cam' }, items = [];
+  const clock = c => c.start ? new Date(c.start).toLocaleString([], { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const long = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')} min`;
+  const pool = (list, n, fn) => { const todo = [...list]; return Promise.all(Array.from({ length: n }, async () => { for (let x; (x = todo.shift());) await fn(x); })); };
+  const wait = ms => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
+  let chosen = null, searching = false, stopped = false, d = null, live = [], share = [];
+  const $d = q => d.querySelector(q);
+  ipc.on('find-progress', (_, i, value) => {
+    if (!searching) return;
+    if (i >= 0) { share[i] = Math.max(share[i], value === null ? .95 : value * .9); mark(live[i], 'busy', value === null ? 'Comparing…' : `${Math.round(value * 100)}%`); if (value === 1) share[i] = 1; }
+    else share.ref = Math.max(share.ref, value);
+    bar();
+  });
+  function bar(to) { const p = to ?? Math.min(.99, (share.ref + share.reduce((a, v) => a + v, 0)) / (live.length + 1)); if (p < +$d('.go').dataset.p) return; $d('.go').dataset.p = p; $d('.go').style.setProperty('--p', p); $d('.percent').textContent = `${Math.round(p * 100)}%`; }
+
+  function build() {
+    d = document.createElement('dialog'); d.id = 'match';
+    d.innerHTML = `<div class="top"><h1 tabindex="-1" autofocus style="outline:0">Match clips</h1><i class="gap"></i><button data-a="back">Back</button></div>
+      <div class="flow"><section class="one" data-zone="one"><header><b>1</b><h2>Your clip</h2></header><div class="list"></div><button class="hint" data-add="one"><span>Drop one clip here</span><small>or click to choose</small></button></section>
+      <div class="link" aria-hidden="true"><i></i><i></i><i></i></div>
+      <section class="many" data-zone="many"><header><b>2</b><h2>Clips to search</h2><small></small></header><div class="list"></div><button class="hint" data-add="many"><span>Drop all the clips that could match</span><small>or click to choose</small></button></section></div>
+      <div class="bottom"><div class="state" role="status"></div><button class="go" data-a="go" data-p="0"><span class="label">Match</span><span class="percent"></span></button><button data-a="stop" hidden>Cancel</button></div>`;
+    d.oncancel = e => { if (searching) e.preventDefault(); };
+    d.onclick = e => {
+      const hit = e.target.closest('[data-a],[data-add]'), { a, add: zone } = hit?.dataset || {};
+      if (a === 'back' && !searching) d.close();
+      if (a === 'stop') { stopped = true; hit.disabled = true; ipc.invoke('find-stop'); }
+      if (a === 'go' && !searching) guard(search);
+      if (zone && !searching) ipc.invoke('open').then(p => take(p, zone));
+    };
+    for (const col of d.querySelectorAll('section')) {
+      col.ondragenter = col.ondragover = () => { d.querySelectorAll('.over').forEach(o => o !== col && o.classList.remove('over')); col.classList.add('over'); };
+      col.ondragleave = e => { if (!col.contains(e.relatedTarget)) col.classList.remove('over'); };
+    }
+    d.ondrop = () => d.querySelectorAll('.over').forEach(o => o.classList.remove('over'));
+    document.body.append(d);
+  }
+  function mark(c, state, text) { if (!c?.el) return; c.el.dataset.state = state; c.el.querySelector('.mark').textContent = text; }
+  const tell = text => { $d('.state').textContent = text; };
+  /** Only clips of another camera can belong to the chosen one. */
+  const rivals = () => items.filter(c => c !== chosen && c.role && c.role !== chosen?.role);
+  function draw() {
+    const one = $d('.one'), many = $d('.many'), rest = items.filter(c => c !== chosen);
+    if (chosen && chosen.el.parentNode !== one.querySelector('.list')) one.querySelector('.list').replaceChildren(chosen.el);
+    if (!chosen) one.querySelector('.list').replaceChildren();
+    for (const c of rest) if (c.el.parentNode !== many.querySelector('.list')) many.querySelector('.list').append(c.el);
+    one.classList.toggle('has', !!chosen); many.classList.toggle('has', !!rest.length); many.querySelector('small').textContent = rest.length || '';
+    for (const c of items) { c.el.inert = searching; c.el.classList.toggle('same', !!chosen && c !== chosen && c.role === chosen.role); }
+    const n = chosen ? rivals().length : 0, busy_ = items.some(c => !c.role);
+    $d('[data-a=go]').disabled = !searching && (!n || busy_); $d('[data-a=back]').disabled = searching; d.classList.toggle('searching', searching);
+    if (!searching) tell(!chosen ? 'Start with the one clip you want matches for.' : !rest.length ? 'Now add the clips to search through.' : busy_ ? 'Recognizing the cameras…' : !n ? 'All clips come from the same kind of camera.' : '');
+  }
+  function card(c) {
+    const el = c.el = document.createElement('div'); el.className = 'clip new'; el.dataset.state = '';
+    el.innerHTML = `<img alt=""><span class="txt"><b></b><small></small></span><span class="mark"></span><select aria-label="Camera type"><option value="">…</option>${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><button class="x" title="Remove from list">×</button>`;
+    el.title = c.name; el.querySelector('b').textContent = c.name; el.querySelector('small').textContent = [clock(c), long(c.dur)].filter(Boolean).join(' · ');
+    el.querySelector('select').onchange = e => { if (!e.target.value) return; c.role = e.target.value; c.own = true; reset(); draw(); };
+    el.querySelector('.x').onclick = () => { items.splice(items.indexOf(c), 1); if (chosen === c) chosen = null; el.remove(); draw(); };
+  }
+  function reset() { for (const o of items) { o.edge = undefined; mark(o, '', ''); o.el.querySelector('.use')?.remove(); } }
+  /** The network looks at the clip and says which camera filmed it. The user can always correct it. */
+  async function recognize(c) {
+    let kind = null; try { kind = await ipc.invoke('kind', c.path, c.dur, c.w, c.h); } catch {}
+    if (c.own) return;
+    const guess = role(c.name, c); c.role = kind && kind.sure > .6 ? kind.name : KINDS[guess] ? guess : 'Action cam';
+    const s = c.el.querySelector('select'); s.value = c.role; s.classList.add('known'); draw();
+  }
+  async function take(paths, zone = chosen ? 'many' : 'one') {
+    const fresh = [...new Set(paths)].filter(p => !items.some(c => c.path === p));
+    if (!fresh.length || searching) return;
+    let bad = 0, n = 0; const found = [];
+    await pool(fresh, 8, async p => { try { found.push({ ...await ipc.invoke('probe', p), path: p, name: p.split(/[\\/]/).pop(), role: '' }); } catch { bad++; } tell(`Reading ${++n} of ${fresh.length} files…`); });
+    found.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const c of found) { card(c); items.push(c); }
+    if (zone === 'one' && found.length) { if (chosen) { const old = chosen; items.splice(items.indexOf(old), 1); old.el.remove(); } chosen = found[0]; reset(); }
+    draw();
+    await pool(found, 4, async c => { await Promise.all([recognize(c), ipc.invoke('still', c.path).then(p => { c.el.querySelector('img').src = p; }, () => {})]); });
+    if (bad) tell(bad === 1 ? '1 file cannot be read.' : `${bad} files cannot be read.`);
+  }
+  async function open(paths = [], zone) {
+    if (!d) build();
+    if (!d.open) {
+      if ($('#start').open) $('#start').close();
+      d.showModal(); draw();
+      // From an open project: its drone video is the one to match.
+      const main = clips.find(c => c.main && KINDS[c.role]);
+      if (main && paths.length && !chosen) await take([main.path], 'one');
+    }
+    await take(paths, zone);
+  }
+
+  async function search() {
+    const ref = chosen, list = order(ref, rivals()), stop = $d('[data-a=stop]'), go = $d('.go');
+    reset(); searching = true; stopped = false; live = list; share = list.map(() => 0); share.ref = 0; go.dataset.p = 0; bar(0); draw(); stop.hidden = false; stop.disabled = false;
+    list.forEach(c => mark(c, 'wait', '')); tell(`Looking for matches to ${ref.name}`);
+    const plain = ({ path, name, dur, audio, role, w, h, fps, start }) => ({ path, name, dur, audio, role, w, h, fps, start });
+    let answers = [], error = '';
+    try { answers = await ipc.invoke('find', plain(ref), list.map(plain)); } catch (e) { error = e.message.replace(/^.*?Error: /, ''); }
+    list.forEach((c, i) => Object.assign(c, answers[i])); stop.hidden = true;
+    const { take: fits, unsure, no } = choose(ref, list);
+    if (!stopped && !error) bar(1);
+    fits.forEach(c => mark(c, 'ok', 'Fits')); unsure.forEach(c => mark(c, 'warn', 'Not sure'));
+    no.forEach(c => mark(c, 'no', c.skipped ? 'Not needed' : c.edge ? 'Does not fit' : 'Not checked'));
+    if (fits.length && !stopped) {
+      tell(fits.length === 1 ? 'Match found!' : `${fits.length} matches found!`); d.classList.add('done');
+      fits[0].el.scrollIntoView({ block: 'nearest' }); await fly(ref, fits); await toEditor(ref, fits); d.classList.remove('done'); searching = false; go.dataset.p = 0; bar(0); return;
+    }
+    searching = false; go.dataset.p = 0; bar(0); draw();
+    for (const c of [...fits, ...unsure, ...no]) {
+      const b = Object.assign(document.createElement('button'), { className: 'use', textContent: c.edge?.ok ? 'Use this' : 'Use anyway' });
+      b.onclick = () => guard(() => toEditor(ref, [c])); c.el.querySelector('.mark').after(b);
+    }
+    tell(error || (stopped ? 'Stopped.' : 'No clip fits for sure. You can still pick one by hand.'));
+  }
+  /** The matching clips fly to the chosen one and line up in the order they were filmed. */
+  async function fly(ref, fits) {
+    await wait(350);
+    const to = ref.el.getBoundingClientRect(), row = [...fits].sort((a, b) => a.edge.offset - b.edge.offset);
+    await Promise.all(row.map((c, i) => { const r = c.el.getBoundingClientRect(); c.el.style.zIndex = 5; return wait(1) && c.el.animate([{ transform: 'none' }, { transform: `translate(${to.left - r.left}px,${to.bottom + 14 + i * (r.height + 8) - r.top}px)` }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 620, delay: i * 110, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'forwards' }).finished; }));
+    await wait(550); for (const c of fits) { c.el.getAnimations().forEach(a => a.cancel()); c.el.style.zIndex = ''; }
+  }
+  /** Opens the editor with the matched videos, already lined up. */
+  async function toEditor(ref, list) {
+    if (!clips.some(c => c.path === ref.path)) await newProject();
+    await add([ref, ...list].map(c => c.path).filter(p => !clips.some(c => c.path === p)), true);
+    const all = [ref, ...list].map(c => ({ c, n: clips.find(o => o.path === c.path) })).filter(x => x.n);
+    const at = ({ c }) => c === ref ? { offset: 0, rate: 1 } : c.edge?.ok ? c.edge : { offset: c.edge?.guess || 0, rate: 1 };
+    const main = all.find(x => x.c.role === 'Action cam') || all.find(x => x.c === ref) || all[0];
+    if (!main) { searching = false; draw(); return tell('This video cannot be opened.'); }
+    const spots = onClockOf(at(main), all.map(at));
+    all.forEach(({ c, n }, i) => {
+      n.role = c.role; n.ownRole = true; defaults(n);
+      // Several clips of one camera follow each other on one track.
+      n.lane = all.filter(x => x.c.role === c.role).length > 1 ? c.role : undefined;
+      Object.assign(n, spots[i], { nudge: 0 });
+      const other = c === ref ? list[0] : ref, how = (c === ref ? list[0] : c).edge;
+      n.sync = n === main.n ? { state: 'ref' } : how?.ok ? { state: 'ok', text: `Synced to ${other.name} by ${how.how}.${n.rate === 1 ? '' : ` Its clock is ${(Math.abs(n.rate - 1) * 100).toFixed(2)}% off; corrected.`}` } : { state: 'warn', text: 'Best guess used. Please check it in the preview.' };
+    });
+    reorder(); clips.forEach(c => c.main = c === main.n); sections = joint = scenePick = null; even = list.every(c => c.edge?.ok); arrange(); T = 0; Panes.open('media');
+    d.close(); say(even ? 'Matching clips found and synced. Check the preview.' : 'Best guess used. Please check it in the preview.', !even);
+    added(false);
+  }
+  /** Many files dropped on the editor belong into the match window. */
+  const wants = paths => !window.webVersion && (clips.some(c => c.role !== 'Handcam') ? paths.length > 1 : paths.length > 3);
+  return { apart, order, choose, covers, onClockOf, wants, open, isOpen: () => !!d?.open };
+})();
+if (typeof module !== 'undefined') module.exports = Finder;

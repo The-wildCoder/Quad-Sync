@@ -1,0 +1,240 @@
+// Pure logic: layouts, stick tracking, FFmpeg export graph. Synchronization is in sync.js.
+const LAYOUTS = { side: 'Big + small', pip: 'Picture in picture', split: 'Split screen', cut: 'Full screen + short cuts', stack: 'Gfil Profile' };
+
+if (typeof require === 'function' && typeof Edit === 'undefined') globalThis.Edit = require('./edit');
+// Layouts the user made: id -> { name, tall, boxes: { role: { x, y, w, h, z, fit } } }. A camera without a box is not shown, but still heard.
+const MINE = {};
+// Videos in the same lane follow each other (several clips of one camera) and share one place on the screen.
+function layout(clips, mode, tall) {
+  const first = new Map();
+  for (const c of [...clips].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))) if (c.lane && !first.has(c.lane)) first.set(c.lane, c);
+  const extra = clips.filter(c => c.lane && first.get(c.lane) !== c);
+  if (extra.length) {
+    layout(clips.filter(c => !extra.includes(c)), mode, tall);
+    for (const c of extra) { const { x, y, w, h, z, cut } = first.get(c.lane); Object.assign(c, { x, y, w, h, z, cut, hide: first.get(c.lane).hide }); }
+    return;
+  }
+  const own = MINE[mode]?.boxes;
+  if (own && clips.some(c => own[c.role])) {
+    for (const c of clips) { const b = own[c.role]; Object.assign(c, b ? { x: b.x, y: b.y, w: b.w, h: b.h, z: b.z } : { x: 0, y: 0, w: 1, h: 1, z: 0 }, { cut: false, hide: !b }); }
+    return;
+  }
+  const order = [...clips].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
+  const n = order.length;
+  order.forEach((c, i) => {
+    let b = [0, 0, 1, 1];
+    if (mode === 'side' && n > 1) b = i ? [2 / 3, (i - 1) / (n - 1), 1 / 3, 1 / (n - 1)] : [0, 0, 2 / 3, 1];
+    if (mode === 'pip' && i) b = tall ? [.56, .76 - (i - 1) * .24, .42, .22] : [.73, .73 - (i - 1) * .27, .25, .25];
+    if (mode === 'split' && n > 1) {
+      const rows = Math.ceil(n / 2);
+      b = n === 2 ? [i / 2, 0, .5, 1] : [(i % 2) / 2, Math.floor(i / 2) / rows, .5, 1 / rows];
+    }
+    if (tall && mode === 'side' && n > 1) b = i ? [(i - 1) / (n - 1), 2 / 3, 1 / (n - 1), 1 / 3] : [0, 0, 1, 2 / 3];
+    if (tall && mode === 'split' && n > 1) b = [0, i / n, 1, 1 / n];
+    // Black strip on top keeps the picture clear of the iPhone notch.
+    if (mode === 'stack') {
+      const hand = order.find(o => o.role === 'Handcam') || order[1], top = order.find(o => o !== hand);
+      const extra = order.filter(o => o !== hand && o !== top).indexOf(c);
+      b = c === top ? [0, .055, 1, .485] : c === hand ? [0, .54, 1, .46] : [.7, .07 + extra * .13, .28, .12];
+    }
+    Object.assign(c, { x: b[0], y: b[1], w: b[2], h: b[3], z: i, cut: mode === 'cut' && i > 0, hide: false });
+  });
+}
+
+// Follows the two stick tips in 480x270 grey frames. pts = [[x, y] left, [x, y] right] as 0..1, picked in frame `at`.
+// Compares brightness patterns (not raw brightness), against the picked frame and the last good match,
+// so changing light and a slowly turning thumb are tolerated. Positions are finer than a pixel.
+// Returns left x, left y, right x, right y, one value per frame.
+function track(px, pts, at) {
+  const W = 480, H = 270, n = Math.floor(px.length / (W * H)), R = 12, Q = 32, out = [], size = (R + 1) * (R + 1);
+  // Every second pixel of the patch, without its mean and with length 1.
+  const patch = (c, to) => {
+    let sum = 0, k = 0;
+    for (let y = -R; y <= R; y += 2) for (let x = -R; x <= R; x += 2) sum += to[k++] = px[c + y * W + x];
+    let norm = 0;
+    for (k = 0; k < size; k++) { to[k] -= sum / size; norm += to[k] * to[k]; }
+    norm = Math.sqrt(norm) || 1;
+    for (k = 0; k < size; k++) to[k] /= norm;
+    return to;
+  };
+  for (const [fx, fy] of pts) {
+    const clamp = (v, max) => Math.max(R + Q + 1, Math.min(max - 2 - R - Q, Math.round(v)));
+    const x0 = clamp(fx * W, W), y0 = clamp(fy * H, H), first = Math.min(n - 1, Math.max(0, at));
+    const origin = patch(first * W * H + y0 * W + x0, new Float32Array(size)), recent = Float32Array.from(origin);
+    const now = new Float32Array(size), sx = new Float32Array(n), sy = new Float32Array(n);
+    let lx = 0, ly = 0;
+    for (let t = 0; t < n; t++) {
+      const score = (dx, dy) => {
+        patch(t * W * H + (y0 + dy) * W + x0 + dx, now);
+        let a = 0, b = 0;
+        for (let k = 0; k < size; k++) { a += now[k] * origin[k]; b += now[k] * recent[k]; }
+        return Math.max(a, b * .97);
+      };
+      // Coarse search over the whole window, then exact around the best spot.
+      let best = -Infinity, bx = 0, by = 0;
+      const test = (dx, dy) => { const s = score(dx, dy); if (s > best) { best = s; bx = dx; by = dy; } };
+      for (let dy = -Q; dy <= Q; dy += 4) for (let dx = -Q; dx <= Q; dx += 4) test(dx, dy);
+      test(lx, ly);
+      const cx = bx, cy = by;
+      for (let dy = Math.max(-Q, cy - 3); dy <= Math.min(Q, cy + 3); dy++) for (let dx = Math.max(-Q, cx - 3); dx <= Math.min(Q, cx + 3); dx++) test(dx, dy);
+      // A hidden or blurred tip keeps its last position instead of jumping somewhere else.
+      if (best > .45) {
+        const peak = (l, r) => { const d = l - 2 * best + r; return d < 0 ? Math.max(-.5, Math.min(.5, (l - r) / (2 * d))) : 0; };
+        sx[t] = bx + peak(score(bx - 1, by), score(bx + 1, by)); sy[t] = by + peak(score(bx, by - 1), score(bx, by + 1));
+        lx = bx; ly = by;
+        if (best > .75) patch(t * W * H + (y0 + by) * W + x0 + bx, recent);
+      } else if (t) { sx[t] = sx[t - 1]; sy[t] = sy[t - 1]; }
+    }
+    out.push(sx, sy);
+  }
+  return out;
+}
+
+// Colour grading as two RGB matrices, used by both the preview (SVG) and the export (FFmpeg).
+function grade(c) {
+  const br = (c.br ?? 100) / 100, ct = (c.ct ?? 100) / 100, s = (c.sat ?? 100) / 100, t = (c.temp || 0) / 500;
+  if (br === 1 && ct === 1 && s === 1 && !t) return null;
+  return {
+    gain: [1 + t, 1, 1 - t].map(g => g * br * ct), lift: .5 - .5 * ct,
+    mix: [0, 1, 2].map(i => [.213, .715, .072].map((l, j) => l * (1 - s) + (i === j ? s : 0)))
+  };
+}
+function gradeFilter(c) {
+  const g = grade(c);
+  if (!g) return '';
+  const lut = ['r', 'g', 'b'].map((n, i) => `${n}='clip(val*${g.gain[i].toFixed(4)}+${(g.lift * 255).toFixed(3)},0,255)'`).join(':');
+  const mix = ['r', 'g', 'b'].flatMap((o, i) => ['r', 'g', 'b'].map((n, j) => `${o}${n}=${g.mix[i][j].toFixed(4)}`)).join(':');
+  return `format=rgb24,lutrgb=${lut},colorchannelmixer=${mix},format=yuv420p,`;
+}
+
+// 'offset' comes from synchronization; 'nudge' is the user's fine adjustment on top of it.
+const startAt = c => c.offset + (c.nudge || 0);
+// 'rate' = true seconds per second of the file. Goggle recorders run up to half a percent wrong.
+const rate = c => c.rate || 1;
+const toTime = (c, t) => startAt(c) + t * rate(c), toLocal = (c, t) => (t - startAt(c)) / rate(c);
+const span = c => [toTime(c, c.in), toTime(c, c.out)];
+
+// Cut every video to the time all cameras cover, so they start and end together. Clips in one lane count as one camera.
+function trimToCommon(clips) {
+  const lanes = new Map();
+  for (const c of clips) { const k = c.lane || c, l = lanes.get(k) || [Infinity, -Infinity]; lanes.set(k, [Math.min(l[0], startAt(c)), Math.max(l[1], toTime(c, c.dur))]); }
+  const start = Math.max(...[...lanes.values()].map(l => l[0])), end = Math.min(...[...lanes.values()].map(l => l[1])), overlap = end - start >= .1;
+  for (const c of clips) {
+    const a = Math.max(0, toLocal(c, start)), b = Math.min(c.dur, toLocal(c, end)), ok = overlap && b - a >= .1;
+    c.in = ok ? a : 0; c.out = ok ? b : c.dur;
+  }
+  return overlap;
+}
+
+// The parts of a video that are kept: everything between in and out, minus what was cut away.
+const pieces = c => (c.segs || [[0, Infinity]]).map(([a, b]) => [Math.max(a, c.in), Math.min(b, c.out)]).filter(([a, b]) => b - a > .01);
+
+// Mono sound goes to both sides at full loudness, as in the preview; FFmpeg would lower it by 3 dB.
+const STEREO = 'aresample=48000,pan=stereo|FL=FL+FC|FR=FR+FC';
+// Recorded sound always reaches both ears, also when the camera only wrote one side.
+const BOTH = ear => `aresample=48000,pan=stereo|${['FL', 'FR'].map(o => `${o}=${ear === 'L' ? 'FL+FC' : ear === 'R' ? 'FR' : '0.5*FL+0.5*FR+FC'}`).join('|')}`;
+const range = clips => [Math.min(...clips.map(c => span(c)[0])), Math.max(...clips.map(c => span(c)[1]))];
+
+function exportArgs(clips, o) {
+  const type = (/\.(\w+)$/.exec(o.out || '')?.[1] || 'mp4').toLowerCase(), scenes = Edit.play(o.sections, ...range(clips)), dur = Edit.long(scenes);
+  const long = o.height * 16 / 9, W = o.tall ? o.height : long, H = o.tall ? long : o.height, even = v => Math.max(2, Math.round(v / 2) * 2);
+  const args = ['-y'], f = [], heard = c => type !== 'gif' && c.audio && !c.mute && c.vol > 0, loud = scenes.some(s => clips.some(c => heard({ ...c, vol: Edit.volume(s, c) })));
+  let inputs = 0;
+  // Every scene opens its files again just before it starts, so nothing has to be decoded or kept in vain.
+  const many = scenes.length * clips.length > 6, open = (path, from) => { const at = Math.max(0, Math.floor(from) - 1); if (at) args.push('-ss', String(at)); if (many) args.push('-threads', '2'); args.push('-i', path); return [inputs++, at]; };
+  scenes.forEach((scene, n) => {
+    const len = scene.b - scene.a, S = `s${n}`, audio = [];
+    // Every piece is its own layer; fades belong to the first and the last one only.
+    const layers = clips.flatMap(c => pieces(c).map(([a, b], i, all) => ({ ...c, vol: Edit.volume(scene, c), in: Math.max(a, toLocal(c, scene.a)), out: Math.min(b, toLocal(c, scene.b)), fi: i || a < toLocal(c, scene.a) ? 0 : c.fi, fo: i < all.length - 1 || b > toLocal(c, scene.b) ? 0 : c.fo })))
+      .filter(c => c.out - c.in > .01).sort((a, b) => a.z - b.z);
+    f.push(`color=black:s=${W}x${H}:r=${o.fps}:d=${len}[${S}v0]`);
+    let last = `${S}v0`, shown = 0;
+    layers.forEach((c, i) => {
+      const [s, e] = span(c).map(v => v - scene.a), w = even(c.w * W), h = even(c.h * H), id = `${S}c${i}`, [at, skip] = open(c.path, c.in), from = c.in - skip, to = c.out - skip;
+      const fit = c.fit === 'cover'
+        ? `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`
+        : `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1`;
+      const when = t => toTime(c, t) - scene.a, X = Math.round(c.x * W), Y = Math.round(c.y * H);
+      let extra = '', x = String(X), y = String(Y);
+      if (Edit.changed(c)) {
+        const see = Edit.expression(c, 'opacity', when), size = Edit.expression(c, 'scale', when), flat = !/t/.test(see);
+        if (!flat || +see < 1) {
+          extra += ',format=yuva420p';
+          if (flat) extra += `,colorchannelmixer=aa=${see}`;
+          else { // opacity changes frame by frame
+            const steps = [];
+            let was = null;
+            for (let k = Math.floor(s * o.fps); k <= e * o.fps; k++) { const v = Edit.value(c, 'opacity', toLocal(c, k / o.fps + scene.a)).toFixed(3); if (v !== was) steps.push(`${((k - .5) / o.fps).toFixed(4)} colorchannelmixer@${id} aa ${v}`); was = v; }
+            extra += `,sendcmd=c='${steps.join(';').replace(/^-[\d.]+/, '0')}',colorchannelmixer@${id}=aa=${Edit.value(c, 'opacity', c.in).toFixed(3)}`;
+          }
+        }
+        if (size !== '1') extra += `,scale=w='max(2,trunc(${w}*(${size})/2)*2)':h='max(2,trunc(${h}*(${size})/2)*2)':eval=frame`;
+        x = `${X}+(${Edit.expression(c, 'x', when)})*${W}+(${w}-overlay_w)/2`; y = `${Y}+(${Edit.expression(c, 'y', when)})*${H}+(${h}-overlay_h)/2`;
+      }
+      // Frames keep their own time: moving the first one to the cut would shift the picture by up to a frame.
+      if (!c.hide) f.push(`[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${o.fps}:start_time=${s},${gradeFilter(c)}${fit},setsar=1${extra}[${id}]`);
+      const cut = `between(mod(t+${scene.at},12),${8 - (c.z - 1) * 4 % 8},${11.9 - (c.z - 1) * 4 % 8})`;
+      if (!c.hide) f.push(`[${last}][${id}]overlay=x='${x}':y='${y}':eof_action=pass:enable='between(t,${s},${e})${c.cut ? `*${cut}` : ''}'[${S}v${++shown}]`);
+      if (!c.hide) last = `${S}v${shown}`;
+      if (!heard(c)) return;
+      // The audio track may be slid against its picture; it is still cut to the same window.
+      const shift = c.shift || 0, a0 = Math.max(0, c.in - shift), a1 = Math.min(c.dur ?? Infinity, c.out - shift);
+      if (a1 - a0 < .01) return;
+      const [src, gone] = Math.abs(shift) > 1 ? open(c.path, a0) : [at, skip], span_ = (a1 - a0) * rate(c);
+      let a = `[${src}:a]atrim=${a0 - gone}:${a1 - gone},asetpts=PTS-STARTPTS,${BOTH(c.ear)}${rate(c) === 1 ? '' : `,atempo=${1 / rate(c)}`},volume=${c.vol / 100}`;
+      if (c.fi > 0) a += `,afade=t=in:d=${c.fi}`;
+      if (c.fo > 0) a += `,afade=t=out:st=${Math.max(0, span_ - c.fo)}:d=${c.fo}`;
+      f.push(`${a},adelay=${Math.round((s + (a0 + shift - c.in) * rate(c)) * 1000)}:all=1[${id}a]`); audio.push(`[${id}a]`);
+    });
+    f.push(`[${last}]fps=${o.fps},format=yuv420p,settb=AVTB[${S}v]`);
+    if (loud) f.push(audio.length ? `${audio.join('')}amix=inputs=${audio.length}:normalize=0:duration=longest,aformat=channel_layouts=stereo,apad=whole_dur=${len},atrim=0:${len}[${S}a]` : `anullsrc=r=48000:cl=stereo:d=${len}[${S}a]`);
+  });
+  // One scene after the other, with or without a transition.
+  let last = 's0v', sound = 's0a';
+  scenes.slice(1).forEach((s, i) => {
+    const n = i + 1;
+    f.push(s.tr ? `[${last}][s${n}v]xfade=transition=${s.tr}:duration=${s.d}:offset=${s.at},settb=AVTB[x${n}]` : `[${last}][s${n}v]concat=n=2,settb=AVTB[x${n}]`); last = `x${n}`;
+    if (loud) { f.push(s.tr ? `[${sound}][s${n}a]acrossfade=d=${s.d}[y${n}]` : `[${sound}][s${n}a]concat=n=2:v=0:a=1[y${n}]`); sound = `y${n}`; }
+  });
+  // Music lies on the clock of the finished video, over the sound of the clips.
+  const songs = type === 'gif' ? [] : (o.songs || []).filter(s => s.vol > 0 && s.start < dur && s.out - s.in > .05), audible = loud || songs.length > 0;
+  if (songs.length) {
+    f.push(loud ? `[${sound}]apad=whole_dur=${dur}[m]` : `anullsrc=r=48000:cl=stereo:d=${dur}[m]`);
+    songs.forEach((s, i) => {
+      const [at, skip] = open(s.path, s.in), len = Math.min(s.out - s.in, dur - s.start), full = s.out - s.in;
+      f.push(`[${at}:a]atrim=${s.in - skip}:${s.in - skip + len},asetpts=PTS-STARTPTS,${s.ear === 'L' || s.ear === 'R' ? BOTH(s.ear) : STEREO},volume=${s.vol / 100}${s.fi > 0 ? `,afade=t=in:d=${s.fi}` : ''}${s.fo > 0 && full - s.fo < len ? `,afade=t=out:st=${Math.max(0, full - s.fo)}:d=${s.fo}` : ''},adelay=${Math.round(s.start * 1000)}:all=1[m${i}]`);
+    });
+    f.push(`[m]${songs.map((_, i) => `[m${i}]`).join('')}amix=inputs=${songs.length + 1}:normalize=0:duration=first[mm]`); sound = 'mm';
+  }
+  // Sponsor layers: transparent frames drawn by the interface, listed in ffconcat files.
+  const base = inputs;
+  (o.overlay || []).forEach((l, i) => {
+    args.push('-f', 'concat', '-safe', '0', '-i', l.list);
+    // Logos keep their colours when converted with the HD (BT.709) matrix that players assume.
+    // Each still is converted once, then repeated by fps.
+    f.push(`[${base + i}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,fps=${o.fps}[sp${i}]`);
+    f.push(`[${last}][sp${i}]overlay=${l.x}:${l.y}:eof_action=pass:enable='between(t,${(l.from - .5) / o.fps},${(l.to - .5) / o.fps})'[vsp${i}]`);
+    last = `vsp${i}`;
+  });
+  if (audible) f.push(`[${sound}]alimiter=limit=0.95:level=false[a]`);
+  if (type === 'mp3') {
+    if (!audible) throw new Error('No video has sound, so there is nothing to save as MP3.');
+    f.push(`[${last}]nullsink`);
+    args.push('-filter_complex', f.join(';'), '-map', '[a]', '-c:a', 'libmp3lame', '-b:a', '192k', '-t', String(dur), o.out);
+    return { args, dur };
+  }
+  if (type === 'gif') {
+    f.push(`[${last}]fps=15,scale=-2:'min(640,ih)':flags=lanczos,split[g1][g2];[g1]palettegen[pal];[g2][pal]paletteuse[gif]`);
+    args.push('-filter_complex', f.join(';'), '-map', '[gif]', '-t', String(dur), o.out);
+    return { args, dur };
+  }
+  args.push('-filter_complex', f.join(';'), '-map', `[${last}]`);
+  if (audible) args.push('-map', '[a]', '-c:a', type === 'webm' ? 'libopus' : 'aac', '-b:a', '192k');
+  const codec = type === 'webm' ? ['libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '6', '-row-mt', '1'] : [o.encoder];
+  args.push('-c:v', ...codec, '-b:v', `${o.mbps}M`, '-pix_fmt', 'yuv420p', '-t', String(dur));
+  if (type === 'mp4' || type === 'mov') args.push('-movflags', '+faststart');
+  if (o.codec === 'h265' && type !== 'webm') args.push('-tag:v', 'hvc1');
+  args.push(o.out);
+  return { args, dur };
+}
+if (typeof module !== 'undefined') module.exports = { MINE, LAYOUTS, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
