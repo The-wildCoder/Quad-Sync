@@ -16,7 +16,8 @@ jobs:
         include:
           - { os: windows-latest, flag: --win }
           - { os: ubuntu-latest, flag: --linux }
-          - { os: macos-latest, flag: --mac --arm64 }
+          # Apple silicon runners are often unavailable, so this one is cross-built on Intel.
+          - { os: macos-15-intel, flag: --mac --arm64, cross: arm64 }
           - { os: macos-15-intel, flag: --mac --x64 }
     runs-on: ${{ matrix.os }}
     env:
@@ -28,7 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+        env: { npm_config_arch: '${{ matrix.cross }}' }
       - run: npm test
+        if: ${{ !matrix.cross }}
       - run: npx electron-builder ${{ matrix.flag }} --publish never
       - name: Check that only the app was packed
         shell: bash
@@ -36,6 +39,14 @@ jobs:
           a=$(find dist -name app.asar | head -1)
           npx --yes @electron/asar list "$a" | tr '\\' '/' > packed.txt
           ! grep -E '^/(\.git|\.github|dist|android|docs|web-upload)(/|$)|^/test' packed.txt
+      - name: Check that FFmpeg fits the Mac and the signature holds
+        if: ${{ runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          app=$(find dist -maxdepth 2 -name '*.app' | head -1)
+          file "$app/Contents/Resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg" | tee arch.txt
+          grep -q '${{ matrix.cross || 'x86_64' }}' arch.txt
+          codesign --verify --deep --strict "$app"
       - name: Upload to the release
         shell: bash
         run: |
