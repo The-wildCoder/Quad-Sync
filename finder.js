@@ -49,6 +49,7 @@ const Finder = (() => {
       <div class="link" aria-hidden="true"><i></i><i></i><i></i></div>
       <section class="many" data-zone="many"><header><b>2</b><h2>Clips to search</h2><small></small></header><div class="list"></div><button class="hint" data-add="many"><span>Drop all the clips that could match</span><small>or click to choose</small></button></section></div>
       <div class="bottom"><div class="state" role="status"></div><button class="go" data-a="go" data-p="0"><span class="label">Match</span><span class="percent"></span></button><button data-a="stop" hidden>Cancel</button></div>`;
+    $d('.bottom').insertAdjacentHTML('beforebegin', workNote());
     d.oncancel = e => { if (searching) e.preventDefault(); };
     d.onclick = e => {
       const hit = e.target.closest('[data-a],[data-add]'), { a, add: zone } = hit?.dataset || {};

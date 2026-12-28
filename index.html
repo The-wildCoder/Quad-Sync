@@ -121,6 +121,8 @@ header{gap:8px;padding:8px 12px;flex-wrap:wrap}header strong{font-size:15px}#ver
 .menu{position:fixed;z-index:70;display:flex;flex-direction:column;min-width:190px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px #0005}.menu button{text-align:left;border-color:transparent;background:none;display:flex;justify-content:space-between;gap:24px}.menu button:hover,.menu button:focus-visible{background:var(--hover)}.menu kbd{color:var(--dim);font:inherit}.menu hr{width:100%;margin:5px 0;border:0;border-top:1px solid var(--line)}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px;max-width:min(560px,94vw);box-shadow:0 20px 60px #0007}dialog::backdrop{background:#0008}dialog h2{margin:0 0 14px;font-size:17px}dialog h3{margin:18px 0 6px;font-size:13px;color:var(--dim)}
 dialog .line{display:grid;grid-template-columns:minmax(150px,1fr) minmax(190px,auto);gap:12px;align-items:center;min-height:40px}dialog .line small{display:block;color:var(--dim)}dialog .line select,dialog .line input[type=number]{width:100%}dialog .line input[type=checkbox]{justify-self:end;width:18px;height:18px;accent-color:var(--hot)}
+.worknote{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);font-size:13px;line-height:1.45;text-align:left}.worknote p{margin:0!important}.worknote p+p{margin-top:8px!important}.worknote a{color:var(--hot);font-weight:600}
+#match:has([data-a=stop][hidden]) .worknote{display:none}#match .worknote{margin:12px 20px 0}
 dialog details{border:0}dialog summary{padding:10px 0}.buttons{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.buttons .primary{background:var(--hot);border-color:var(--hot);color:var(--on-hot);font-weight:600}
 #shortcuts{display:grid;grid-template-columns:auto 1fr;gap:6px 20px}#shortcuts kbd{font:inherit;color:var(--dim)}
 :root[data-hints=off] .i{display:none!important}
@@ -209,7 +211,7 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 #head{z-index:7;will-change:transform}#lib{border:0;padding:0;flex:1}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=c5877d0f"></script>
+<script src="settings.js?v=dd1a3661"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version">v2</small></button>
 <button id="auto">Sync videos</button>
@@ -238,15 +240,15 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 <label class="line"><span>Data rate (Mbps)</span><input id="mbps" type="number" value="20" min="1" max="200"></label>
 <label class="line"><span>Compression</span><select id="codec"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (smaller file)</option></select></label></details>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=c5877d0f"></script>
-<script src="web.js?v=c5877d0f"></script>
-<script src="web-media.js?v=c5877d0f"></script>
-<script src="web-export.js?v=c5877d0f"></script>
-<script src="edit.js?v=c5877d0f"></script>
-<script src="core.js?v=c5877d0f"></script>
-<script src="motion.js?v=c5877d0f"></script>
-<script src="sync.js?v=c5877d0f"></script>
-<script src="sponsor.js?v=c5877d0f"></script>
+<script src="mp4audio.js?v=dd1a3661"></script>
+<script src="web.js?v=dd1a3661"></script>
+<script src="web-media.js?v=dd1a3661"></script>
+<script src="web-export.js?v=dd1a3661"></script>
+<script src="edit.js?v=dd1a3661"></script>
+<script src="core.js?v=dd1a3661"></script>
+<script src="motion.js?v=dd1a3661"></script>
+<script src="sync.js?v=dd1a3661"></script>
+<script src="sponsor.js?v=dd1a3661"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -476,9 +478,17 @@ function cards() {
 }
 // Players start a little late. Running slightly faster or slower brings them back to the exact frame without a jump.
 function follow(player, t, c) {
-  const off = t - player.currentTime, speed = (Math.abs(off) > .012 && Math.abs(off) < .2 ? 1 + Math.max(-.08, Math.min(.08, off)) : 1) / (c.rate || 1);
+  const off = t - player.currentTime, most = Math.abs(off) > .15 ? .25 : .08, speed = (Math.abs(off) > .012 && Math.abs(off) < .5 ? 1 + Math.max(-most, Math.min(most, off)) : 1) / (c.rate || 1);
   if (Math.abs(player.playbackRate - speed) > .0002) player.playbackRate = speed;
 }
+// Seeking takes up to half a second on a phone while the clock runs on. So it aims ahead by the time the last seek took,
+// and right after a seek the rest is caught up by speed instead of seeking again and again.
+function jump(player, t) {
+  if (!player.onseeked) player.onseeked = () => { if (player.asked && playing) player.lag = Math.min(.6, (performance.now() - player.asked) / 1000); player.asked = 0; };
+  player.asked = player.sought = performance.now();
+  player.currentTime = t + (playing ? player.lag || 0 : 0);
+}
+const astray = (player, t, still) => Math.abs(player.currentTime - t) > (!playing ? still : performance.now() - (player.sought || -1e9) < 2000 ? .5 : .15);
 let ready = true; // false while the next scene is still loading
 function tick(now) {
   const list = scenes(), end = Edit.long(list);
@@ -495,13 +505,13 @@ function tick(now) {
     const fade = Math.min(1, c.fi ? (at - s) / c.fi : 1, c.fo ? (e - at) / c.fo : 1);
     c.ears(c.ear || 'both'); c.gain.gain.value = on && !c.mute ? Edit.volume(list[n], c) / 100 * Math.max(0, fade) : 0;
     // A changed fine offset seeks at once, even if it is smaller than the normal playback tolerance.
-    if (on && c.v.readyState && (c.reseek || Math.abs(c.v.currentTime - local) > (playing ? .15 : .01)) && !c.v.seeking) { c.v.currentTime = local; c.reseek = false; }
+    if (on && c.v.readyState && (c.reseek || astray(c.v, local, .01)) && !c.v.seeking) { jump(c.v, local); c.reseek = false; }
     follow(c.v, local, c);
     if (playing && on) { if (c.v.paused) c.v.play().catch(() => {}); } else if (!c.v.paused) c.v.pause();
     const a = c.a, t = local - c.shift, sound = c.audio && on && t >= 0 && t < c.dur;
     const src = c.v.src;
     if (src && a.src !== src) a.src = src;
-    if (sound && a.readyState && Math.abs(a.currentTime - t) > (playing ? .15 : .01) && !a.seeking) a.currentTime = t;
+    if (sound && a.readyState && astray(a, t, .01) && !a.seeking) jump(a, t);
     follow(a, t, c);
     if (playing && sound) { if (a.paused) a.play().catch(() => {}); } else if (!a.paused) a.pause();
   }
@@ -583,10 +593,12 @@ function pickSticks(c) {
 }
 // Blocks mouse, keyboard and file drops while videos are being synchronized, so nothing can be moved.
 let lock = null;
+/** Web and Android: what to know while something takes long. */
+const workNote = () => !window.webVersion ? '' : `<div class="worknote"><p>You can minimize this. It keeps running in the background, and if your phone pauses it, it continues when you come back.</p>${window.Android ? '' : '<p><span>Want it faster?</span> <a href="https://github.com/The-wildCoder/Quad-Sync/releases/latest" target="_blank" rel="noopener">Download the live version on GitHub</a></p>'}</div>`;
 /** The large progress window: the clips it is about, a bar with the percentage inside and, if wanted, buttons { text: action }. */
 function bigProgress(title, about, buttons = {}) {
   const d = document.createElement('dialog'), pics = document.createElement('div'); d.className = 'bigwork'; pics.className = 'pics'; let share = 0;
-  d.innerHTML = '<h2></h2><div class="pill"><i></i><b>0%</b></div><p role="status"></p><div class="buttons"></div>'; d.querySelector('h2').textContent = title;
+  d.innerHTML = '<h2></h2><div class="pill"><i></i><b>0%</b></div><p role="status"></p><div class="buttons"></div>' + workNote(); d.querySelector('h2').textContent = title;
   about.slice(0, 4).forEach((c, i) => {
     if (i) pics.append(Object.assign(document.createElement('span'), { className: 'dots', innerHTML: '<i></i><i></i><i></i>' }));
     const p = document.createElement('figure'), img = document.createElement('canvas'), name = document.createElement('figcaption'); img.width = 320; img.height = 180; name.textContent = c.name; p.append(img, name); pics.append(p);
@@ -672,6 +684,7 @@ const Exporting = (() => {
     const s = left(share, performance.now()); if (s !== null) due = performance.now() + s * 1000;
     if (share >= .995) { due = null; note('Finishing the file…'); }
   }
+  d.insertAdjacentHTML('beforeend', workNote());
   d.oncancel = e => { e.preventDefault(); $('#cancel').click(); };
   $('#cancel').onclick = () => { halted = true; $('#cancel').disabled = true; note('Stopping…'); SponsorUI.cancel(); ipc.invoke('cancel'); };
   return {
@@ -693,17 +706,17 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sponsor-ui.js?v=c5877d0f"></script>
-<script src="music.js?v=c5877d0f"></script>
-<script src="timeline.js?v=c5877d0f"></script>
-<script src="finder.js?v=c5877d0f"></script>
-<script src="info.js?v=c5877d0f"></script>
-<script src="presets.js?v=c5877d0f"></script>
-<script src="layout-menu.js?v=c5877d0f"></script>
-<script src="layout-editor.js?v=c5877d0f"></script>
-<script src="editor.js?v=c5877d0f"></script>
-<script src="projects.js?v=c5877d0f"></script>
+<script src="sponsor-ui.js?v=dd1a3661"></script>
+<script src="music.js?v=dd1a3661"></script>
+<script src="timeline.js?v=dd1a3661"></script>
+<script src="finder.js?v=dd1a3661"></script>
+<script src="info.js?v=dd1a3661"></script>
+<script src="presets.js?v=dd1a3661"></script>
+<script src="layout-menu.js?v=dd1a3661"></script>
+<script src="layout-editor.js?v=dd1a3661"></script>
+<script src="editor.js?v=dd1a3661"></script>
+<script src="projects.js?v=dd1a3661"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=c5877d0f"></script>
+<script src="i18n.js?v=dd1a3661"></script>

@@ -43,7 +43,7 @@ function config(stsd) {
   return null;
 }
 /**
- * { data: ADTS stream as Uint8Array, skip: seconds of encoder lead-in to drop },
+ * { data: ADTS stream as Uint8Array, skip: seconds to drop at the start; negative: silence to put in front },
  * { data: null } when the file has no sound track, or null when this is not an AAC MP4/MOV.
  */
 async function sound(file) {
@@ -90,15 +90,16 @@ async function sound(file) {
 
   // The edit list says how much of the start the player leaves out.
   const elst = child(trak, 'edts', 'elst'), mdhd = child(trak, 'mdia', 'mdhd');
-  let skip = 0;
+  let skip = 0, late = 0;
   if (elst && mdhd) {
-    const long = elst.getUint8(0) === 1, scale = mdhd.getUint32(mdhd.getUint8(0) === 1 ? 20 : 12);
+    const long = elst.getUint8(0) === 1, scale = mdhd.getUint32(mdhd.getUint8(0) === 1 ? 20 : 12), mvhd = child(m, 'mvhd'), clock = mvhd.getUint32(mvhd.getUint8(0) === 1 ? 20 : 12);
     for (let i = 0; i < elst.getUint32(4); i++) {
       const start = long ? Number(elst.getBigInt64(16 + i * 20)) : elst.getInt32(12 + i * 12);
-      if (start >= 0) { skip = start / scale; break; } // -1 marks a gap, not a lead-in
+      if (start >= 0) { skip = start / scale; break; }
+      late += (long ? Number(elst.getBigUint64(8 + i * 20)) : elst.getUint32(8 + i * 12)) / clock; // -1 marks a gap: the sound starts later than the picture
     }
   }
-  return { data, skip };
+  return { data, skip: skip - late };
 }
 /** When the camera recorded, in ms, or null. */
 async function created(file) {

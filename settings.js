@@ -28,7 +28,7 @@ if (!LANGUAGES[Settings.language]) Settings.language = 'en';
     const check = (k, label, note) => `<label class="line"><span>${label}<small>${note}</small></span><input type="checkbox" data-set="${k}" ${Settings[k] ? 'checked' : ''}></label>`;
     d.innerHTML = `<h2>Settings</h2>
       <h3>Appearance</h3>
-      ${pick('theme', 'Theme', { system: 'Same as Windows', dark: 'Dark', light: 'Light' })}
+      ${pick('theme', 'Theme', { system: 'Same as device', dark: 'Dark', light: 'Light' })}
       ${pick('language', 'Language', LANGUAGES)}
       ${pick('size', 'Text and button size', { .9: 'Small', 1: 'Normal', 1.15: 'Large', 1.3: 'Very large' })}
       ${check('hints', 'Help icons', 'Small “i” with an explanation next to settings')}

@@ -11,10 +11,24 @@ const WebMedia = (() => {
 
   /** Pictures of a video at the given times (ascending), scaled to w x h. */
   async function* frames(blob, times, options) {
-    const M = await bunny(), input = await inputOf(blob), track = await input.getPrimaryVideoTrack();
-    if (!track || !await track.canDecode()) throw new Error('This device cannot decode the video.');
-    const sink = new M.CanvasSink(track, { poolSize: 2, ...options }), first = await track.getFirstTimestamp();
-    for await (const r of sink.canvasesAtTimestamps(times.map(t => t + first))) yield r?.canvas || null;
+    const M = await bunny();
+    for (let k = 0, tries = 0; k < times.length;) {
+      const sleeps = Web.sleeps();
+      let list = null;
+      try {
+        const track = await (await inputOf(blob)).getPrimaryVideoTrack();
+        if (!track || !await track.canDecode()) throw new Error('This device cannot decode the video.');
+        // Times are those of the player. A shortened video keeps older pictures before its start (negative times), another one may start late.
+        const first = Math.max(0, await track.getFirstTimestamp());
+        list = new M.CanvasSink(track, { poolSize: 2, ...options }).canvasesAtTimestamps(times.slice(k).map(t => Math.max(t, first)));
+        for (let r; !(r = await Web.alive(list.next())).done;) { k++; tries = 0; yield r.value?.canvas || null; }
+        return;
+      } catch (e) {
+        // iOS may take the decoder away while the browser is in the background: go on from here afterwards.
+        if (sleeps === Web.sleeps() && !document.hidden || ++tries > 3) throw e;
+        await Web.visible();
+      } finally { list?.return?.().catch?.(() => {}); }
+    }
   }
   async function size(p) {
     const t = await (await inputOf((await Web.load(p)).blob)).getPrimaryVideoTrack();
@@ -32,19 +46,19 @@ const WebMedia = (() => {
         if (id === 'RIFF' || id === 'LIST') await walk(at + 12, Math.min(to, at + 8 + n));
         else if (id === 'strh') { const d = await view(at + 8, Math.min(n, 56)); kind = text(d, 0); if (kind === 'vids') { codec = text(d, 4).toUpperCase(); fps = d.getUint32(24, true) / d.getUint32(20, true) || 30; } }
         else if (id === 'strf' && kind === 'auds') { const d = await view(at + 8, 16); sound = { format: d.getUint16(0, true), channels: d.getUint16(2, true), rate: d.getUint32(4, true), bits: d.getUint16(14, true) }; }
-        else if (/^\d\dd[cb]$/.test(id) && n) video.push([at + 8, n]);
+        else if (/^\d\dd[cb]$/.test(id)) video.push([at + 8, n]); // an empty one stands for a lost picture and still takes its time
         else if (/^\d\dwb$/.test(id) && n) audio.push([at + 8, n]);
         at += 8 + n + n % 2;
       }
     }
     await walk(0, file.size);
-    if (!video.length || !/MJPG|JPEG/.test(codec)) throw new Error('Only MJPEG AVI files can be read here.');
+    if (!video.some(v => v[1]) || !/MJPG|JPEG/.test(codec)) throw new Error('Only MJPEG AVI files can be read here.');
     return { video, audio, fps, sound: sound?.format === 1 && sound.bits === 16 ? sound : null };
   }
   async function convertAvi(p) {
     const e = Web.files.get(p), M = await bunny(), avi = await readAvi(e.file);
     const jpeg = i => createImageBitmap(e.file.slice(avi.video[i][0], avi.video[i][0] + avi.video[i][1], 'image/jpeg'));
-    const first = await jpeg(0), c = canvas(first.width & ~1, first.height & ~1), g = c.getContext('2d');
+    const first = await jpeg(avi.video.findIndex(v => v[1])), c = canvas(first.width & ~1, first.height & ~1), g = c.getContext('2d');
     const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
     const pictures = new M.CanvasSource(c, { codec: 'avc', bitrate: 6e6, fullCodecString: await h264(c.width, c.height, 6e6) }); out.addVideoTrack(pictures);
     let tone = null, samples = null;
@@ -59,7 +73,7 @@ const WebMedia = (() => {
     await out.start();
     if (tone) await tone.add(samples);
     for (let i = 0; i < avi.video.length; i++) {
-      const b = await jpeg(i).catch(() => null);
+      const b = avi.video[i][1] ? await jpeg(i).catch(() => null) : null;
       if (b) { g.drawImage(b, 0, 0); b.close(); }
       await pictures.add(i / avi.fps, 1 / avi.fps);
       if (i % 60 === 0) say(`Converting ${e.file.name}: ${Math.round(i / avi.video.length * 100)}%`);
@@ -95,7 +109,12 @@ const WebMedia = (() => {
     const { data, skip } = await packed((await Web.load(p)).blob);
     if (!data) throw new Error('No sound.');
     const b = await new OfflineAudioContext(channels, 1, rate).decodeAudioData(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
-    return Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).subarray(Math.round(skip * rate)));
+    const cut = Math.round(skip * rate);
+    return Array.from({ length: b.numberOfChannels }, (_, i) => {
+      const d = b.getChannelData(i);
+      if (cut >= 0) return d.subarray(cut);
+      const all = new Float32Array(d.length - cut); all.set(d, -cut); return all;
+    });
   }
   const int16 = x => Int16Array.from(x, v => Math.max(-1, Math.min(1, v)) * 32767);
   async function mono(p, rate) {
@@ -174,7 +193,15 @@ const WebMedia = (() => {
     // Goggle recorders without a microphone write a constant.
     return Math.sqrt(Math.max(0, power / pcm.length - (sum / pcm.length) ** 2)) > 3 ? pcm : null;
   }
+  // What was seen is kept for a while: a search that iOS broke off does not start from zero.
   async function movement(p, dur, tell) {
+    const known = await Web.recall(p);
+    if (known) { tell(1); return known; }
+    const seen = await watch(p, dur, tell);
+    Web.remember(p, seen);
+    return seen;
+  }
+  async function watch(p, dur, tell) {
     const W = 96, H = 72, w = 48, h = 27, mover = motionTracker(W, H), small = [];
     const times = Array.from({ length: Math.floor(Math.min(dur, LIMIT) * FPS) }, (_, i) => i / FPS);
     const [vw, vh] = await size(p), bh = Math.round(vh * 192 / vw / 2) * 2;
@@ -182,9 +209,8 @@ const WebMedia = (() => {
     let n = 0;
     for await (const c of frames((await Web.load(p)).blob, times, { width: 192, height: bh, fit: 'fill' })) {
       if (halted) throw new Error('Stopped.');
-      if (!c) continue;
-      a.drawImage(c, 19, bh * .1, 154, bh * .8, 0, 0, W, H);
-      b.drawImage(c, 0, 0, w, h);
+      // A missing picture repeats the last one, so the count stays in step with the time.
+      if (c) { a.drawImage(c, 19, bh * .1, 154, bh * .8, 0, 0, W, H); b.drawImage(c, 0, 0, w, h); }
       mover.push(grey(a, W, H)); small.push(grey(b, w, h));
       if (++n % 60 === 0) tell(n / times.length);
     }
@@ -248,8 +274,7 @@ const WebMedia = (() => {
     const px = new Uint8Array(times.length * W * H), g = canvas(W, H).getContext('2d', { willReadFrequently: true });
     let n = 0;
     for await (const c of frames(s.blob, times, { width: W, height: H, fit: 'fill' })) {
-      if (!c) continue;
-      g.drawImage(c, 0, 0);
+      if (c) g.drawImage(c, 0, 0);
       px.set(grey(g, W, H), n * W * H);
       if (++n % 90 === 0) say(`Analyzing stick movements: ${Math.round(n / times.length * 50)}%`);
     }

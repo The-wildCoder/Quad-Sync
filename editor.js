@@ -51,6 +51,17 @@ $('#exportDialog').onchange = e => {
   if (e.target.id === 'quality') { if (e.target.value) $('#mbps').value = e.target.value; else $('#exportDialog details').open = true; } else exportFields();
   localStorage.setItem('export', JSON.stringify(Object.fromEntries(EXPORT.map(k => [k, $('#' + k).value]))));
 };
+// A newer version was found (main.js, or the Android app). Asked only when nothing else is going on.
+ipc.on('update-ready', async (_, version) => {
+  while (busy || playing || document.querySelector('dialog[open]:not(#start)')) await new Promise(r => setTimeout(r, 2000));
+  const d = document.createElement('dialog');
+  d.innerHTML = '<h2>Update available</h2><p></p><div class="buttons"><button>Later</button><button class="primary">Update now</button></div>';
+  d.querySelector('p').textContent = `Quad Sync ${version} is ready.`;
+  const [later, now] = d.querySelectorAll('button');
+  later.onclick = () => d.close();
+  now.onclick = () => guard(async () => { d.close(); await saveNow(); say('Getting the update…'); await ipc.invoke('update-install'); });
+  d.onclose = () => Motion.leave(d); document.body.append(d); d.showModal();
+});
 window.exported = file => {
   if (window.webVersion) return WebExport.offer(); // phones save or share through a button
   const d = document.createElement('dialog');

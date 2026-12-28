@@ -203,7 +203,18 @@ const WebExport = (() => {
 
   const KINDS = { mp4: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm', gif: 'image/gif', mp3: 'audio/mpeg' };
   async function run(clips, o) {
-    cancelled = false; result = null;
+    cancelled = false;
+    for (let tries = 0; ; tries++) {
+      const sleeps = Web.sleeps();
+      try { return await make(clips, o); } catch (e) {
+        // iOS may take the encoder away in the background; a half-written video cannot be continued, so it starts again.
+        if (cancelled || sleeps === Web.sleeps() && !document.hidden || tries > 1) throw e;
+        await Web.visible();
+      }
+    }
+  }
+  async function make(clips, o) {
+    result = null; gl = null;
     const M = await WebMedia.bunny(), type = (/\.(\w+)$/.exec(o.out)?.[1] || 'mp4').toLowerCase(), scenes = Edit.play(o.sections, ...range(clips)), dur = Edit.long(scenes);
     let height = o.height, fps = o.fps, codec = type === 'webm' ? 'vp9' : o.codec === 'h265' ? 'hevc' : 'avc', fullCodecString;
     const sizeOf = () => o.tall ? [height, even(height * 16 / 9)] : [even(height * 16 / 9), height];
@@ -253,12 +264,12 @@ const WebExport = (() => {
         };
         if (video) await render(scenes, clips, { ...o, overlay }, W, H, fps, Math.round(dur * fps), async (picture, k) => {
           g.drawImage(picture, 0, 0);
-          await video.add(k / fps, 1 / fps);
+          await Web.alive(video.add(k / fps, 1 / fps));
           await feed((k + 1) / fps);
         });
         await feed(dur);
         stop();
-        await out.finalize();
+        await Web.alive(out.finalize());
       } catch (e) { await out.cancel().catch(() => {}); throw e; }
       parts = file.parts;
     }

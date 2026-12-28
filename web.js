@@ -71,8 +71,46 @@ if (!window.require) (() => {
   async function sweep() {
     await copying;
     const used = new Set([...under('/app/projects').flatMap(readProject), ...songList().map(s => s.path)]);
-    for (const k of await db('media', 'readonly', s => s.getAllKeys())) if (!used.has(k)) await db('media', 'readwrite', s => s.delete(k));
+    for (const k of await db('media', 'readonly', s => s.getAllKeys())) if (k.startsWith('seen/') ? (await db('media', 'readonly', s => s.get(k))).at < Date.now() - 7 * 864e5 : !used.has(k)) await db('media', 'readwrite', s => s.delete(k));
   }
+
+  const recall = p => db('media', 'readonly', s => s.get(`seen/${p}`)).then(r => r?.seen, () => undefined);
+  const remember = (p, seen) => db('media', 'readwrite', s => s.put({ at: Date.now(), seen }, `seen/${p}`)).catch(() => {});
+
+  /* ---------- working on while the browser is in the background ---------- */
+  // iOS stops pages it does not see, except when they play something: an all but silent loop runs during long work.
+  // Where the system still takes the decoder away, the work goes on from the same place afterwards (see frames in web-media.js).
+  const hum = (() => {
+    const n = 16000, d = new DataView(new ArrayBuffer(44 + n * 2)), text = (at, s) => [...s].forEach((c, i) => d.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); text(36, 'data'); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, i % 2 ? 2 : -2, true);
+    return Object.assign(new Audio(URL.createObjectURL(new Blob([d.buffer], { type: 'audio/wav' }))), { loop: true });
+  })();
+  let jobs = 0, screenLock = null, sleeps = 0, woke = 0;
+  const awake = async () => { hum.play().catch(() => {}); screenLock = await navigator.wakeLock?.request('screen').catch(() => null); if (!jobs) screenLock?.release(); };
+  async function job(fn) {
+    if (!jobs++) {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      if (navigator.mediaSession) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: 'Quad Sync is working', artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] });
+        try { navigator.mediaSession.setActionHandler('pause', () => {}); } catch {} // the lock screen must not stop the work
+      }
+      window.Android?.work?.(true); awake();
+    }
+    try { return await fn(); } finally {
+      if (!--jobs) { hum.pause(); screenLock?.release(); screenLock = null; window.Android?.work?.(false); if (navigator.mediaSession) navigator.mediaSession.metadata = null; if (navigator.audioSession) navigator.audioSession.type = 'auto'; }
+    }
+  }
+  // Phones only let a page play after a touch, so the loop is allowed at the first one.
+  addEventListener('pointerup', () => hum.play().then(() => jobs || hum.pause(), () => {}), { once: true, capture: true });
+  addEventListener('visibilitychange', () => { if (document.hidden) sleeps++; else { woke = performance.now(); if (jobs) awake(); } });
+  const visible = () => new Promise(done => { const look = () => { if (document.hidden) return; removeEventListener('visibilitychange', look); setTimeout(done, 500); }; addEventListener('visibilitychange', look); look(); });
+  /** Gives up on something that died in the background and never answers again. */
+  const alive = promise => new Promise((ok, no) => {
+    const before = sleeps, timer = setInterval(() => { if (sleeps !== before && !document.hidden && performance.now() - woke > 10000) { clearInterval(timer); no(new Error('Stopped in the background.')); } }, 1000);
+    promise.then(ok, no).finally(() => clearInterval(timer));
+  });
 
   const choose = (accept, multiple = true) => new Promise(done => {
     const i = Object.assign(document.createElement('input'), { type: 'file', accept, multiple });
@@ -177,11 +215,12 @@ if (!window.require) (() => {
     'project-target': async name => { const n = await askText('Save project as', name); return n && projectFile(n); },
     'save-path': async (_, type = 'mp4') => `fpv-edit.${type}`,
     'show-file': async () => {},
+    'update-install': async () => Android.installUpdate(),
     cancel: async () => WebExport.cancel(),
-    export: async (clips, o) => WebExport.run(clips, o),
-    sync: async list => WebMedia.sync(list),
-    'stick-sync': async (...a) => WebMedia.stickSync(...a),
-    find: async (ref, list) => WebMedia.find(ref, list),
+    export: async (clips, o) => job(() => WebExport.run(clips, o)),
+    sync: async list => job(() => WebMedia.sync(list)),
+    'stick-sync': async (...a) => job(() => WebMedia.stickSync(...a)),
+    find: async (ref, list) => job(() => WebMedia.find(ref, list)),
     'find-stop': async () => WebMedia.stop(),
     kind: async (...a) => WebMedia.kind(...a),
     wave: async p => WebMedia.wave(p),
@@ -205,7 +244,7 @@ if (!window.require) (() => {
     fs, path, os: { tmpdir: () => '/tmp' }
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, handlers, fs, cjs };
+  window.Web = { files, load, register, handlers, fs, cjs, recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);
@@ -218,7 +257,7 @@ if (!window.require) (() => {
         dialog{max-width:100vw;max-height:100dvh;overflow:auto}
         #match .flow{display:flex;flex-direction:column;overflow:auto}#match section{flex:none;min-height:180px}#match .flow>.link{display:none}#match .many .list{grid-template-columns:1fr}
         #layEdit .work{grid-template-columns:1fr}#layEdit .hold{height:44dvh}
-        dialog .line{grid-template-columns:1fr}}
+        dialog .line{grid-template-columns:1fr;gap:5px;margin-bottom:20px}dialog .line:has([type=checkbox]){grid-template-columns:1fr auto;gap:12px}dialog h3{margin-top:26px}}
         .box,#tlin .bar,#ruler{touch-action:none}</style>`);
     const inline = () => document.querySelectorAll('video').forEach(v => v.playsInline = true);
     new MutationObserver(inline).observe(document.body, { childList: true, subtree: true });
@@ -226,5 +265,6 @@ if (!window.require) (() => {
     // A phone may end the app at any time once it is out of sight.
     addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     ready.then(sweep).catch(() => {});
+    window.Android?.checkUpdate?.();
   });
 })();
