@@ -33,11 +33,7 @@
     "afterPack": "./build-slim.js",
     "win": {
       "target": "nsis",
-      "icon": "icon.ico",
-      "files": [
-        "!node_modules/ffprobe-static/bin/{darwin,linux}/**",
-        "!node_modules/ffprobe-static/bin/win32/ia32/**"
-      ]
+      "icon": "icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -49,12 +45,16 @@
       "!web-upload",
       "!quad-sync-web.zip",
       "!android",
+      "!.claude",
+      "!dist",
       "!test*.js",
       "!build-slim.js",
       "!*.bat",
       "!docs",
       "!.github",
-      "!*.md"
+      "!*.md",
+      "!node_modules/ffprobe-static/bin/!(${platform})/**",
+      "!node_modules/ffprobe-static/bin/win32/ia32/**"
     ],
     "artifactName": "Quad-Sync-${version}-${os}-${arch}.${ext}",
     "linux": {
@@ -63,10 +63,7 @@
         "deb"
       ],
       "icon": "icon.png",
-      "category": "AudioVideo",
-      "files": [
-        "!node_modules/ffprobe-static/bin/{darwin,win32}/**"
-      ]
+      "category": "AudioVideo"
     },
     "mac": {
       "target": [
@@ -75,10 +72,7 @@
       "icon": "icon.png",
       "category": "public.app-category.video",
       "identity": "-",
-      "hardenedRuntime": false,
-      "files": [
-        "!node_modules/ffprobe-static/bin/{linux,win32}/**"
-      ]
+      "hardenedRuntime": false
     }
   },
   "license": "PolyForm-Noncommercial-1.0.0",

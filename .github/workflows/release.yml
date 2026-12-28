@@ -24,11 +24,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
       - run: npx electron-builder ${{ matrix.flag }} --publish never
+      - name: Check that only the app was packed
+        shell: bash
+        run: |
+          a=$(find dist -name app.asar | head -1)
+          npx --yes @electron/asar list "$a" | tr '\\' '/' > packed.txt
+          ! grep -E '^/(\.git|\.github|dist|android|docs|web-upload)(/|$)|^/test' packed.txt
       - name: Upload to the release
         shell: bash
         run: |
