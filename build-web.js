@@ -17,4 +17,9 @@ for (const [from, to] of [['mediabunny/dist/bundles/mediabunny.min.cjs', 'mediab
 fs.writeFileSync('web-upload/.htaccess', '<FilesMatch "\\.(html|js|json|webmanifest)$">\n  Header set Cache-Control "no-cache"\n</FilesMatch>\n');
 // Every script of the page must be in the list.
 for (const [, f] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"]+)"/g)) if (!FILES.includes(f)) throw new Error(`build-web.js does not list ${f}`);
+// A new address for every build: a browser never pairs a stored old script with the new page.
+const stamp = require('crypto').createHash('sha1');
+for (const f of FILES) stamp.update(fs.readFileSync(f));
+const page = 'web-upload/index.html', v = stamp.digest('hex').slice(0, 8);
+fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/<script src="([^"]+)"/g, `<script src="$1?v=${v}"`));
 console.log(`web-upload: ${FILES.length} files`);
