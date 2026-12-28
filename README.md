@@ -1,10 +1,23 @@
-<p align="center"><img src="icon-192.png" width="96" alt=""></p>
-<h1 align="center">Quad Sync</h1>
-<p align="center">Sync and edit the action cam, stick cam and goggle DVR of your FPV flights.</p>
+# QuadSync
+<p align="center">
+  <img src="icon.ico" width="70" alt="QuadSync Logo">
+</p>
+
+<div align="center">
+
+**FPV Video Editing & Synchronization Tool.**
+
+[![Discord](https://img.shields.io/badge/Discord-Join%20our%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/kyX6gSB6MU)
+[![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logoColor=white)](https://github.com/The-wildCoder/Quad-Sync/releases)
+[![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial-blue)](LICENSE)
+
+</div>
+
+Quad Sync lines up all recordings of one flight by itself and turns them into a finished 9:16 or 16:9 video.
 
 ![Editor](docs/editor.png)
 
-Quad Sync lines up all recordings of one flight by itself and turns them into a finished 9:16 or 16:9 video. Everything runs on your computer; no video is uploaded.
+Everything runs on your computer; no video is uploaded.
 
 ## Features
 
@@ -25,7 +38,7 @@ Download from the **Releases** page of this repository:
 
 | System | File |
 |---|---|
-| Windows | `Quad Sync Setup … .exe` |
+| Windows | `…-win-x64.exe` |
 | macOS, Apple silicon | `…-mac-arm64.dmg` |
 | macOS, Intel | `…-mac-x64.dmg` |
 | Linux | `…-linux-x86_64.AppImage` or `…-linux-amd64.deb` |
@@ -62,7 +75,7 @@ npm run dist
 `npm run dist` builds the Windows installer into `dist`. If it fails with a "symbolic link" error, run `build-installer.bat` instead; it asks for admin rights.
 `npm run web` packs the web version into `web-upload/`.
 `node android/build.js` builds the Android app; it needs the Android SDK, a JDK and your own signing key.
-A version tag (`v*`) builds the Linux and macOS packages on GitHub.
+A version tag (`v*`) builds the Windows, Linux and macOS packages on GitHub.
 
 ## Code
 
@@ -88,4 +101,6 @@ A version tag (`v*`) builds the Linux and macOS packages on GitHub.
 
 ## License
 
-[GPL-3.0](LICENSE). Bundled programs have their own licenses, see [THIRD-PARTY.md](THIRD-PARTY.md).
+QuadSync is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Free for noncommercial use. Commercial use requires separate permission.
+Bundled programs have their own licenses, see [THIRD-PARTY.md](THIRD-PARTY.md).

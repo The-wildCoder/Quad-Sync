@@ -1,4 +1,4 @@
-# Builds the Linux and macOS packages for a version tag and adds them to the release of that tag.
+# Builds the Windows, Linux and macOS packages for a version tag and adds them to the release of that tag.
 name: Release builds
 on:
   push:
@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: windows-latest, flag: --win }
           - { os: ubuntu-latest, flag: --linux }
           - { os: macos-latest, flag: --mac --arm64 }
           - { os: macos-15-intel, flag: --mac --x64 }
@@ -32,4 +33,4 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" dist/*.AppImage dist/*.deb dist/*.dmg --clobber
+          gh release upload "$TAG" dist/*.exe dist/*.AppImage dist/*.deb dist/*.dmg --clobber

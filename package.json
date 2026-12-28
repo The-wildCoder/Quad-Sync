@@ -81,7 +81,7 @@
       ]
     }
   },
-  "license": "GPL-3.0-only",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Sync and edit FPV action cam, stick cam and DVR footage",
   "allowScripts": {
     "electron": true,
