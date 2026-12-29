@@ -22,5 +22,16 @@ try {
   assert(use(k, 160, 1) - use(k, 50, 1) > 135 && Math.abs(use(k, 105, 1) - 124) < 8 && g.temp > 0 && g.temp <= 30 && g.sat > 100, JSON.stringify(g));
   g = autoGrade(ramp((t, i) => Math.max(0, Math.min(255, 8 + t * 236 + (i - 1) * 30 * Math.sin(t * 40))))); assert(Math.abs(g.br - 100) < 8 && Math.abs(g.ct - 100) < 8 && Math.abs(g.temp) < 6, JSON.stringify(g));
   for (const v of [0, 255]) { const q = autoGrade(ramp(() => v)); assert(Object.values(q).every(Number.isFinite)); } assert.deepStrictEqual(autoGrade([]), { br: 100, ct: 100, sat: 100, temp: 0 });
-  console.log('cleanup ok');
+  const soren = async () => {
+    const { isStatic } = await import('../src/cleanup/soren.mjs'), W = 640, H = 480, rgb = f => Uint8Array.from({ length: W * H * 3 }, (_, i) => f(Math.floor(i / 3) % W, Math.floor(i / 3 / W), i % 3)), noise = [...Array(W * H)].map(() => Math.random() * 255);
+    assert(isStatic(rgb((x, y) => noise[y * W + x]), W, H), 'snow'); assert(!isStatic(rgb((x, y, c) => [200, 90, 30][c]), W, H), 'a plain picture');
+    assert(!isStatic(rgb((x, y) => Math.max(0, Math.min(255, (x > 180 && x < 460 && y > 100 && y < 380 ? 190 : 60) + (noise[y * W + x] - 128) * .5))), W, H), 'a grainy picture');
+    if (process.platform === 'darwin' && process.arch === 'x64') return; // ONNX Runtime has no build for them
+    const ort = require('onnxruntime-node'), w = 64, open = f => ort.InferenceSession.create(path.join(__dirname, '../src/cleanup', f)), t = (n, f) => new ort.Tensor('uint8', Uint8Array.from({ length: n * w * w * 3 }, f), [n, w, w, 3]);
+    for (const f of ['soren.onnx', 'soren-fast.onnx']) { const { clean } = await (await open(f)).run({ frames: t(7, () => 120) }); assert.deepStrictEqual([...clean.dims], [w, w, 3]); assert(clean.data.every(v => Math.abs(v - 120) < 40), f); }
+    // The picture in the middle is lost: its neighbours fill it.
+    const mid = w * w * 6, end = w * w * 9, { clean } = await (await open('repair.onnx')).run({ was: t(5, (_, i) => i >= mid && i < end ? 0 : 150), now: t(5, (_, i) => i >= mid && i < end ? 0 : 150), dead: new ort.Tensor('uint8', Uint8Array.of(0, 0, 1, 0, 0), [5]) });
+    assert.deepStrictEqual([...clean.dims], [w * 2, w * 2, 3]); assert(clean.data.every(v => Math.abs(v - 150) < 3), 'repair');
+  };
+  soren().then(() => console.log('cleanup ok'), e => { console.error(e); process.exitCode = 1; });
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }

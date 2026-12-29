@@ -85,7 +85,7 @@ if (!window.require) (() => {
     await db('media', 'readwrite', s => s.put(files.get(p).file, p));
   }).catch(full);
   // Everything a project plays: videos, their originals where a copy is used, clean versions, songs.
-  const played = d => [...d.clips.flatMap(c => [c.path, c.original, c.clean?.path, c.clean?.other?.path]), ...(d.songs || []).map(s => s.path)].filter(Boolean);
+  const played = d => [...d.clips.flatMap(c => [c.path, c.original, c.clean?.path, c.clean?.other?.path, ...Object.values(c.clean?.others || {}).map(o => o.path)]), ...(d.songs || []).map(s => s.path)].filter(Boolean);
   const readProject = f => { try { return played(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return []; } };
   const songsFile = '/app/music.json', songList = () => { try { return JSON.parse(fs.readFileSync(songsFile, 'utf8')); } catch { return []; } };
   // Copies that no project and no song needs any more are removed.

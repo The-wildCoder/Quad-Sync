@@ -119,13 +119,13 @@ Before|Vorher|Antes|Avant
 After|Nachher|Después|Après
 Before / after|Vorher / Nachher|Antes / después|Avant / après
 Compare before and after|Vorher und nachher vergleichen|Comparar antes y después|Comparer avant et après
-Low clean|Low Clean|Limpieza baja|Nettoyage léger
-High clean|High Clean|Limpieza alta|Nettoyage fort
-Cleanup strength|Stärke der Bereinigung|Intensidad de la limpieza|Intensité du nettoyage
-Compare with Low clean|Mit Low Clean vergleichen|Comparar con la limpieza baja|Comparer avec le nettoyage léger
-Can look AI-generated!|Kann KI-generiert aussehen!|¡Puede parecer generado por IA!|Peut sembler généré par IA !
-In return, static and black and white specks are removed much better.|Dafür werden Rauschen und schwarze und weiße Flecken viel besser entfernt.|A cambio, elimina mucho mejor la estática y las motas blancas y negras.|En échange, les parasites et les taches noires et blanches sont bien mieux supprimés.
-High clean can look AI-generated.|High Clean kann KI-generiert aussehen.|La limpieza alta puede parecer generada por IA.|Le nettoyage fort peut sembler généré par IA.
+Model selection|Modellauswahl|Selección de modelo|Choix du modèle
+Compare with {}|Mit {} vergleichen|Comparar con {}|Comparer avec {}
+AI model|KI-Modell|Modelo de IA|Modèle d’IA
+Cleans better thanks to AI, but looks a bit AI-generated.|Reinigt dank KI besser, sieht aber etwas nach KI aus.|Limpia mejor gracias a la IA, pero parece un poco generado por IA.|Nettoie mieux grâce à l’IA, mais a un peu l’air généré par IA.
+The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.|Das neueste und beste Modell. Es repariert auch stark gestörte Stellen mit den Bildern davor und danach. Es braucht am längsten.|El modelo más nuevo y mejor. También repara zonas muy dañadas con las imágenes de antes y después. Es el que más tarda.|Le modèle le plus récent et le meilleur. Il répare aussi les zones très abîmées avec les images d’avant et d’après. C’est le plus long.
+The first time, the browser downloads the model (110 MB). Better use Wi-Fi.|Beim ersten Mal lädt der Browser das Modell (110 MB). Am besten im WLAN.|La primera vez, el navegador descarga el modelo (110 MB). Mejor con wifi.|La première fois, le navigateur télécharge le modèle (110 Mo). De préférence en Wi-Fi.
+The cleanup model could not be loaded.|Das Modell zum Bereinigen konnte nicht geladen werden.|No se pudo cargar el modelo de limpieza.|Le modèle de nettoyage n’a pas pu être chargé.
 Keeps the picture natural, but black and white specks can stay.|Das Bild bleibt natürlich, schwarze und weiße Flecken können aber bleiben.|La imagen se mantiene natural, pero pueden quedar motas blancas y negras.|L’image reste naturelle, mais des taches noires et blanches peuvent rester.
 Compare with|Vergleichen mit|Comparar con|Comparer avec
 Compare with the original|Mit dem Original vergleichen|Comparar con el original|Comparer avec l’original

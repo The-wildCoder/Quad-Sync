@@ -1,10 +1,13 @@
 // Cleanup pane: repairs analog recordings (see cleanup-main.js) and compares before and after with a divider in the preview.
-// The original keeps playing underneath; the clean picture lies on top of it. c.clean = { path, from, to, on, specks, other }, times in seconds of the file;
-// specks: black and white specks are removed as well, other: the file made with the opposite choice, so changing over takes no time.
+// The original keeps playing underneath; the clean picture lies on top of it. c.clean = { path, from, to, on, model, others }, times in seconds of the file;
+// others: model -> the file made with it before, so changing over takes no time.
 window.CleanUI = (() => {
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
-  const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = false, split = .5; // against: compares with the clean picture that still has its specks
-  const wish = new WeakMap(), specks = c => wish.get(c) ?? !!c.clean?.specks, fits = c => c.clean && !!c.clean.specks === specks(c);
+  const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = '', split = .5; // against: the model to compare with, or '' for the original
+  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.0' }, AI = 'Cleans better thanks to AI, but looks a bit AI-generated.';
+  const wish = new WeakMap(), model = c => wish.get(c) ?? c.clean?.model ?? 'lux', fits = c => c.clean && c.clean.model === model(c);
+  /** Projects from before 2.3 knew two models, by the name of what they do. */
+  const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });
   const list = () => clips.filter(c => c.role !== 'Handcam'), current = () => list().find(c => c.uid === from) || list().find(c => c.role === 'DVR') || list()[0];
   const covers = c => c.clean && c.clean.from <= c.in + .05 && c.clean.to >= c.out - .05, fail = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const comparing = c => compare && !busy && Panes.now() === 'cleanup' && c === current();
@@ -79,17 +82,18 @@ window.CleanUI = (() => {
     for (const e of [p.v, p.still]) { e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
     return video || p.at !== null;
   }
-  const both = c => !!(c.clean?.on && c.clean.specks && c.clean.other) || (parts.get(c)?.under.at ?? null) !== null;
+  const rivals = c => Object.keys(MODELS).filter(m => m !== model(c) && (c.clean?.on && c.clean.others[m] || m === 'lux' && (parts.get(c)?.under.at ?? null) !== null));
+  const rival = c => rivals(c).includes(against) ? against : '';
   /** Called for every frame of the preview, after the original has been placed. */
   function tick(c, local, on) {
     if (!c.clean && !parts.has(c)) return;
-    const p = layer(c), s = c.clean, wish_ = comparing(c) && !!s?.on && on, two = wish_ && against && both(c), half = .5 / (c.fps || 30);
+    const p = layer(c), s = c.clean, wish_ = comparing(c) && !!s?.on && on, two = wish_ && !!rival(c), old = two ? s.others[rival(c)] : null, half = .5 / (c.fps || 30);
     // While paused the clean file goes to the middle of exactly the picture the original shows.
     const exact = wish_ && !playing && p.pair.at !== undefined && Math.abs(p.pair.at - local) < 3 * half && !two ? p.pair.at + half : wish_ && !playing ? (Math.floor(local * (c.fps || 30) + .01) + .5) * 2 * half : undefined;
     const seen = lay(p, s, c, local, on && s?.on, exact), wipe = seen && comparing(c);
-    p.under.box.hidden = !(lay(p.under, two && s?.specks ? s.other : null, c, local, on, exact) && two);
+    p.under.box.hidden = !(lay(p.under, old, c, local, on, exact) && two);
     const pairs = wipe && p.at === null && !p.v.hidden && p.v.requestVideoFrameCallback && (!two || !p.under.v.hidden);
-    if (pairs) p.pair.run(two ? p.under.v : c.v, two ? s.other.from : 0, p.v, s.from, c.fps); else p.pair.stop();
+    if (pairs) p.pair.run(two ? p.under.v : c.v, old?.from ?? 0, p.v, s.from, c.fps); else p.pair.stop();
     p.both.hidden = !(pairs && p.pair.shown);
     if (pairs) for (const e of p.pair.sheets) { e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
     p.pair.sheets[1].style.clipPath = `inset(0 0 0 ${split * 100}%)`;
@@ -129,7 +133,7 @@ window.CleanUI = (() => {
     d.onclose = () => { film.pause(); film.removeAttribute('src'); film.load(); for (const { shown } of sides) document.getElementById(shown.gid)?.parentNode.remove(); Motion.leave(d); };
     document.body.append(d); d.showModal(); sides[+!!c.graded].box.focus(); film.play().catch(() => {});
   }
-  async function create(c, a = c.in, b = c.out, large = true, dots = specks(c)) {
+  async function create(c, a = c.in, b = c.out, large = true, kind = model(c)) {
     if (jobs.has(c)) return;
     const job = { id: `cleanup-${++count}`, share: 0, left: Edit.remaining(), box: null }; jobs.set(c, job); playing = false;
     const words = s => s === null ? 'Getting ready…' : s < 60 ? `About ${Math.ceil(s / 5) * 5} seconds left` : `About ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} min left`;
@@ -137,10 +141,10 @@ window.CleanUI = (() => {
     if (large) job.box = bigProgress('Cleaning up the video', [c], { 'Continue in the background': () => { job.box.close(); job.box = null; Panes.refresh(); }, Cancel: () => ipc.invoke('cleanup-cancel', job.id) });
     Panes.refresh();
     try {
-      const made = await ipc.invoke('cleanup', job.id, c.path, a, b, dots); checked.add(made.path); jobs.delete(c);
+      const made = await ipc.invoke('cleanup', job.id, c.path, a, b, kind); checked.add(made.path); jobs.delete(c);
       if (clips.includes(c)) {
-        const s = c.clean, other = s && (!!s.specks === dots ? s.other : bare(s));
-        c.clean = { ...bare(made), on: true, ...(dots && { specks: true }), ...(other && { other }) }; wish.delete(c); compare = true; if (parts.has(c)) parts.get(c).src = parts.get(c).under.src = null; timeline();
+        const s = c.clean, { [kind]: _, ...others } = s ? { ...s.others, [s.model]: bare(s) } : {};
+        c.clean = { ...bare(made), on: true, model: kind, others }; wish.delete(c); compare = true; if (parts.has(c)) parts.get(c).src = parts.get(c).under.src = null; timeline();
       } // the player may have failed on the missing file
       if (job.box) await job.box.done('Your video is clean!'); else say(`${c.name} is clean.`);
       if (large && clips.includes(c)) choose(c); // not when a file is only made again
@@ -150,15 +154,15 @@ window.CleanUI = (() => {
   async function test(c, button) {
     playing = false; const at = localNow(c), shown = Math.floor(at * (c.fps || 30) + .01) / (c.fps || 30); button.disabled = true; button.textContent = 'Cleaning…';
     try {
-      const p = layer(c), draw = async (q, dots) => {
-        const r = await ipc.invoke('cleanup-still', `cleanup-${++count}`, c.path, shown, dots), im = new ImageData(r.w, r.h); q.still.width = r.w; q.still.height = r.h;
+      const p = layer(c), draw = async (q, kind) => {
+        const r = await ipc.invoke('cleanup-still', `cleanup-${++count}`, c.path, shown, kind), im = new ImageData(r.w, r.h); q.still.width = r.w; q.still.height = r.h;
         for (let i = 0, k = 0; i < im.data.length; i += 4) { im.data[i] = r.data[k++]; im.data[i + 1] = r.data[k++]; im.data[i + 2] = r.data[k++]; im.data[i + 3] = 255; }
         q.still.getContext('2d').putImageData(im, 0, 0);
-      }, dots = specks(c);
-      if (dots) await draw(p.under, false);
-      await draw(p, dots);
-      for (const q of dots ? [p.under, p] : [p]) { q.at = at; q.still.hidden = false; }
-      if (!dots) { p.under.at = null; p.under.still.hidden = true; }
+      }, kind = model(c), ai = kind !== 'lux';
+      if (ai) await draw(p.under, 'lux');
+      await draw(p, kind);
+      for (const q of ai ? [p.under, p] : [p]) { q.at = at; q.still.hidden = false; }
+      if (!ai) { p.under.at = null; p.under.still.hidden = true; }
       compare = true;
     } catch (e) { say(`${c.name}: ${fail(e)}`, true); }
     Panes.refresh();
@@ -173,15 +177,19 @@ window.CleanUI = (() => {
     if (job) { const bar = el('div', { className: 'pill cleaning' }, el('i'), el('b')), note = bar.note = el('p', { className: 'hint' }); out.push(bar, note, el('button', { textContent: 'Cancel', onclick: () => ipc.invoke('cleanup-cancel', job.id) })); show(bar, job); return out; }
     if (c.h > 1200) out.push(el('p', { className: 'hint', textContent: 'This video is sharper than the cleanup can draw, so it would lose detail.' }));
     if (c.clean) out.push(tick_('Use the clean video', c.clean.on, on => { c.clean = { ...c.clean, on }; }), tick_('Compare before and after', compare, on => compare = on), tick_('Automatic colors', !!c.graded, on => on ? colorize(c) : paint(c)), el('button', { textContent: 'Compare automatic colors…', onclick: () => choose(c) }));
-    const high = specks(c), change = on => {
+    const now = model(c), change = m => {
       const s = c.clean; wish.delete(c);
-      if (s?.other && !!s.specks !== on) c.clean = { ...s.other, on: s.on, ...(on && { specks: true }), other: bare(s) }; else if (!!s?.specks !== on) wish.set(c, on); Panes.refresh(); if (on) { document.querySelector('#pane .ailook')?.classList.add('pop'); say('High clean can look AI-generated.', true); }
+      if (s?.others[m]) { const { [m]: file, ...rest } = s.others; c.clean = { ...file, on: s.on, model: m, others: { ...rest, [s.model]: bare(s) } }; } else if ((s?.model ?? 'lux') !== m) wish.set(c, m);
+      Panes.refresh(); if (m !== 'lux') { document.querySelector('#pane .ailook')?.classList.add('pop'); say(AI, true); }
     };
-    out.push(el('div', { className: 'strength' }, el('input', { type: 'range', min: 0, max: 1, step: 1, value: +high, ariaLabel: 'Cleanup strength', ariaValueText: high ? 'High clean' : 'Low clean', onchange: e => change(e.target.value === '1') }),
-      ...['Low clean', 'High clean'].map((n, i) => el('button', { textContent: n, ariaPressed: String(high === !!i), onclick: () => high === !!i || change(!!i) }))),
-      high ? el('div', { className: 'ailook', role: 'note' }, el('i', { textContent: '⚠', ariaHidden: 'true' }), el('b', { textContent: 'Can look AI-generated!' }), el('span', { textContent: 'In return, static and black and white specks are removed much better.' }))
-        : el('p', { className: 'hint', textContent: 'Keeps the picture natural, but black and white specks can stay.' }));
-    if (compare && both(c)) out.push(el('select', { ariaLabel: 'Compare with', onchange: e => { against = e.target.value === '1'; Panes.refresh(); } }, new Option('Compare with the original', '0', false, !against), new Option('Compare with Low clean', '1', false, against)));
+    const ids = Object.keys(MODELS);
+    out.push(el('div', { className: 'strength' }, el('b', { textContent: 'Model selection' }), el('input', { type: 'range', min: 0, max: 2, step: 1, value: ids.indexOf(now), ariaLabel: 'Model selection', ariaValueText: MODELS[now], onchange: e => change(ids[e.target.value]) }),
+      ...ids.map(m => el('button', { textContent: MODELS[m], ariaPressed: String(m === now), onclick: () => m === now || change(m) }))),
+      now === 'lux' ? el('p', { className: 'hint', textContent: 'Keeps the picture natural, but black and white specks can stay.' })
+        : el('div', { className: 'ailook', role: 'note' }, el('i', { textContent: '⚠', ariaHidden: 'true' }), el('b', { textContent: 'AI model' }), el('span', { textContent: AI })));
+    if (now === 'soren') out.push(el('p', { className: 'hint', textContent: 'The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.' }),
+      ...(window.webVersion && !window.Android ? [el('p', { className: 'hint', textContent: 'The first time, the browser downloads the model (110 MB). Better use Wi-Fi.' })] : []));
+    if (compare && rivals(c).length) out.push(el('select', { ariaLabel: 'Compare with', onchange: e => { against = e.target.value; Panes.refresh(); } }, new Option('Compare with the original', '', false, !rival(c)), ...rivals(c).map(m => new Option(`Compare with ${MODELS[m]}`, m, false, m === rival(c)))));
     if (c.clean && fits(c) && !covers(c)) out.push(el('p', { className: 'hint', textContent: 'A part of this video is not cleaned yet.' }));
     if (!covers(c) || !fits(c)) out.push(el('button', { className: 'primary', textContent: 'Clean up video', onclick: () => create(c) }));
     if (!fits(c)) { const b = el('button', { textContent: 'Try it on this picture', onclick: () => test(c, b) }); out.push(b); }
@@ -190,10 +198,10 @@ window.CleanUI = (() => {
   /** A project or an undo step can point to a file that has been tidied away: make it again. */
   async function check(c) {
     const s = c.clean; if (!s) return;
-    const o = s.other; if (o && !checked.has(o.path)) { checked.add(o.path); if (!await ipc.invoke('cleanup-exists', o.path)) { checked.delete(o.path); if (c.clean === s) { const { other, ...rest } = s; c.clean = rest; } return check(c); } }
+    for (const [m, o] of Object.entries(s.others)) if (!checked.has(o.path)) { checked.add(o.path); if (!await ipc.invoke('cleanup-exists', o.path)) { checked.delete(o.path); if (c.clean === s) { const { [m]: _, ...others } = s.others; c.clean = { ...s, others }; } return check(c); } }
     if (c.clean !== s || checked.has(s.path) || jobs.has(c)) return;
     checked.add(s.path); if (await ipc.invoke('cleanup-exists', s.path) || c.clean !== s) return;
-    checked.delete(s.path); say(`Cleaning up ${c.name} again…`); create(c, s.from, s.to, false, !!s.specks);
+    checked.delete(s.path); say(`Cleaning up ${c.name} again…`); create(c, s.from, s.to, false, s.model);
   }
   /** Before an export: everything that is switched on has to be there. */
   async function ready() {
@@ -202,7 +210,7 @@ window.CleanUI = (() => {
       if (!await ipc.invoke('cleanup-exists', c.clean.path)) { checked.delete(c.clean.path); check(c); throw new Error(`${c.name} is still being cleaned up.`); }
     }
   }
-  const rebuild = cards; cards = () => { for (const c of clips) c.clean ??= null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) ipc.invoke('cleanup-cancel', j.id); };
+  const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) ipc.invoke('cleanup-cancel', j.id); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
   return { tick, picture, pane, ready, choose, colorize, paint, shown: c => parts.get(c)?.pair.shown };
 })();

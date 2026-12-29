@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0
+
+- Cleanup: new model Soren 1.0. It is the best one so far for heavy noise, and repairs badly damaged spots with the pictures before and after.
+- Cleanup: "Model selection" with three models. Low clean is now called Lux, High clean is now called Miko. Clean videos in existing projects stay as they are.
+- Cleanup: a note that Miko and Soren clean better thanks to AI, but look a bit AI-generated.
+- Cleanup: compare the result with the original or with any other model you have already used.
+
 ## 2.2.2
 
 - iPhone and Android: while the phone prepares the chosen videos, a window now says so. It can take minutes for large videos.

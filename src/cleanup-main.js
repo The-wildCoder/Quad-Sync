@@ -26,17 +26,17 @@ module.exports = (encoder, tidy) => {
   app.on('will-quit', () => host?.kill());
   ipcMain.handle('cleanup-cancel', (_, id) => { dropped.add(id); if (active?.id === id) active.host.kill(); });
   ipcMain.handle('cleanup-exists', (_, p) => { try { const t = new Date(); fs.utimesSync(p, t, t); return true; } catch { return false; } }); // a file that is used counts as fresh again
-  ipcMain.handle('cleanup-still', (_, id, video, at, specks) => work(id, { video, at, specks }));
+  ipcMain.handle('cleanup-still', (_, id, video, at, model) => work(id, { video, at, model }));
   // Small pictures from all over the video, to work out the automatic colours.
   ipcMain.handle('cleanup-colors', async (_, file, len) => Buffer.concat(await Promise.all([.08, .22, .36, .5, .64, .78, .92].map(p => new Promise((ok, no) =>
     execFile(bin(require('ffmpeg-static')), ['-v', 'error', '-threads', '1', '-ss', (p * len).toFixed(2), '-i', file, '-frames:v', '1', '-vf', 'scale=96:72,format=rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer', windowsHide: true }, (e, out) => e ? no(new Error('The colors of this video could not be read.')) : ok(out)))))));
-  ipcMain.handle('cleanup', async (ev, id, video, from, to, specks) => {
+  ipcMain.handle('cleanup', async (ev, id, video, from, to, model) => {
     const s = fs.statSync(video), dir = folder(); fs.mkdirSync(dir, { recursive: true });
-    const model = specks ? 'specks.onnx' : 'model.onnx', version = versions[model] ||= hash(fs.readFileSync(path.join(HOME, model)));
+    const version = versions[model] ||= hash(Buffer.concat({ lux: ['model.onnx'], miko: ['specks.onnx'], soren: ['soren.onnx', 'repair.onnx'] }[model].map(f => fs.readFileSync(path.join(HOME, f)))));
     const out = path.join(dir, `${hash(`${version}|${path.resolve(video)}|${s.size}|${s.mtimeMs}|${from.toFixed(3)}|${to.toFixed(3)}`)}.mp4`), info = `${out}.json`, part = `${out}.part.mp4`;
     try { const r = JSON.parse(fs.readFileSync(info, 'utf8')), t = new Date(); fs.utimesSync(out, t, t); fs.utimesSync(info, t, t); return r; } catch {} // not there yet
     try {
-      const got = await work(id, { video, from, to, specks, out: part, encoder: await encoder('h264') }, m => ev.sender.isDestroyed() || ev.sender.send('cleanup-progress', id, m.value)), r = { path: out, ...got };
+      const got = await work(id, { video, from, to, model, out: part, encoder: await encoder('h264') }, m => ev.sender.isDestroyed() || ev.sender.send('cleanup-progress', id, m.value)), r = { path: out, ...got };
       fs.renameSync(part, out); fs.writeFileSync(info, JSON.stringify(r)); return r;
     } finally { await fs.promises.rm(part, { force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {}); }
   });

@@ -25,7 +25,7 @@ Everything runs on your computer; no video is uploaded.
 - **Match clips**: drop one clip and a whole folder of others, and it finds the ones from the same flight. A small network recognizes DVR, action cam and stick cam.
 - **Editor**: right-click menu for everything, split, ripple, roll, slip and slide, markers, magnetic or free timeline, speed ramps and backwards, 8 transitions, keyframes, crop, blur, sharpen, volume points, tone, undo.
 - **Layouts**: big + small, picture in picture, split screen and your own, with logos, images and texts.
-- **Cleanup**: a neural network removes lines, noise and wrong colours from analog DVR recordings. Two strengths: Low clean stays natural, High clean also removes static and black and white specks but can look AI-generated. A divider in the preview compares before and after. Runs on the graphics card; without a suitable one it is very slow.
+- **Cleanup**: a neural network removes lines, noise and wrong colours from analog DVR recordings. Three models: Lux stays natural, Miko also removes static and black and white specks, and Soren 1.0, the newest and best, additionally repairs badly damaged spots with the pictures before and after. Miko and Soren clean better but look a bit AI-generated. A divider in the preview compares before and after. Runs on the graphics card; without a suitable one it is very slow.
 - **Sticks**: shows your stick movements without a stick cam, calculated from how the quad turns and how the battery voltage on the display drops.
 - **Texts, logos and images** with animations.
 - **Sound**: volume from 0 to 1000 % per piece, automatic balance between drone and stick cam, your own music. One-sided DVR sound plays on both ears.
