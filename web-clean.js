@@ -59,12 +59,12 @@ const WebClean = (() => {
   let net = null, key = ''; // the worker with its network stays for a minute, in case more is to do
   const rest = () => { net?.end(); net = null; key = ''; };
   /** Clean pictures number from … to - 1. yuv: { w, matrix } answers I420, otherwise RGB. */
-  async function* clean(job, i, from, to, specks, yuv) {
+  async function* clean(job, i, from, to, model, yuv) {
     clearTimeout(idle); job.stop = rest;
     try { for (let k = from, tries = 0, slow = false; k < to;) try {
-      const first = Math.max(0, k - REACH), last = Math.min(i.count, to + REACH), kind = `${i.W} ${specks}`;
+      const first = Math.max(0, k - REACH), last = Math.min(i.count, to + REACH), kind = `${i.W} ${model}`;
       if (key !== kind || slow) { rest(); net = helper('web-clean-worker.js'); key = kind; }
-      const how = await net.ask({ start: { W: i.W, first, from: k, to, ...yuv, slow, runtime: `vendor/ort.bin?v=${Web.build}`, model: `cleanup/${specks ? 'specks' : 'model'}.onnx?v=${Web.build}` } });
+      const how = await net.ask({ start: { W: i.W, first, from: k, to, ...yuv, slow, runtime: `vendor/ort.bin?v=${Web.build}`, build: Web.build, model } });
       if (how === 'wasm') say('This device cannot use its graphics chip here, so the cleanup takes very long.', true);
       const give = async f => { const got = await Web.alive(net.ask({ picture: f }, f ? [f] : [])); if (job.off) throw gone(); if (got) { k++; tries = 0; } return got; };
       for await (const f of pictures(i, numbered(first, last, i.fps))) { const got = await give(f); if (got) yield got; }
@@ -82,8 +82,8 @@ const WebClean = (() => {
     if (await M.canEncodeVideo('vp9', { width: w, height: h, bitrate })) return { type: 'webm', format: new M.WebMOutputFormat(), video: { codec: 'vp9', bitrate } };
     throw new Error('This device cannot save the clean video.');
   }
-  const run = (id, p, from, to, specks) => work(id, async job => {
-    const i = await look(p), start = Math.floor(from * i.fps + 1e-6), end = Math.min(i.count, Math.ceil(to * i.fps - 1e-6)), path = `clean${specks ? '-specks' : ''}1/${start}-${end}/${p}`, made = { path, from: start / i.fps, to: end / i.fps };
+  const run = (id, p, from, to, model) => work(id, async job => {
+    const i = await look(p), start = Math.floor(from * i.fps + 1e-6), end = Math.min(i.count, Math.ceil(to * i.fps - 1e-6)), path = `clean${{ lux: '', miko: '-specks', soren: '-soren' }[model]}1/${start}-${end}/${p}`, made = { path, from: start / i.fps, to: end / i.fps };
     if (end <= start) throw new Error('This video cannot be read.');
     if (await Web.load(path).then(() => true, () => false)) return made;
     const M = await WebMedia.bunny(), w = Math.round(i.w * H * 2 / i.h / 2) * 2, h = H * 2, kind = await format(w, h, i.fps);
@@ -92,7 +92,7 @@ const WebClean = (() => {
       out.addVideoTrack(video);
       try {
         await out.start(); let n = 0;
-        for await (const { data, space } of clean(job, i, start, end, specks, { w, matrix: i.matrix })) {
+        for await (const { data, space } of clean(job, i, start, end, model, { w, matrix: i.matrix })) {
           // The colours carry the same label as in the original, so the player shows both alike.
           const colorSpace = { primaries: 'bt709', transfer: 'bt709', matrix: i.matrix, ...space, fullRange: false };
           const s = new M.VideoSample(data, { format: 'I420', codedWidth: w, codedHeight: h, timestamp: n / i.fps, duration: 1 / i.fps, colorSpace });
@@ -110,9 +110,9 @@ const WebClean = (() => {
       }
     }
   });
-  const still = (id, p, at, specks) => work(id, async job => {
+  const still = (id, p, at, model) => work(id, async job => {
     const i = await look(p), k = Math.max(0, Math.min(i.count - 1, Math.round(at * i.fps)));
-    for await (const { data } of clean(job, i, k, k + 1, specks)) return { w: i.W * 2, h: H * 2, data };
+    for await (const { data } of clean(job, i, k, k + 1, model)) return { w: i.W * 2, h: H * 2, data };
   });
   /** Small pictures from all over the video, to work out the automatic colours. */
   async function colors(p, len) {

@@ -219,12 +219,12 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 #head{z-index:7;will-change:transform}#lib{border:0;padding:0;flex:1}
 .cleaned,.cleaned>*{position:absolute;inset:0;width:100%;height:100%}.cleaned{pointer-events:none;overflow:hidden}.cleaned [hidden],.cleaned[hidden],.wipe[hidden]{display:none}
 .wipe{position:absolute;top:0;bottom:0;width:36px;margin-left:-18px;cursor:ew-resize;touch-action:none;z-index:2}.wipe::before{content:"";position:absolute;inset:0 17px;background:#fff;box-shadow:0 0 6px #0009}.wipe i{position:absolute;top:calc(50% - 18px);left:0;width:36px;height:36px;border-radius:50%;background:#fff;color:#14161a;display:grid;place-items:center;font:700 16px/1 sans-serif;letter-spacing:-2px;white-space:nowrap;box-shadow:0 2px 10px #0008}.wipe:focus-visible{outline:none}.wipe:focus-visible i{box-shadow:0 0 0 3px var(--hot)}.wipe b{position:absolute;top:10px;padding:3px 9px;border-radius:999px;background:#000a;color:#fff;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none}.wipe b:first-child{right:26px}.wipe b:last-child{left:26px}
-#pane .strength{display:grid;grid-template-columns:1fr 1fr;gap:4px}#pane .strength input{grid-column:1/-1;width:100%;margin:0}#pane .strength button{border:0;background:none;padding:4px 0;text-align:left;color:var(--dim)}#pane .strength button:last-child{text-align:right}#pane .strength button[aria-pressed=true]{color:var(--text);font-weight:600}#pane .ailook{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:12px;border-radius:10px;background:#ffc02e;color:#1d1500;font-size:12.5px;line-height:1.4}#pane .ailook i{font-size:24px;font-style:normal;line-height:1}#pane .ailook b{font-size:15px}#pane .ailook span{grid-column:1/-1}#pane .ailook.pop{animation:ailook .55s ease-out}@keyframes ailook{0%{scale:.9;opacity:0}45%{scale:1.05;opacity:1;box-shadow:0 0 0 8px #ffc02e55}100%{scale:1;box-shadow:0 0 0 0 #ffc02e00}}.colorask{max-width:min(1100px,94vw)}.colorask .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.colorask .pair button{height:auto;min-width:0;display:grid;gap:10px;padding:8px 8px 12px;border:2px solid var(--line);border-radius:12px;text-align:center;font-size:14px}.colorask .pair button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--hot)}.colorask button :is(video,canvas){width:100%;height:auto;max-height:52vh;object-fit:contain;border-radius:6px;background:#000;display:block}.colorask .line2{display:flex;gap:12px;align-items:center;margin:14px 0 8px}.colorask .line2 input{flex:1}.colorask .line2 button{min-width:90px}#pane .cleaning{flex:none;height:36px}#pane .cleaning b{font-size:14px}
+#pane .strength{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}#pane .strength>b{grid-column:1/-1}#pane .strength input{grid-column:1/-1;width:100%;margin:0}#pane .strength button{border:0;background:none;padding:4px 0;text-align:left;color:var(--dim)}#pane .strength button:nth-of-type(2){text-align:center}#pane .strength button:last-child{text-align:right}#pane .strength button[aria-pressed=true]{color:var(--text);font-weight:600}#pane .ailook{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:12px;border-radius:10px;background:#ffc02e;color:#1d1500;font-size:12.5px;line-height:1.4}#pane .ailook i{font-size:24px;font-style:normal;line-height:1}#pane .ailook b{font-size:15px}#pane .ailook span{grid-column:1/-1}#pane .ailook.pop{animation:ailook .55s ease-out}@keyframes ailook{0%{scale:.9;opacity:0}45%{scale:1.05;opacity:1;box-shadow:0 0 0 8px #ffc02e55}100%{scale:1;box-shadow:0 0 0 0 #ffc02e00}}.colorask{max-width:min(1100px,94vw)}.colorask .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.colorask .pair button{height:auto;min-width:0;display:grid;gap:10px;padding:8px 8px 12px;border:2px solid var(--line);border-radius:12px;text-align:center;font-size:14px}.colorask .pair button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--hot)}.colorask button :is(video,canvas){width:100%;height:auto;max-height:52vh;object-fit:contain;border-radius:6px;background:#000;display:block}.colorask .line2{display:flex;gap:12px;align-items:center;margin:14px 0 8px}.colorask .line2 input{flex:1}.colorask .line2 button{min-width:90px}#pane .cleaning{flex:none;height:36px}#pane .cleaning b{font-size:14px}
 #view{position:relative;grid-row:2}#transport{grid-row:3}#stage{anchor-name:--stage}#large{position:absolute;z-index:40;left:min(anchor(--stage right) + 10px,100% - 44px);bottom:anchor(--stage bottom);width:36px;height:36px;padding:0;font-size:18px;background:color-mix(in srgb,var(--raised) 80%,transparent)}
 main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscreen #stage{width:min(100cqw,177.7778cqh);box-shadow:none}main:fullscreen #stage.tall{width:min(100cqw,56.25cqh)}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=f75fd99b"></script>
+<script src="settings.js?v=eaafc640"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button>
 <button id="auto">Sync videos</button>
@@ -253,16 +253,16 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 <label class="line"><span>Data rate (Mbps)</span><input id="mbps" type="number" value="20" min="1" max="200"></label>
 <label class="line"><span>Compression</span><select id="codec"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (smaller file)</option></select></label></details>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=f75fd99b"></script>
-<script src="web.js?v=f75fd99b"></script>
-<script src="web-media.js?v=f75fd99b"></script>
-<script src="web-export.js?v=f75fd99b"></script>
-<script src="edit.js?v=f75fd99b"></script>
-<script src="core.js?v=f75fd99b"></script>
-<script src="motion.js?v=f75fd99b"></script>
-<script src="sync.js?v=f75fd99b"></script>
-<script src="sponsor.js?v=f75fd99b"></script>
-<script src="sticks.js?v=f75fd99b"></script>
+<script src="mp4audio.js?v=eaafc640"></script>
+<script src="web.js?v=eaafc640"></script>
+<script src="web-media.js?v=eaafc640"></script>
+<script src="web-export.js?v=eaafc640"></script>
+<script src="edit.js?v=eaafc640"></script>
+<script src="core.js?v=eaafc640"></script>
+<script src="motion.js?v=eaafc640"></script>
+<script src="sync.js?v=eaafc640"></script>
+<script src="sponsor.js?v=eaafc640"></script>
+<script src="sticks.js?v=eaafc640"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -774,20 +774,20 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=f75fd99b"></script>
-<script src="cleanup-ui.js?v=f75fd99b"></script>
-<script src="sponsor-ui.js?v=f75fd99b"></script>
-<script src="music.js?v=f75fd99b"></script>
-<script src="timeline.js?v=f75fd99b"></script>
-<script src="menu.js?v=f75fd99b"></script>
-<script src="finder.js?v=f75fd99b"></script>
-<script src="info.js?v=f75fd99b"></script>
-<script src="presets.js?v=f75fd99b"></script>
-<script src="layout-menu.js?v=f75fd99b"></script>
-<script src="layout-editor.js?v=f75fd99b"></script>
-<script src="editor.js?v=f75fd99b"></script>
-<script src="projects.js?v=f75fd99b"></script>
+<script src="sticks-ui.js?v=eaafc640"></script>
+<script src="cleanup-ui.js?v=eaafc640"></script>
+<script src="sponsor-ui.js?v=eaafc640"></script>
+<script src="music.js?v=eaafc640"></script>
+<script src="timeline.js?v=eaafc640"></script>
+<script src="menu.js?v=eaafc640"></script>
+<script src="finder.js?v=eaafc640"></script>
+<script src="info.js?v=eaafc640"></script>
+<script src="presets.js?v=eaafc640"></script>
+<script src="layout-menu.js?v=eaafc640"></script>
+<script src="layout-editor.js?v=eaafc640"></script>
+<script src="editor.js?v=eaafc640"></script>
+<script src="projects.js?v=eaafc640"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=f75fd99b"></script>
+<script src="i18n.js?v=eaafc640"></script>
