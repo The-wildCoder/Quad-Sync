@@ -127,13 +127,13 @@ ipcMain.handle('sync', async (ev, list) => {
   const found = [], open = list.map((c, i) => i), share = list.map(() => 0);
   const tell = text => ev.sender.isDestroyed() || ev.sender.send('sync-progress', text);
   const next = async () => {
-    for (let i; (i = open.shift()) !== undefined;) found[i] = await thread({ job: 'read', clip: { ...list[i], silent: !list[i].audio }, hw: list[i].w * list[i].h > 2e6 && await gpuFaster(list[i]) }, p => {
+    for (let i; (i = open.shift()) !== undefined;) found[i] = await thread({ job: 'read', sync: true, clip: { ...list[i], silent: !list[i].audio }, hw: list[i].w * list[i].h > 2e6 && await gpuFaster(list[i]) }, p => {
       share[i] = p; tell(`Analyzing sound and movement: ${Math.round(share.reduce((a, v) => a + v, 0) / list.length * 100)}%`);
-    }).catch(() => ({ dur: list[i].dur })); // an unreadable video must not stop the others
+    }).catch(e => { console.warn(list[i].name, e.message); return { dur: list[i].dur, unread: true }; }); // an unreadable video must not stop the others
   };
   await Promise.all([next(), next(), next()]);
   tell('Matching the recordings…');
-  return thread({ job: 'match', found }, tell);
+  return { ...await thread({ job: 'match', found }, tell), unread: found.map(f => !!f.unread) };
 });
 // A hard disk reads one file after the other eight times as fast as several at once. So every video is read once from start to end, one at
 // a time per drive; FFmpeg then gets it from the memory of Windows and the processor has something to do.
@@ -207,7 +207,7 @@ ipcMain.handle('find', async (ev, ref, list) => {
     fs.mkdirSync(signals, { recursive: true }); fs.writeFileSync(`${file}.part`, v8.serialize(seen)); fs.renameSync(`${file}.part`, file);
     return seen;
   };
-  const check = (a, b, of) => thread({ job: 'match', found: [a, b], of }, () => {});
+  const check = (a, b, of, quick) => thread({ job: 'match', found: [a, b], of, quick }, () => {});
   try {
     const hearing = listen(-1) ? read(-1, true).catch(() => null) : null, watching = (async () => { await hearing; return read(-1); })().catch(e => { if (my.stop) return null; throw e; });
     watching.catch(() => {});
@@ -219,7 +219,7 @@ ipcMain.handle('find', async (ev, ref, list) => {
       const c = list[i], camera = model(c); let sure = null;
       if (over(i)) return drop(i);
       if (ear?.pcm && listen(i)) {
-        const m = await check(ear, await read(i, true), i); if (m.edges[0].ok) answers[i] = sure = { still: false, edge: m.edges[0], cut: m.cut };
+        const m = await check(ear, await read(i, true), i, true); if (m.edges[0].ok) answers[i] = sure = { still: false, edge: m.edges[0], cut: m.cut };
       }
       if (!sure && done.has(camera)) return drop(i);
       const drone = await watching; if (!drone) return;
@@ -339,8 +339,8 @@ ipcMain.on('project-write-now', (e, p) => { try { store.save(p); } catch (x) { c
 ipcMain.handle('project-remove', async (_, file) => { store.forget(file); if (store.own(file)) await shell.trashItem(file); });
 ipcMain.handle('project-pick', async () => (await dialog.showOpenDialog({ properties: ['openFile'], filters: FILE })).filePaths[0] || null);
 ipcMain.handle('project-target', async (_, name) => (await dialog.showSaveDialog({ defaultPath: `${name.replace(/[\\/:*?"<>|]/g, ' ')}.quadsync`, filters: FILE })).filePath || null);
-ipcMain.handle('save-path', async (_, sources, type = 'mp4') => {
-  const { filePath } = await dialog.showSaveDialog({ defaultPath: `fpv-edit.${type}`, filters: [{ name: type.toUpperCase(), extensions: [type] }] });
+ipcMain.handle('save-path', async (_, sources, type = 'mp4', name = 'fpv-edit') => {
+  const { filePath } = await dialog.showSaveDialog({ defaultPath: `${name}.${type}`, filters: [{ name: type.toUpperCase(), extensions: [type] }] });
   if (filePath && sources.some(p => path.resolve(p) === path.resolve(filePath))) throw new Error('Choose a name different from your source videos.');
   return filePath || null;
 });

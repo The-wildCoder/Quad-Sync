@@ -50,7 +50,13 @@ assert(!alone.ok && lined.ok && lined.weak); near(lined.offset, -4, 2.7, 'lined 
 /* All together: the sticks only fit the drone camera, the recorder is found through it. */
 const edge = (a, b, e) => ({ a, b, ...e }), all = [air, sticks, dvr, strange];
 const placed = S.connect(4, all.flatMap((p, a) => all.slice(a + 1).map((q, k) => edge(a, a + 1 + k, S.match(p, q)))), 1);
-assert(placed[0].ok && placed[2].ok && !placed[3].ok && placed[3].tested); near(placed[2].offset, 5 - 9.9, .03, 'recorder relative to the sticks');
+assert(placed[0].ok && placed[2].ok && !placed[2].weak && placed[3].weak && placed[3].apart && placed[3].places.length > 1, 'a stranger gets the likeliest place, marked as a guess'); near(placed[2].offset, 5 - 9.9, .03, 'recorder relative to the sticks');
+/* Eight seconds without sound are too short for judge(), but not for the second look. */
+const piece = (c, from, len) => ({ turns: S.turns(c.map(s => s.slice(from * 30, (from + len) * 30))), dur: len, loose: true }), flightMove = [1.7, 2.3, .9].map((f, k) => Float32Array.from({ length: 1500 }, (_, i) => .05 * Math.sin(i / 30 * f * 3 + 2 * Math.sin(i / 30 * (.7 + k * .23)) + k)));
+const short = S.match({ ...piece(flightMove, 0, 50), loose: false }, piece(flightMove, 21, 8)); assert(!S.judge({ ...piece(flightMove, 0, 50), loose: false }, piece(flightMove, 21, 8)).ok); near(short.ok ? short.offset : short.places[0], 21, .05, 'short clip');
+const guessed = S.connect(3, [{ a: 0, b: 1, ok: false, places: [5, 9], lead: 1 }, { a: 1, b: 2, ok: true, offset: 3, rate: 1, strength: 2 }, { a: 0, b: 2, ok: false, places: [], lead: 0 }], 0);
+assert(guessed[1].weak && guessed[2].weak && guessed[1].offset === 5 && guessed[2].offset === 8, 'what belongs to a guessed recording comes along');
+assert(!S.connect(2, [{ a: 0, b: 1, ok: false, places: [], lead: 0 }], 0)[1].ok, 'nothing to compare at all');
 
 /* The real thread with real files. */
 const src = `aevalsrc='0.4*sin(2*PI*(600*t+40*sin(1.7*t)*4+90*sin(0.9*t)))+0.2*sin(4*PI*(600*t+160*sin(1.7*t)+90*sin(0.9*t)))':s=48000:d=40`;

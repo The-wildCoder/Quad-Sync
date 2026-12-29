@@ -288,32 +288,57 @@ const WebMedia = (() => {
     return seen;
   }
   async function watch(p, times, tell) {
-    const eye = V.watcher(S, canvas, ...await size(p));
-    for await (const c of frames((await Web.load(p)).blob, times, eye.size)) {
-      if (halted) throw new Error('Stopped.');
-      eye.see(c); if (eye.n % 60 === 0) tell(eye.n / times.length);
+    let eye = null;
+    try {
+      eye = V.watcher(S, canvas, ...await size(p));
+      for await (const c of frames((await Web.load(p)).blob, times, eye.size)) {
+        if (halted) throw new Error('Stopped.');
+        eye.see(c); if (eye.n % 60 === 0) tell(eye.n / times.length);
+      }
+    } catch (e) {
+      if (halted) throw e;
+      if (!(eye?.n > 3 * S.FPS)) { console.warn(e); return watchPlayer(p, times, tell); } // otherwise a damaged end: what came before it counts
     }
     return eye.done();
   }
+  /** The last way: the browser plays the video, twice as fast, and every picture it shows is looked at. */
+  async function watchPlayer(p, times, tell) {
+    const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), end = Math.min(times.length, 600 * S.FPS);
+    if (!v.requestVideoFrameCallback) throw new Error('This device cannot decode the video.');
+    await new Promise(async (ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('This browser cannot read the file.')); setTimeout(() => no(new Error('This browser cannot read the file.')), 60e3); v.src = (await Web.load(p)).url; v.load(); });
+    const eye = V.watcher(S, canvas, v.videoWidth, v.videoHeight), { width, height } = eye.size, c = canvas(width, height), g = c.getContext('2d'); let last = performance.now(), timer = 0;
+    try {
+      await new Promise((ok, no) => {
+        const look = (_, m) => {
+          last = performance.now(); g.drawImage(v, 0, 0, width, height);
+          const n = Math.min(end, Math.round(m.mediaTime * S.FPS) + 1); while (eye.n < n - 1) eye.see(null); if (eye.n < n) { eye.see(c); if (eye.n % 60 === 0) tell(eye.n / end); }
+          if (eye.n >= end) ok(); else v.requestVideoFrameCallback(look);
+        };
+        v.requestVideoFrameCallback(look); v.onended = ok; v.playbackRate = 2; v.play().catch(no);
+        timer = setInterval(() => { if (halted) no(new Error('Stopped.')); else if (document.hidden) last = performance.now(); else { if (v.paused && !v.ended) v.play().catch(() => {}); if (performance.now() - last > 15e3) no(new Error('This device cannot decode the video.')); } }, 1000);
+      }).catch(e => { if (halted || eye.n < 3 * S.FPS) throw e; });
+      return eye.done();
+    } finally { clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); }
+  }
   async function listen(c) {
     const pcm = c.audio ? await listening(() => soundOf(c.path)).catch(() => null) : null;
-    return { pcm, ...pcm && await beside(thinking, { pcm }, () => V.hear(S, pcm)) };
+    return { pcm, ...pcm && await beside(thinking, { pcm }, () => V.hear(S, pcm)).catch(e => { if (halted) throw e; console.warn(e); }) };
   }
   /** heard: what listen() answered before. */
-  async function read(c, tell, quick, heard, of, first) {
+  async function read(c, tell, quick, heard, of, first, sync) {
     const { pcm, sound, start } = heard || await listen(c);
-    const seen = quick ? { still: false, turns: null, hands: null } : { ...await movement(c.path, c.dur, tell, of, first) };
+    const seen = quick ? { still: false, turns: null, hands: null } : { ...await movement(c.path, c.dur, tell, of, first).catch(e => { if (halted || !sync || !sound) throw e; console.warn(e); return { still: false, turns: null, hands: null, start: null }; }) }; // without a picture the sound may still do
     if (seen.still) seen.start = start ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
     return { dur: c.dur, loose: c.role === 'DVR' && !seen.still, pcm, sound: sound ?? null, gaps: c.silent && !quick ? await jumps(c.path).catch(() => []) : [], ...seen };
   }
   const pause = () => new Promise(r => setTimeout(r, 30)); // lets the screen follow between heavy steps
-  const relate = found => beside(thinking, { found }, () => V.relate(S, found, pause));
+  const relate = (found, quick) => beside(thinking, { found, quick }, () => V.relate(S, found, pause, quick));
   async function sync(list) {
     await begin();
     const tell = text => Web.handlers['sync-progress']?.(null, text), share = list.map(() => 0);
-    const found = await Promise.all(list.map((c, i) => read({ ...c, silent: !c.audio }, p => { share[i] = p; tell(`Analyzing sound and movement: ${Math.round(share.reduce((a, v) => a + v, 0) / list.length * 100)}%`); }).catch(() => ({ dur: c.dur })))); // an unreadable video must not stop the others
+    const found = await Promise.all(list.map((c, i) => read({ ...c, silent: !c.audio }, p => { share[i] = p; tell(`Analyzing sound and movement: ${Math.round(share.reduce((a, v) => a + v, 0) / list.length * 100)}%`); }, false, null, undefined, false, true).catch(e => { if (halted) throw e; console.warn(c.name, e); return { dur: c.dur, unread: true }; }))); // an unreadable video must not stop the others
     tell('Matching the recordings…');
-    return relate(found);
+    return { ...await relate(found), unread: found.map(f => !!f.unread) };
   }
 
   /* ---------- Match clips: the same order of work as in main.js ---------- */
@@ -332,7 +357,7 @@ const WebMedia = (() => {
       const c = list[i], camera = model(c); let sure = null, heard = { pcm: null };
       if (over(i)) return drop(i);
       if (ears && loud(c)) {
-        heard = await listen(of(c)); if (heard.pcm) { const m = await relate([ears, await read(of(c), null, true, heard)]); if (m.edges[0].ok) answers[i] = sure = { still: false, edge: m.edges[0], cut: m.cut }; }
+        heard = await listen(of(c)); if (heard.pcm) { const m = await relate([ears, await read(of(c), null, true, heard)], true); if (m.edges[0].ok) answers[i] = sure = { still: false, edge: m.edges[0], cut: m.cut }; }
       }
       if (!sure && done.has(camera) || over(i)) return drop(i);
       const seen = await read(of(c), p => tell(i, p), false, heard, i, !!sure); tell(i, null); // what was heard is watched before the others

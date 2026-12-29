@@ -16,7 +16,7 @@ function read(args, onData) {
 async function sound(path) {
   const parts = [];
   // first_pts=0 keeps audio aligned with the picture when the audio track starts late.
-  await read(['-i', path, '-t', String(LIMIT), '-vn', '-af', 'aresample=async=1:first_pts=0', '-ac', '1', '-ar', String(S.RATE), '-f', 's16le'], c => parts.push(c));
+  await read(['-i', path, '-t', String(LIMIT), '-vn', '-af', 'aresample=async=1:first_pts=0', '-ac', '1', '-ar', String(S.RATE), '-f', 's16le'], c => parts.push(c)).catch(e => { if (parts.reduce((n, p) => n + p.length, 0) < 6 * S.RATE) throw e; });
   const b = Buffer.concat(parts), pcm = new Int16Array(b.length >> 1);
   for (let i = 0; i < pcm.length; i++) pcm[i] = b.readInt16LE(i * 2);
   let sum = 0, power = 0;
@@ -40,7 +40,7 @@ async function picture(path, dur, tell, hw) {
       if (++n % 60 === 0) tell(Math.min(1, n / S.FPS / Math.min(dur, LIMIT)));
     }
     rest = rest.subarray(o);
-  });
+  }).catch(e => { if (n < 3 * S.FPS) throw e; }); // a damaged end: what came before it counts
   const move = mover.done(), speed = move[0].map((v, i) => Math.hypot(v, move[1][i], move[2][i])).sort();
   // Handcams over the radio stay below .003, drones on the bench and in the air above .03. A worn camera also gets carried around
   // before and after the flight; it differs from a drone waiting on the ground by never being perfectly still.
@@ -62,11 +62,12 @@ const loose = c => c.role === 'DVR';
 (async () => {
   if (d.job === 'read') {
     const c = d.clip, file = c.file || c.path, pcm = c.audio ? await sound(file).catch(() => null) : null, tell = p => parentPort.postMessage({ progress: p });
-    const seen = d.quick ? { still: false, turns: null, hands: null } : await picture(file, c.dur, tell, d.hw).catch(e => { if (d.hw) return picture(file, c.dur, tell); throw e; });
+    // Without a picture the sound may still do. Match clips has to know that a video cannot be read.
+    const seen = d.quick ? { still: false, turns: null, hands: null } : await picture(file, c.dur, tell, d.hw).catch(e => { if (d.hw) return picture(file, c.dur, tell); throw e; }).catch(e => { if (!d.sync || !pcm) throw e; return { still: false, turns: null, hands: null, start: null }; });
     if (seen.still) seen.start = (pcm && S.motorStart(pcm)) ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
     parentPort.postMessage({ dur: c.dur, loose: loose(c) && !seen.still, pcm, sound: pcm && S.spectrum(pcm), gaps: c.silent && !d.quick ? await jumps(c.path).catch(() => []) : [], ...seen });
   } else if (d.job === 'match') {
-    const pairs = f => f.flatMap((_, a) => f.slice(a + 1).map((_, k) => ({ a, b: a + 1 + k, ...S.match(f[a], f[a + 1 + k]) })));
+    const pairs = f => f.flatMap((_, a) => f.slice(a + 1).map((_, k) => ({ a, b: a + 1 + k, ...(d.quick ? S.judge : S.match)(f[a], f[a + 1 + k]) })));
     let edges = pairs(d.found);
     // A recording whose clock jumped is used without the jump everywhere, not only where that was noticed.
     const cut = d.found.map((_, i) => edges.some(e => e.cut?.[i === e.a ? 0 : i === e.b ? 1 : 2]));

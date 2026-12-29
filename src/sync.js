@@ -372,14 +372,14 @@ const REACTION = .1, PASS = .03; // PASS: closest pass about 10 m away
  * still: camera over the radio. loose: recorder with an inexact clock.
  * Limits come from 150 wrong hand pairs (best lead 1.2) and 153 pairs of sound (at most 4 of 12 pieces agree by chance).
  */
-function match(a, b) {
+function judge(a, b) {
   if (a.still && !b.still) {
-    const m = match(b, a);
+    const m = judge(b, a);
     return { ...m, offset: -m.offset / m.rate, rate: 1 / m.rate };
   }
   // Some recorders write a gap into their clock that never happened. Then everything fits better without it.
   if (a.gaps?.length || b.gaps?.length) {
-    const plain = match({ ...a, gaps: null }, { ...b, gaps: null }), cut = match(whole(a), whole(b));
+    const plain = judge({ ...a, gaps: null }, { ...b, gaps: null }), cut = judge(whole(a), whole(b));
     return cut.ok && (cut.seen || 0) > (plain.ok ? plain.seen || 0 : 0) + .3 ? { ...cut, cut: [!!a.gaps?.length, !!b.gaps?.length] } : plain;
   }
   const loose = !!(a.loose || b.loose), none = { ...NONE, rate: 1, support: 0, parts: 0 };
@@ -392,7 +392,8 @@ function match(a, b) {
   const clear = heard.z >= 8 && heard.z - heard.second >= 3 && heard.support >= 4;
   const hear = clear || heard.z >= 5 && heard.z - heard.second >= 1.5 && heard.support >= 5 && share(heard) >= .25;
   // Wrong pairs lead by .9 at most (83 pairs), so a clear lead needs fewer pieces: some flights hover a lot.
-  let see = (lead >= 1.35 && share(seen) >= .7 || lead >= 2 && share(seen) >= .5) && (b.still ? seen.z >= 3.3 && seen.parts >= 3 : seen.z >= 4 && seen.parts >= (lead > 2.5 ? 2 : 4));
+  // Goggles against a stick cam: 15 clocks and many patterns are tried, so chance leads by up to 2.1.
+  let see = !(loose && b.still && lead < 2.5) && (lead >= 1.35 && share(seen) >= .7 || lead >= 2 && share(seen) >= .5) && (b.still ? seen.z >= 3.3 && seen.parts >= 3 : seen.z >= 4 && seen.parts >= (lead > 2.5 ? 2 : 4));
   const mid = Math.max(0, Math.min(b.dur, (a.dur - seen.offset) / seen.rate)) / 2, gap = Math.abs(heard.offset + mid - seen.offset - seen.rate * mid);
   const out = { offset: 0, rate: 1, ok: false, strength: 0, seen: lead, tested: heard.z > 0 || seen.parts > 2 };
   // Last resort: line up the take-off, and let the sticks choose the best place around it.
@@ -416,29 +417,115 @@ function match(a, b) {
   if (Math.abs(rate - 1) * Math.min(a.dur, b.dur) < .5 / FPS) { offset += (rate - 1) * mid; rate = 1; }
   return { ...out, offset, rate, ok: true, strength: (hear ? heard.z / 5 : 0) + (see ? lead / 1.45 : 0) + (both ? .5 : 0), how: hear && (see || both) ? 'picture and sound' : see ? 'picture' : both ? 'faint picture and sound' : 'sound', tested: true };
 }
+/* ---------- short clips and faint hints ---------- */
+// What follows only runs when judge() finds nothing. It looks at all evidence together, so a few seconds are often enough, and it always
+// names the best places, even where nobody could be sure. A curve is { first, step, s }: how well every offset (first + i) * step fits.
+const share = (na, nb, most, least) => Math.min(na, nb, most, Math.max(least, Math.round(Math.min(na, nb) * .6))); // what two recordings have to share
+function soundCurve(a, b) {
+  const min = share(a.n, b.n, 250, 25), c = correlator(a.n, b.n), x = new Float32Array(a.n), y = new Float32Array(b.n), ea = energy(a), eb = energy(b);
+  for (let k = 0; k < BINS; k++) {
+    for (let t = 0; t < a.n; t++) x[t] = a.out[t * BINS + k];
+    for (let t = 0; t < b.n; t++) y[t] = b.out[t * BINS + k];
+    c.add(x, y);
+  }
+  const at = c.result(), first = min - b.n;
+  return { first, step: HOP, s: Float64Array.from({ length: a.n - min - first + 1 }, (_, i) => {
+    const l = first + i, p = Math.max(0, l), q = Math.min(a.n, b.n + l);
+    return at(l) / Math.sqrt((ea[q] - ea[p]) * (eb[q - l] - eb[p - l]) + 1) * Math.sqrt(q - p);
+  }) };
+}
+/**
+ * Like compare(), but a short clip cannot teach how the two cameras are turned against each other. alike: how much axis r of a is expected
+ * to look like axis r of b (two cameras on one drone); calm: how strongly the fit is held back from inventing something else.
+ */
+function moveCurve(a, b, calm, alike) {
+  const na = a[0].length, nb = b[0].length, K = b.length, min = share(na, nb, 300, 45), first = min - nb;
+  const cross = a.map(y => b.map(x => { const c = correlator(na, nb); c.add(y, x); return c.result(); })), power = a.map(y => running(y.map(v => v * v)));
+  const own = b.map((x, i) => b.slice(0, i + 1).map(z => running(x.map((v, t) => v * z[t])))), F = new Float64Array(K * K), y = new Float64Array(K);
+  return { first, step: 1 / FPS, s: Float64Array.from({ length: na - min - first + 1 }, (_, o) => {
+    const l = first + o, p = Math.max(0, l) - l, q = Math.min(na, nb + l) - l, both = (i, j) => i >= j ? own[i][j][q] - own[i][j][p] : own[j][i][q] - own[j][i][p];
+    for (let i = 0; i < K; i++) for (let j = 0; j <= i; j++) {
+      let v = both(i, j) + (i === j ? calm : 0);
+      for (let k = 0; k < j; k++) v -= F[i * K + k] * F[j * K + k];
+      F[i * K + j] = i === j ? Math.sqrt(Math.max(v, 1e-9)) : v / F[j * K + j];
+    }
+    let sum = 0;
+    for (let r = 0; r < a.length; r++) {
+      const yy = power[r][q + l] - power[r][p + l] + 2; let rest = alike ? yy - 2 * alike * cross[r][r](l) + alike * alike * both(r, r) : yy;
+      for (let i = 0; i < K; i++) { let v = cross[r][i](l) - (alike ? alike * both(i, r) : 0); for (let k = 0; k < i; k++) v -= F[i * K + k] * y[k]; y[i] = v / F[i * K + i]; rest -= y[i] * y[i]; }
+      sum += yy * Math.log(yy / Math.max(yy * .02, rest));
+    }
+    return Math.sign(sum) * Math.sqrt(Math.abs(sum));
+  }) };
+}
+function level(c) { // in standard deviations above the usual
+  let m = 0, v = 0; for (const x of c.s) m += x / c.s.length; for (const x of c.s) v += (x - m) ** 2 / c.s.length;
+  const d = Math.sqrt(v) || 1; return { ...c, s: c.s.map(x => (x - m) / d) };
+}
+/** late: seconds by which the second one lags behind, because hands act before the drone sounds. */
+function together(c, d, weight, late) {
+  const p = level(c), q = level(d), at = t => { const x = t / q.step - q.first, i = Math.floor(x); return i < 0 || i + 1 >= q.s.length ? 0 : q.s[i] * (1 - x + i) + q.s[i + 1] * (x - i); };
+  return { ...p, s: p.s.map((v, i) => { const t = (p.first + i) * p.step - late; return v + weight * Math.max(at(t - .033), at(t), at(t + .033)); }) };
+}
+/** The best places, best first: { places: [offset], lead, how }. m: what judge() said. */
+function search(a, b, m) {
+  if (a.still && !b.still) { const r = search(b, a, { start: m.start === undefined ? undefined : -m.start }); return { ...r, places: r.places.map(v => -v) }; }
+  const heard = a.sound?.n >= 25 && b.sound?.n >= 25 ? soundCurve(a.sound, b.sound) : null, ok = s => s?.length && s[0].length >= 45;
+  let curve = null;
+  if (a.still && b.still ? ok(a.hands) && ok(b.hands) : ok(a.turns) && ok(b.still ? b.hands : b.turns)) {
+    curve = a.still ? moveCurve(a.hands.slice(0, 3), b.hands.slice(0, 4), 80, 0) : b.still ? moveCurve(a.turns, b.hands.slice(0, 4), 80, 0) : moveCurve(a.turns, b.turns, 1000, .3);
+  }
+  const flat = c => c && Math.max(...level(c).s) < 1e-3 ? null : c; curve = flat(curve); const sound = flat(heard); // a picture without any movement, or silence
+  const how = curve && sound ? 'picture and sound' : curve ? 'picture' : 'sound', hands = b.still && !a.still;
+  // The movement of two drone cameras says much more than the sound of goggles, which is often only hiss.
+  if (curve && sound) curve = together(curve, sound, b.still ? 1 : .3, hands ? REACTION + .08 : 0); // and the sound takes .08 s to the radio, measured on five flights
+  curve = curve || sound; if (!curve) return { places: m.start === undefined ? [] : [m.start], lead: 0, how: 'take-off' };
+  const { s, first, step } = level(curve), late = hands && ok(a.turns) ? REACTION : 0, gap = Math.round(.5 / step), found = [], plain = s.slice();
+  if (m.start !== undefined) { const p = Math.round((m.start + late) / step) - first, w = Math.round(.7 / step); for (let i = Math.max(0, p - w); i <= Math.min(s.length - 1, p + w); i++) s[i] += 1.5; }
+  while (found.length < 6) {
+    let top = 0; for (let i = 1; i < s.length; i++) if (s[i] > s[top]) top = i;
+    if (!(s[top] > -Infinity)) break;
+    const l = s[top - 1], r = s[top + 1], d = l - 2 * s[top] + r, fine = d < 0 && isFinite(d) ? Math.max(-.5, Math.min(.5, (l - r) / (2 * d))) : 0;
+    found.push({ offset: (first + top + fine) * step - late, z: s[top] }); s.fill(-Infinity, Math.max(0, top - gap), top + gap + 1);
+  }
+  // The take-off may choose the order, but it does not count as evidence.
+  const best = Math.round((found[0].offset + late) / step) - first; let other = -Infinity; plain.forEach((v, i) => { if (Math.abs(i - best) > gap) other = Math.max(other, v); });
+  return { places: found.map(f => f.offset), lead: other > -Infinity ? (plain[best] ?? 0) - other : 0, how };
+}
+const SURE = 2.8; // 700 wrong pairs of short clips stay below
+/** judge(), and where it finds nothing the best places. faint: found by them alone. */
+function match(a, b) {
+  const m = judge(a, b); if (m.ok) return m;
+  const { places, lead, how } = search(a, b, m);
+  return lead >= SURE && !m.conflict ? { ...m, ok: true, faint: true, offset: places[0], rate: 1, strength: lead / SURE / 2, how, places, tested: true } : { ...m, places, lead };
+}
 /**
  * Places n recordings around ref. edges = [{ a, b, ...match }]. Strongest matches first; the others are used as a check.
- * Returns per recording { offset, rate, ok, from, how, conflict, guess, tested, other }.
+ * Returns per recording { offset, rate, ok, from, how, conflict, guess, tested, other }. weak: only the best guess; places: this and the next best.
  */
 function connect(n, edges, ref) {
-  const all = edges.flatMap(e => [e, { ...e, a: e.b, b: e.a, offset: -e.offset / e.rate, rate: 1 / e.rate, guess: e.guess === undefined ? undefined : -e.guess, start: e.start === undefined ? undefined : -e.start }]);
+  const all = edges.flatMap(e => [e, { ...e, a: e.b, b: e.a, offset: -e.offset / e.rate, rate: 1 / e.rate, guess: e.guess === undefined ? undefined : -e.guess, start: e.start === undefined ? undefined : -e.start, places: e.places?.map(v => -v / e.rate) }]);
   const at = Array.from({ length: n }, () => ({ offset: 0, rate: 1, ok: false }));
   at[ref].ok = true;
-  for (;;) {
+  const chain = () => { for (;;) {
     const e = all.filter(e => e.ok && at[e.a].ok && !at[e.b].ok).sort((x, y) => y.strength - x.strength)[0];
     if (!e) break;
     const p = at[e.a];
-    Object.assign(at[e.b], { offset: p.offset + p.rate * e.offset, rate: p.rate * e.rate, ok: true, from: e.a, how: e.how });
-  }
-  for (const e of edges) if (e.ok && at[e.a].ok && at[e.b].ok) {
+    Object.assign(at[e.b], { offset: p.offset + p.rate * e.offset, rate: p.rate * e.rate, ok: true, from: e.a, how: e.how, ...(p.weak && { weak: true }) });
+  } };
+  chain();
+  for (const e of edges) if (e.ok && !e.faint && at[e.a].ok && at[e.b].ok) {
     const p = at[e.a], q = at[e.b], off = q.offset - p.offset - p.rate * e.offset;
     if (Math.abs(off) > .25) for (const c of [p, q]) c.conflict = true;
   }
-  // Whatever is left goes to the take-off, if both show one.
-  at.forEach((c, i) => {
-    const e = !c.ok && all.find(e => e.b === i && at[e.a].ok && !at[e.a].weak && e.start !== undefined);
-    if (e) Object.assign(c, { offset: at[e.a].offset + at[e.a].rate * e.start, rate: at[e.a].rate, ok: true, weak: true, from: e.a, how: 'take-off' });
-  });
+  // Whatever is left goes to the best place anyone names for it, or to the take-off, if both show one.
+  // What clearly belongs to such a recording comes along with it.
+  for (const firm = at.map(c => c.ok);;) {
+    const e = all.filter(e => firm[e.a] && !at[e.b].ok && (e.start !== undefined || e.places?.length)).sort((x, y) => (y.start !== undefined) - (x.start !== undefined) || (y.lead || 0) - (x.lead || 0))[0]; if (!e) break;
+    const c = at[e.b], p = at[e.a], list = e.places?.length ? e.places : [e.start], off = e.start !== undefined && Math.abs(list[0] - e.start) < .8;
+    Object.assign(c, { offset: p.offset + p.rate * list[0], rate: p.rate, ok: true, weak: true, from: e.a, how: off ? 'take-off' : 'best guess', places: list.map(v => p.offset + p.rate * v), apart: !!e.tested && !e.conflict && !off });
+    chain();
+  }
   at.forEach((c, i) => {
     if (c.ok) return;
     const mine = all.filter(e => e.b === i);
@@ -453,4 +540,4 @@ function connect(n, edges, ref) {
 
 // The tips of both sticks, followed by hand-picked points (see track in core.js), instead of the hands.
 const sticks = tracks => tracks.map(s => tame(band(s, 2, 45)));
-if (typeof module !== 'undefined') module.exports = { FPS, RATE, spectrum, matchAudio, nearest, motionTracker, turns, hands, sticks, takeoff, motorStart, grab, whole, matchMoves, match, connect };
+if (typeof module !== 'undefined') module.exports = { FPS, RATE, spectrum, matchAudio, nearest, motionTracker, turns, hands, sticks, takeoff, motorStart, grab, whole, matchMoves, judge, match, connect };

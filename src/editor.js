@@ -58,14 +58,19 @@ function exportFields() {
   const reel = reelNow(); for (const id of ['height', 'fps', 'quality']) $('#' + id).closest('label').hidden = reel; $('#exportDialog details').hidden = reel;
   $('#reelNote').hidden = !reel; $('#reelWide').hidden = !reel || tall(); $('#export').textContent = reel ? 'Export for Instagram' : 'Export';
 }
+// The name stays as typed until the project gets another one. Signs that no system takes in a file name are left out.
+let named = '';
+const cleanName = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 100), fileNameNow = () => cleanName($('#fileName').value).replace(/\.(mp4|mov|mkv|webm|gif|mp3)$/i, '') || 'fpv-edit';
 function openExport() {
   if (busy) return;
   if (!clips.length) return say('Add videos first.');
-  exportFields(); $('#exportDialog').showModal();
+  exportFields(); const own = cleanName(projectName()); if (named !== own) $('#fileName').value = named = own; $('#exportDialog').showModal(); if (!window.webVersion) $('#fileName').select();
 }
 $('#exportOpen').onclick = openExport;
 $('#exportDialog').onclick = e => { if (e.target.dataset.close !== undefined || e.target === $('#exportDialog')) $('#exportDialog').close(); };
+$('#fileName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#export').click(); } };
 $('#exportDialog').onchange = e => {
+  if (e.target.id === 'fileName') return;
   if (e.target.id === 'quality') { if (e.target.value) $('#mbps').value = e.target.value; else $('#exportDialog details').open = true; } else exportFields();
   localStorage.setItem('export', JSON.stringify(Object.fromEntries(EXPORT.map(k => [k, $('#' + k).value]))));
 };
@@ -80,11 +85,17 @@ document.querySelectorAll('[data-version]').forEach(e => e.textContent = `v${VER
 ipc.on('update-state', (_, text, newest) => { const s = $('#updateState'); s.textContent = text; s.classList.toggle('newest', !!newest); });
 if (window.Android) $('#github').remove(); // its window cannot open other pages
 // A newer version was found (main.js, or the Android app). Asked only when nothing else is going on.
-let updateStep = null;
+let updateStep = null, updateAsked = null;
 ipc.on('update-progress', (_, p) => updateStep?.(p));
 ipc.on('update-ready', async (_, version) => {
+  // After "Later" the button next to the version number is still there.
+  document.querySelectorAll('button.update').forEach(b => { b.textContent = `Update to ${version}`; b.hidden = false; b.onclick = () => { if (!busy) askUpdate(version); }; });
   while (busy || playing || document.querySelector('dialog[open]:not(#start)')) await new Promise(r => setTimeout(r, 2000));
-  const d = document.createElement('dialog'), mb = b => (b / 1e6).toFixed(0); let running = false, stopped = false;
+  askUpdate(version);
+});
+function askUpdate(version) {
+  if (updateAsked?.open) return;
+  const d = updateAsked = document.createElement('dialog'), mb = b => (b / 1e6).toFixed(0); let running = false, stopped = false;
   d.className = 'bigwork';
   d.innerHTML = '<h2>Update available</h2><div class="pill" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><i></i><b>0%</b></div><p role="status"></p><div class="buttons"><button>Later</button><button class="primary">Update now</button></div>';
   const [later, now] = d.querySelectorAll('button'), title = d.querySelector('h2'), pill = d.querySelector('.pill'), note = d.querySelector('p');
@@ -110,7 +121,7 @@ ipc.on('update-ready', async (_, version) => {
     running = busy = false;
   };
   d.onclose = () => { updateStep = null; Motion.leave(d); }; document.body.append(d); d.showModal();
-});
+}
 window.exported = (file, reel) => {
   if (window.webVersion) return WebExport.offer(reel); // phones save or share through a button
   const d = document.createElement('dialog');

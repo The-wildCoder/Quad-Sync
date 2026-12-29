@@ -101,7 +101,7 @@ input[data-k=pop]{--track:linear-gradient(90deg,#808080,#222 50%,#fff 50%)}
 .trim{position:absolute;top:0;bottom:0;width:13px;cursor:ew-resize;background:#0007;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;opacity:.35;touch-action:none}
 .trim.l{left:0}.trim.r{right:0}.bar.clip:hover .trim,.bar.picked .trim{opacity:1;background:#1cc4f7;color:#000}
 /* 1.1 */
-#home{display:flex;align-items:center;gap:8px;background:none;border-color:transparent;padding:0 6px 0 2px;height:36px}#home:hover{background:var(--hover)}#projectName{color:var(--dim);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#home{display:flex;align-items:center;gap:8px;background:none;border-color:transparent;padding:0 6px 0 2px;height:36px}#home:hover{background:var(--hover)}button.update{height:28px;min-height:28px;padding:0 10px;font-size:12.5px;white-space:nowrap;border-color:var(--hot);color:var(--hot);font-weight:600}#start button.update{margin-top:8px}#projectName{color:var(--dim);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #start{width:100vw;height:100vh;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--bg);padding:clamp(20px,6vh,64px) max(24px,calc(50vw - 480px))}
 #start .top{display:flex;align-items:center;gap:14px}#start h1{margin:0;font-size:26px;line-height:1.1}#start .top small,#start p{color:var(--dim)}#start .about{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:4px}#start .about a{color:var(--hot)}#start .about .newest::before{content:'✓ ';color:var(--ok)}#start #startNote:not(:empty){color:var(--bad)}#start #startNote:empty{display:none}
 #start .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:28px 0 8px}#start .choices button{height:auto;padding:18px 20px;text-align:left;display:flex;flex-direction:column;gap:3px;background:var(--panel)}#start .choices a:not([hidden]){padding:18px 20px;display:flex;flex-direction:column;gap:3px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shade);text-decoration:none}#start .choices a:hover{background:var(--hover)}#start .choices a:focus-visible{outline:2px solid var(--hot);outline-offset:2px}#start .choices b{font-size:16px}#start .choices small{color:var(--dim)}#start .choices button:hover{background:var(--hover)}
@@ -232,7 +232,7 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 </style>
 <script src="settings.js"></script>
 <header>
-<button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button>
+<button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button><button class="update" hidden></button>
 <button id="auto">Sync videos</button>
 <i class="gap"></i><span id="projectName"></span><i class="gap"></i>
 <button id="projectMenu" aria-haspopup="menu">Project ▾</button><button id="settings">Settings</button><button id="exportOpen">Export</button>
@@ -247,10 +247,11 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 <section id="tl"><div id="split"></div><div id="tools"><span id="undoBox"></span><i class="sep"></i><span id="toolBox" role="group" aria-label="Tool"><button data-tool="select" title="Select and move (V)" aria-label="Select and move">➤</button><button data-tool="razor" title="Razor: click a piece to cut it (B)" aria-label="Razor">✂</button><button data-tool="slip" title="Slip: other moment, same place (Y)" aria-label="Slip">⇆</button><button data-tool="slide" title="Slide: move a piece between its neighbours (U)" aria-label="Slide">⇹</button></span><i class="sep"></i><button id="tSplit" title="Split at the playhead (M)">Split</button><button id="tLeft" title="Cut away everything before the playhead (I)" aria-label="Cut away everything before the playhead">⇤</button><button id="tRight" title="Cut away everything after the playhead (O)" aria-label="Cut away everything after the playhead">⇥</button><button id="tDel" title="Delete the selected scene (Del)">Delete</button><i class="sep"></i><button id="tKey" title="Set or remove a keyframe here">◆ Keyframe</button><button id="tMix" title="Sets the volume of all videos so that both quads are easy to hear">♪ Combine sounds</button><button id="tMark" title="Set a marker at the playhead (Shift+M)">⚑ Marker</button><i class="sep"></i><button id="tMagnet" aria-pressed="true" title="On: everything moves up when something is cut away. Off: gaps stay, scenes can be placed freely.">Magnetic</button><button id="tSnap" aria-pressed="true" title="Dragged things stick to cuts, markers and the playhead">Snap</button><button id="tLink" aria-pressed="true" title="Linked: cuts apply to all videos">Linked</button><i class="gap"></i><button id="zOut" aria-label="Zoom out">−</button><input id="zoom" type="range" min="0" max="100" value="0" aria-label="Timeline zoom"><button id="zIn" aria-label="Zoom in">+</button></div>
 <div id="tracks"><div id="headbox"><div id="heads"></div></div><div id="scroll"><div id="tlin"></div></div></div></section>
 <div id="parts" hidden><button id="add">Add videos</button><button id="toMatch">Match clips</button><select id="format" aria-label="Video format"><option value="tall">Portrait 9:16</option><option value="wide">Landscape 16:9</option></select><select id="mode"></select><button id="spToggle" aria-pressed="false">Logos</button><div id="lib" hidden></div></div>
-<dialog id="start" aria-label="Start menu"><div class="top"><img src="icon.png" alt="" width="52" height="52"><div><h1>Quad Sync</h1><small class="about"><span data-version></span><a id="github" href="https://github.com/The-wildCoder/Quad-Sync" target="_blank" rel="noopener">GitHub</a><span id="updateState" role="status"></span></small></div><i class="gap"></i><button id="back" hidden>Back to video</button><button id="startSettings">Settings</button></div>
+<dialog id="start" aria-label="Start menu"><div class="top"><img src="icon.png" alt="" width="52" height="52"><div><h1>Quad Sync</h1><small class="about"><span data-version></span><a id="github" href="https://github.com/The-wildCoder/Quad-Sync" target="_blank" rel="noopener">GitHub</a><span id="updateState" role="status"></span></small><button class="update" hidden></button></div><i class="gap"></i><button id="back" hidden>Back to video</button><button id="startSettings">Settings</button></div>
 <div class="choices"><button id="startNew"><b>New project</b><small>Start from scratch</small></button><button id="startMatch"><b>Match clips</b><small>Drop one clip, then many. The matching ones are found and synced</small></button><button id="startOpen"><b>Open file</b><small>Open a saved .quadsync file</small></button><a id="download" href="https://github.com/The-wildCoder/Quad-Sync/releases" target="_blank" rel="noopener" hidden><b>Download from GitHub</b><small>The app for Windows, macOS, Linux and Android</small></a></div>
 <p id="startNote" role="alert"></p><h3 id="recentTitle">Your projects</h3><p id="noProjects">Your projects appear here. They are saved automatically.</p><div id="recent"></div></dialog>
 <dialog id="exportDialog"><h2>Export video</h2>
+<label class="line"><span>File name</span><input id="fileName" type="text" maxlength="100" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
 <label class="line" id="typeRow"><span>File type</span><select id="fileType"></select></label>
 <label class="line"><span>Resolution</span><select id="height"><option value="1080">Full HD (1080p)</option><option value="2160">4K (2160p)</option></select></label>
 <label class="line"><span>Frames per second</span><select id="fps"><option>30</option><option selected>60</option><option>120</option></select></label>
@@ -500,6 +501,7 @@ function cards() {
       d.querySelector('.status').after(b);
     }
     if (c.sync.guess !== undefined) d.querySelector('.status').insertAdjacentHTML('afterend', '<button data-f="guess">Use best guess</button>');
+    if (c.sync.places?.length > 1) d.querySelector('.status').insertAdjacentHTML('afterend', `<button data-f="next">Next suggestion (${c.sync.spot + 1} of ${c.sync.places.length})</button>`);
     Move.attach(c, d.querySelector('.moves')); Volume.attach(c, d.querySelector('.volume')); Pace.attach(d.querySelector('.pace'));
     d.querySelectorAll('.group').forEach(g => g.ontoggle = () => { groups[g.dataset.g] = g.open; });
     d.oninput = e => {
@@ -525,6 +527,11 @@ function cards() {
       const f = e.target.dataset.f;
       if (f === undefined) return;
       if (f === 'guess') { c.offset = c.sync.guess; c.sync = { state: 'warn', text: 'Best guess used. Please check it in the preview.' }; fit(); cards(); timeline(); return; }
+      if (f === 'next') {
+        const s = c.sync, was = c.offset; s.spot = (s.spot + 1) % s.places.length; c.offset = s.places[s.spot]; c.nudge = 0; c.reseek = true;
+        for (const o of clips) if (o !== c && o.sync.by === c.uid && !o.sync.places) { o.offset += c.offset - was; o.reseek = true; } // what hangs on it comes along
+        fit(); cards(); timeline(); return;
+      }
       if (f === 'color') { Object.assign(c, COLOR); delete c.graded; applyGrade(c); cards(); return; }
       if (f === 'crop') { Object.assign(c, PICTURE); applyGrade(c); cards(); return; }
       if (f === 'tone') { Object.assign(c, SOUND, { comp: false, den: false }); cards(); return; }
@@ -613,18 +620,18 @@ async function sync() {
     if (c === ref) { c.rate = 1; c.offset = 0; c.sync = { state: 'ref' }; return; }
     if (r.ok) {
       c.offset = r.offset; c.rate = r.rate; c.nudge = 0;
-      c.sync = r.weak ? { state: 'warn', text: `Lined up with ${from} by the take-off. Please check it in the preview.` } : r.conflict ? { state: 'warn', text: `Matched to ${from}, but another recording disagrees. Check it in the preview.` }
+      c.sync = r.weak ? { state: 'warn', by: list[r.from].uid, places: r.places, spot: 0, text: !r.places ? `Synced to ${from}, whose own place is only a guess.` : r.how === 'take-off' ? `Lined up with ${from} by the take-off. Please check it in the preview.`
+        : r.apart ? `Perhaps not the same flight as ${from}. The most likely place is used. If it does not fit, try the next suggestion.` : `Not sure: this is the most likely place next to ${from}. If it does not fit, try the next suggestion.` } : r.conflict ? { state: 'warn', text: `Matched to ${from}, but another recording disagrees. Check it in the preview.` }
         : { state: 'ok', text: `Synced to ${from} by ${r.how}.${c.original || list[r.from].original ? ' A jump in the clock was repaired.' : r.rate === 1 ? '' : ` Its clock is ${(Math.abs(r.rate - 1) * 100).toFixed(2)}% off; corrected.`}` };
       return;
     }
-    c.sync = { state: 'warn', apart: r.tested && !r.conflict, guess: r.guess, text: r.conflict ? 'Sound and picture point to different places. Nothing was moved.'
-      : r.other !== undefined ? `Belongs to the same flight as ${list[r.other].name}, but not to ${ref.name}. Nothing was moved.`
-      : r.tested ? `These recordings do not seem to belong to the same flight: neither sound nor movement of this video matches ${ref.name}. Nothing was moved.`
-      : 'Too little sound and movement to compare. Nothing was moved.' };
-    if (r.guess !== undefined) c.sync.text += ` Weak candidate: ${r.guess.toFixed(2)} s.`;
+    // Nothing at all to compare: the clocks of the cameras are all there is.
+    const apart = ref.start && c.start ? (c.start - ref.start) / 1e3 : NaN, clock = apart < ref.dur - 1 && apart + c.dur > 1; c.offset = clock ? apart : 0; c.rate = 1; c.nudge = 0;
+    const why = found.unread?.[i] || found.unread?.[list.indexOf(ref)] ? `${found.unread[i] ? c.name : ref.name} could not be read for syncing.` : 'This video has neither sound nor movement.';
+    c.sync = { state: 'warn', text: `${why} ${clock ? 'It is placed by the recording time.' : 'Both videos start together.'} Please move it by hand.` };
   });
   const bad = clips.filter(c => c.sync.state === 'warn').map(c => c.name);
-  say(bad.length ? `Not synced: ${bad.join(', ')}. See the note on the right.` : 'All videos are in sync. Check the preview, then export.', bad.length);
+  say(bad.length ? `Please check: ${bad.join(', ')}. See the note on the right.` : 'All videos are in sync. Check the preview, then export.', bad.length);
 }
 // The user marks both stick tips once; they are then followed through the whole video.
 function pickSticks(c) {
@@ -707,9 +714,9 @@ $('#toMatch').onclick = () => Finder.open();
 $('#emptyAdd').onclick = () => $('#add').click();
 $('#auto').onclick = () => guard(async () => {
   if (!clips.length) await add(await ipc.invoke('open'));
-  await locked(async () => { even = false; arrange(); await sync(); even = true; fit(); cards(); timeline(); T = 0; });
+  await locked(async () => { even = false; arrange(); await sync(); even = true; sel = clips.find(c => c.sync.state === 'warn') || sel; fit(); cards(); timeline(); T = 0; });
   // Clicking the sticks is only worth it if the hands could not be compared by themselves.
-  const hand = clips.find(c => c.role === 'Handcam' && c.sync.state === 'warn' && !c.sync.apart);
+  const hand = clips.find(c => c.role === 'Handcam' && c.sync.state === 'warn' && !c.sync.places);
   if (hand) setTimeout(() => pickSticks(hand));
 });
 $('#mode').onchange = () => {
@@ -744,7 +751,7 @@ $('#export').onclick = () => guard(async () => {
   const data = clips.map(plain);
   const o = { sections, songs, tall: tall(), height: +$('#height').value, fps: +$('#fps').value, codec: $('#codec').value, mbps: +$('#mbps').value || 20, ...(reelNow() && REEL) }, reel = reelNow();
   const duration = total();
-  o.out = await ipc.invoke('save-path', data.map(c => c.path), outTypeNow());
+  o.out = await ipc.invoke('save-path', data.map(c => c.path), outTypeNow(), fileNameNow());
   if (!o.out) return;
   Exporting.start(o.out);
   try {

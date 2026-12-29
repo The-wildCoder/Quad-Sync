@@ -255,7 +255,7 @@ if (!window.require) (() => {
       return file;
     },
     'project-target': async name => { const n = await askText('Save project as', name); return n && projectFile(n); },
-    'save-path': async (_, type = 'mp4') => `fpv-edit.${type}`,
+    'save-path': async (_, type = 'mp4', name = 'fpv-edit') => `${name}.${type}`,
     'show-file': async () => {},
     'update-install': async () => { Android.installUpdate(); return 'browser'; },
     cancel: async () => WebExport.cancel(),

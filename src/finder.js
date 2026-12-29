@@ -17,7 +17,7 @@ const Finder = (() => {
   function choose(ref, list) {
     const take = [], unsure = [], no = [];
     for (const c of [...list].sort((a, b) => (b.edge?.strength || 0) - (a.edge?.strength || 0))) {
-      if (!c.edge?.ok) (c.edge && (c.edge.conflict || c.edge.guess !== undefined) ? unsure : no).push(c);
+      if (!c.edge?.ok || c.edge.faint) (c.edge && (c.edge.conflict || c.edge.guess !== undefined || c.edge.faint) ? unsure : no).push(c);
       else if (shared(ref, c) <= 0) no.push(c);
       else if (ref.start && c.start && apart(ref, c) > 12 * HOUR && c.edge.strength < 1.5) unsure.push(c); // filmed on another day: among a hundred clips one fits a little by chance
       else if (take.some(o => o.role === c.role && Math.min(o.edge.offset + o.dur, c.edge.offset + c.dur) - Math.max(o.edge.offset, c.edge.offset) > 1)) unsure.push(c);
@@ -205,7 +205,7 @@ const Finder = (() => {
     if (!clips.some(c => c.path === ref.path)) await newProject();
     await add([ref, ...list].map(c => c.path).filter(p => !clips.some(c => c.path === p)), true);
     const all = [ref, ...list].map(c => ({ c, n: clips.find(o => o.path === c.path) })).filter(x => x.n);
-    const at = ({ c }) => c === ref ? { offset: 0, rate: 1 } : c.edge?.ok ? c.edge : { offset: c.edge?.guess || 0, rate: 1 };
+    const at = ({ c }) => c === ref ? { offset: 0, rate: 1 } : c.edge?.ok ? c.edge : { offset: c.edge?.guess ?? c.edge?.places?.[0] ?? 0, rate: 1 };
     const main = all.find(x => x.c.role === 'Action cam') || all.find(x => x.c === ref) || all[0];
     if (!main) { searching = false; draw(); return tell('This video cannot be opened.'); }
     for (const { c, n } of all) if (c === ref ? list.some(o => o.edge?.ok && o.cut?.[0]) : c.edge?.ok && c.cut?.[1]) await repair(n);
@@ -216,7 +216,7 @@ const Finder = (() => {
       n.lane = all.filter(x => x.c.role === c.role).length > 1 ? c.role : undefined;
       Object.assign(n, spots[i], { nudge: 0 });
       const other = c === ref ? list[0] : ref, how = (c === ref ? list[0] : c).edge;
-      n.sync = n === main.n ? { state: 'ref' } : how?.ok ? { state: 'ok', text: `Synced to ${other.name} by ${how.how}.${n.rate === 1 ? '' : ` Its clock is ${(Math.abs(n.rate - 1) * 100).toFixed(2)}% off; corrected.`}` } : { state: 'warn', text: 'Best guess used. Please check it in the preview.' };
+      n.sync = n === main.n ? { state: 'ref' } : how?.ok && !how.faint ? { state: 'ok', text: `Synced to ${other.name} by ${how.how}.${n.rate === 1 ? '' : ` Its clock is ${(Math.abs(n.rate - 1) * 100).toFixed(2)}% off; corrected.`}` } : { state: 'warn', text: 'Best guess used. Please check it in the preview.' };
     });
     reorder(); clips.forEach(c => c.main = c === main.n); sections = joint = scenePick = null; even = list.every(c => c.edge?.ok); arrange(); T = 0; Panes.open('media');
     d.close(); say(even ? 'Matching clips found and synced. Check the preview.' : 'Best guess used. Please check it in the preview.', !even);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.1
+
+- Syncing no longer gives up with "Too little sound and movement to compare". When the usual comparison finds nothing, a second one looks at sound, movement and take-off together. Clips of a few seconds are often enough for it.
+- Where the place is not certain, the most likely one is used and marked, and "Next suggestion" steps through up to six places that could fit.
+- Web and Android: a video whose picture cannot be decoded is played and watched instead, and its sound still counts. Before, one failed step made the whole video count as silent and still. On all systems a damaged end no longer spoils the rest of a video.
+- Goggle recordings are no longer matched to a stick cam by chance.
+- Export: the file can be given a name.
+- Update: after "Later", a button next to the version number still starts the update.
+
 ## 2.4.0
 
 - Cleanup shows the estimated time for the current video and the chosen model. The first time for each model, a few pictures are cleaned to measure it.
