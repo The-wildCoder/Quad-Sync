@@ -2,7 +2,8 @@
 (() => {
   const HELP = {
     auto: 'Lines up all videos and cuts them to the same length.',
-    mode: 'How the videos are arranged.',
+    mode: 'How the videos are arranged.', 'sticks.mode': 'Which stick does what on your radio. Most pilots fly mode 2.',
+    'sticks.angle': 'How far the camera on the quad is tilted up. Separates roll from yaw.', 'sticks.travel': 'How far the sticks move in the picture. Raise it if you fly slow rates.',
     role: 'Which camera recorded this video.', main: 'The other videos follow this one.',
     cover: 'Fills the box and cuts off the edges.', 
     in: 'Cuts away the beginning.', out: 'Where this video ends.', offset: 'Moves the video earlier or later. Sync sets this for you.',

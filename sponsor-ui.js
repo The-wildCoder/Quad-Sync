@@ -1,10 +1,16 @@
 // Sponsor overlays in the editor: library, preview editing, properties panel, timeline track, export frames.
 // Uses the page's globals (clips, T, playing, total, tall, drag, timeline, say). All names are set as text, never HTML.
 window.SponsorUI = (() => {
-const S = Sponsor, fs = require('fs'), os = require('os'), nodePath = require('path');
-const items = [], images = new Map(), boxes = new Map(), open = { Text: true, General: true, 'Size & position': false, Appearance: true, 'Animation in': false, 'Animation out': false, Timing: true };
+const S = Sponsor, fs = require('fs'), os = require('os'), nodePath = require('path'), zlib = require('zlib');
+const items = [], images = new Map(), boxes = new Map(), open = { Text: true, Sticks: true, General: true, 'Size & position': false, Appearance: true, 'Animation in': false, 'Animation out': false, Timing: true };
 const view = { safe: false, grid: false, snap: true, inside: true, step: 5 };
-let lib = { folders: [], items: [] }, cur = null, folder = '*', picked = null, stopAt = null, guides = {}, format = null, cancelled = false;
+// Logos and images are two libraries that work alike. L: the one that is open.
+const library = o => ({ lib: { folders: [], items: [] }, folder: '*', picked: null, ...o });
+const LOGOS = library({ channel: 'sponsors', choose: 'open-logos', where: 'open-logo-folder', title: 'Logos', one: 'Logo', all: 'All logos', add: 'Add logos', open: 'Open logo folder', hint: 'PNG or SVG with a transparent background looks best.',
+  none: 'No logos in this folder.', empty: 'Import a logo, or drop PNG, SVG or WebP files onto the window.', tip: 'Files you put into sponsor-logos appear here', loose: 'Logos move to Unsorted' });
+const IMAGES = library({ channel: 'images', choose: 'open-images', where: 'open-image-folder', title: 'Images', one: 'Image', all: 'All images', add: 'Add images', open: 'Open image folder', hint: 'Photos and pictures to lay over your video: PNG, JPG, WebP or SVG.',
+  none: 'No images in this folder.', empty: 'Import an image, or drop JPG files onto the window.', tip: 'Files you put into this folder appear here', loose: 'Images move to Unsorted' });
+let L = LOGOS, cur = null, stopAt = null, guides = {}, format = null, cancelled = false;
 
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const btn = (text, onclick, props = {}) => h('button', { type: 'button', textContent: text, onclick, ...props });
@@ -39,6 +45,7 @@ function typeset(t) {
 /** Redraws texts that changed. The letters keep their size when words are added; the frame grows. */
 function texts() {
   for (const it of items) {
+    if (it.sticks) { it.logo = `sticks:${it.id}`; if (!images.has(it.logo)) images.set(it.logo, { img: h('canvas', { width: Sticks.W, height: Sticks.H }), ready: true, opaque: false, done: Promise.resolve() }); }
     if (!it.text) continue;
     const { shape, ...look } = it.text, key = JSON.stringify(look); it.logo = `text:${it.id}`;
     if (images.get(it.logo)?.key === key) continue;
@@ -54,15 +61,20 @@ function addText(style = {}) {
   const most = W / k * .9; if (it.w > most) { it.h *= most / it.w; it.w = most; }
   items.push(it); texts(); playing = false; stopAt = null; select(it.id); T = S.restTime(it, length()); timeline(); write();
 }
+/** Sticks (sticks-ui.js): the picture is drawn anew for every moment, everything else is the same as for a logo. */
+function addSticks(sticks) {
+  const none = { type: 'none', dur: .5, delay: 0, ease: 'smooth' }, it = S.create('', { name: 'Sticks', sticks, w: .5, h: .5 * Sticks.H / Sticks.W, x: .5, y: tall() ? .88 : .84, start: 0, end: length(), continuous: true, in: { ...none }, out: { ...none } });
+  items.push(it); texts(); select(it.id); timeline();
+}
 const write = () => { const a = $('#spPanel textarea'); a?.focus(); a?.select(); };
 const textStyles = () => STYLES.map(st => { const c = typeset({ ...PLAIN, ...st, value: 'Text' }), b = btn('', () => addText(st), { className: 'style', title: 'Add text' }); c.style.cssText = 'height:44px;max-width:100%'; b.append(c); return b; });
 
 /* ---------- library ---------- */
-const call = (...a) => ipc.invoke('sponsors', ...a);
-function setLibrary(data) {
-  lib = data;
-  if (folder !== '*' && folder !== '' && !lib.folders.includes(folder)) folder = '*';
-  for (const e of lib.items) if (images.get(e.id)?.stamp !== e.stamp) load(e); // new or changed on disk
+const find = id => [...LOGOS.lib.items, ...IMAGES.lib.items].find(e => e.id === id);
+function setLibrary(k, data) {
+  k.lib = data;
+  if (k.folder !== '*' && k.folder !== '' && !k.lib.folders.includes(k.folder)) k.folder = '*';
+  for (const e of k.lib.items) if (images.get(e.id)?.stamp !== e.stamp) load(e); // new or changed on disk
   renderLibrary();
 }
 function load(entry) {
@@ -80,16 +92,18 @@ function load(entry) {
   });
   rec.img.src = entry.data || `${pathToFileURL(entry.path).href}?v=${entry.stamp}`;
 }
-async function importLogos(paths) {
-  if (!paths.length) return;
-  const r = await call('add', paths, folder === '*' ? '' : folder);
-  setLibrary(r); picked = r.added[0] || picked; renderLibrary(); show(true);
+async function bring(k, paths) {
+  if (!paths.length) return [];
+  const r = await ipc.invoke(k.channel, 'add', paths, k.folder === '*' ? '' : k.folder);
+  setLibrary(k, r); k.picked = r.added[0] || k.picked; renderLibrary();
   await Promise.all(r.added.map(id => images.get(id).done));
-  const opaque = r.added.filter(id => images.get(id).opaque).length;
+  const opaque = k === LOGOS ? r.added.filter(id => images.get(id).opaque).length : 0;
   if (r.errors.length) say(`Not imported: ${r.errors.join(' ')}`, true);
   else if (opaque) say(`${opaque} logo(s) have no transparent background and will show as a solid rectangle.`, true);
-  else say(`Imported ${r.added.length} logo(s).`);
+  else say(k === LOGOS ? `Imported ${r.added.length} logo(s).` : `Imported ${r.added.length} image(s).`);
+  return r.added;
 }
+const importLogos = async paths => { Panes.open('logos'); await bring(LOGOS, paths); }, importImages = async paths => { Panes.open('images'); await bring(IMAGES, paths); };
 // Electron has no prompt(), so names are typed into a field in place.
 function ask(anchor, value, commit) {
   const input = h('input', { type: 'text', value, maxLength: 60, ariaLabel: 'Name' });
@@ -100,49 +114,51 @@ function ask(anchor, value, commit) {
   anchor.replaceWith(input); input.focus(); input.select();
 }
 function renderLibrary() {
-  const box = $('#lib');
+  const box = $('#lib'), k = L, { lib, folder } = k, call = (...a) => ipc.invoke(k.channel, ...a), set = data => setLibrary(k, data);
   if (box.contains(document.activeElement) && document.activeElement.type === 'text') return;
   const scroll = box.querySelector('.tiles')?.scrollTop;
-  const pick = h('select', { ariaLabel: 'Folder', onchange: e => { folder = e.target.value; renderLibrary(); } },
-    new Option('All logos', '*'), new Option('Unsorted', ''), ...lib.folders.map(f => new Option(f, f)));
+  const pick = h('select', { ariaLabel: 'Folder', onchange: e => { k.folder = e.target.value; renderLibrary(); } },
+    new Option(k.all, '*'), new Option('Unsorted', ''), ...lib.folders.map(f => new Option(f, f)));
   pick.value = folder;
-  const newFolder = btn('New folder', () => ask(newFolder, '', async name => { folder = name.slice(0, 60); setLibrary(await call('addFolder', name)); }));
+  const newFolder = btn('New folder', () => ask(newFolder, '', async name => { k.folder = name.slice(0, 60); set(await call('addFolder', name)); }));
   const shown = lib.items.filter(i => folder === '*' || i.folder === folder);
   const tiles = h('div', { className: 'tiles' }, ...shown.map(e => {
     const rec = images.get(e.id);
-    const t = btn('', () => { picked = e.id; renderLibrary(); }, { className: 'tile', title: `${e.name}\nDrag into the preview or onto the timeline` });
-    t.draggable = true; t.setAttribute('aria-pressed', picked === e.id);
+    const t = btn('', () => { k.picked = e.id; renderLibrary(); }, { className: 'tile', title: `${e.name}\nDrag into the preview or onto the timeline` });
+    t.draggable = true; t.setAttribute('aria-pressed', k.picked === e.id);
     t.ondblclick = () => add(e.id);
     t.ondragstart = ev => ev.dataTransfer.setData('application/x-sponsor', e.id);
     t.append(h('span', { className: 'thumb' }, h('img', { src: rec.img.src, alt: '', draggable: false })), h('span', { textContent: e.name }),
-      rec.broken ? h('small', { textContent: 'Cannot be read' }) : rec.opaque ? h('small', { textContent: 'Has a background' }) : '');
+      rec.broken ? h('small', { textContent: 'Cannot be read' }) : rec.opaque && k === LOGOS ? h('small', { textContent: 'Has a background' }) : '');
     return t;
   }));
-  if (!shown.length) tiles.append(h('p', { className: 'empty', textContent: lib.items.length ? 'No logos in this folder.' : 'Import a logo, or drop PNG, SVG or WebP files onto the window.' }));
-  const entry = shown.find(i => i.id === picked);
+  if (!shown.length) tiles.append(h('p', { className: 'empty', textContent: lib.items.length ? k.none : k.empty }));
+  const entry = shown.find(i => i.id === k.picked);
   let actions = null;
   if (entry) {
-    const name = btn('Rename', () => ask(name, entry.name, async v => setLibrary(await call('rename', entry.id, v))));
-    const move = h('select', { ariaLabel: 'Move to folder', onchange: async e => setLibrary(await call('move', entry.id, e.target.value)) },
+    const name = btn('Rename', () => ask(name, entry.name, async v => set(await call('rename', entry.id, v))));
+    const move = h('select', { ariaLabel: 'Move to folder', onchange: async e => set(await call('move', entry.id, e.target.value)) },
       new Option('Unsorted', ''), ...lib.folders.map(f => new Option(f, f)));
     move.value = entry.folder;
     const del = btn('Delete', async () => {
       const used = items.filter(i => i.logo === entry.id).length;
       if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = used ? `Delete and remove ${used} from video?` : 'Really delete?'; return; }
       for (const i of items.filter(i => i.logo === entry.id)) remove(i.id);
-      images.delete(entry.id); picked = null; setLibrary(await call('remove', entry.id));
+      images.delete(entry.id); k.picked = null; set(await call('remove', entry.id));
     });
     actions = h('div', { className: 'actions' }, btn('Add to video', () => add(entry.id), { className: 'primary' }), name, move, del);
   }
-  const dropFolder = folder !== '*' && folder !== '' ? btn('Remove folder', async () => setLibrary(await call('removeFolder', folder)), { title: 'Logos move to Unsorted' }) : null;
-  box.replaceChildren(h('h2', { textContent: 'Logos' }),
-    h('p', { className: 'hint', textContent: 'PNG or SVG with a transparent background looks best.' }),
-    btn('Add logos', async () => importLogos(await ipc.invoke('open-logos'))),
-    btn('Open logo folder', async () => { const problem = await ipc.invoke('open-logo-folder'); if (problem) say(problem, true); },
-      { title: 'Files you put into sponsor-logos appear here' }),
+  const dropFolder = folder !== '*' && folder !== '' ? btn('Remove folder', async () => set(await call('removeFolder', folder)), { title: k.loose }) : null;
+  box.replaceChildren(h('h2', { textContent: k.title }),
+    h('p', { className: 'hint', textContent: k.hint }),
+    btn(k.add, async () => bring(k, await ipc.invoke(k.choose))),
+    btn(k.open, async () => { const problem = await ipc.invoke(k.where); if (problem) say(problem, true); },
+      { title: k.tip }),
     h('div', { className: 'folders' }, pick, newFolder, dropFolder), tiles, actions || '');
   tiles.scrollTop = scroll || 0;
 }
+/** Opens one of the two libraries in the pane on the left. */
+const shelf = kind => { L = kind === 'images' ? IMAGES : LOGOS; renderLibrary(); };
 function show(on) {
   $('#lib').hidden = !on;
   $('#spToggle').setAttribute('aria-pressed', on);
@@ -150,18 +166,18 @@ function show(on) {
 
 /* ---------- items ---------- */
 async function add(logo, at = {}) {
-  const entry = lib.items.find(e => e.id === logo), rec = images.get(logo);
+  const entry = find(logo), rec = images.get(logo), photo = IMAGES.lib.items.includes(entry);
   if (!entry) return;
   await rec.done;
   if (rec.broken) return say(`${entry.name} cannot be read as an image.`, true);
   const ratio = rec.img.naturalWidth / rec.img.naturalHeight;
-  let w = .24, ht = w / ratio;
-  if (ht > .16) { ht = .16; w = ht * ratio; }
+  let w = photo ? .7 : .24, ht = w / ratio; const most = photo ? .7 : .16;
+  if (ht > most) { ht = most; w = ht * ratio; }
   const end = total(), same = items.filter(i => i.logo === logo).length;
   let start = at.t ?? T;
   if (end && start > end - 1) start = Math.max(0, end - 5);
-  const it = S.create(logo, { name: entry.name + (same ? ` ${same + 1}` : ''), w, h: ht, start, end: end ? Math.min(start + 5, end) : start + 5 });
-  if (at.x === undefined) free(it); else Object.assign(it, { x: at.x, y: at.y });
+  const it = S.create(logo, { ...(photo && { photo }), name: entry.name + (same ? ` ${same + 1}` : ''), w, h: ht, start, end: end ? Math.min(start + 5, end) : start + 5 });
+  if (at.x === undefined) { if (!photo) free(it); } else Object.assign(it, { x: at.x, y: at.y });
   items.push(it); playing = false; stopAt = null;
   select(it.id); T = S.restTime(it, length()); timeline();
 }
@@ -196,6 +212,7 @@ function deselect() {
 function field(it, key) {
   const [W, H] = exportSize(), k = Math.min(W, H), sc = it.scale / 100, end = total();
   const [group, name] = key.split('.');
+  if (group === 'sticks') return [() => it.sticks[name], v => it.sticks[name] = typeof it.sticks[name] === 'number' ? +v : v];
   if (name) return [() => it[group][name], v => it[group][name] = typeof it[group][name] === 'number' ? clamp(v, 0, 60) : v];
   const size = (main, other) => [() => Math.round(it[main] * k), v => {
     if (v < 4) return;
@@ -270,17 +287,19 @@ function buildPanel() {
   const words = h('textarea', { ariaLabel: 'Text', rows: 3 }); words.dataset.k = 'text.value';
   const stroke = keyed(h('label', { className: 'f wide' }, h('span', { textContent: 'Outline' }), h('input', { type: 'range', min: 0, max: 30, step: 1, ariaLabel: 'Outline' }), h('output')), 'text.stroke');
   panel.replaceChildren(
-    h('div', { className: 'panelHead' }, btn('Back to videos', deselect), h('strong', { textContent: it.text ? 'Text' : 'Logo' })),
+    h('div', { className: 'panelHead' }, btn('Back to videos', deselect), h('strong', { textContent: it.text ? 'Text' : it.sticks ? 'Sticks' : it.photo ? 'Image' : 'Logo' })),
     h('div', { className: 'scroll' },
       h('div', { id: 'spWarn' }),
       it.text ? section('Text', words, choice('Font', 'text.font', FONTS.map(f => [f, f])), color('Color', 'text.color'), row(check('Bold', 'text.bold'), check('Italic', 'text.italic')),
         choice('Align', 'text.align', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]), stroke, color('Outline color', 'text.strokeColor'), check('Shadow', 'text.shadow'), check('Background', 'text.box'), color('Background color', 'text.boxColor')) : null,
-      section('General', it.text ? null : text, it.text ? null : choice('Logo', 'logo', lib.items.map(e => [e.id, e.name])), check('Visible', 'visible'),
+      it.sticks ? section('Sticks', choice('Look', 'sticks.look', Object.entries(Sticks.LOOKS)), color('Color', 'sticks.color'), choice('Stick mode', 'sticks.mode', [1, 2, 3, 4].map(m => [m, `Mode ${m}`])),
+        range('Camera angle', 'sticks.angle', 0, 60), range('Stick travel', 'sticks.travel', 40, 250)) : null,
+      section('General', it.text ? null : text, it.text || it.sticks ? null : it.photo ? choice('Image', 'logo', IMAGES.lib.items.map(e => [e.id, e.name])) : choice('Logo', 'logo', LOGOS.lib.items.map(e => [e.id, e.name])), check('Visible', 'visible'),
         row(btn('Duplicate', duplicate), btn('Delete', () => remove(cur)))),
       section('Size & position',
         row(num('X', 'x', 1, 'px'), num('Y', 'y', 1, 'px')), row(num('Width', 'w', 1, 'px'), num('Height', 'h', 1, 'px')),
         check('Keep aspect ratio', 'lock'),
-        btn('Restore logo shape', () => { const img = images.get(it.logo).img; it.h = it.w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width); sync(); }),
+        btn(it.photo ? 'Restore image shape' : 'Restore logo shape', () => { const img = images.get(it.logo).img; it.h = it.w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width); sync(); }),
         range('Scale', 'scale', 10, 300), range('Rotation', 'rot', -180, 180),
         h('span', { className: 'sub', textContent: 'Align' }),
         group('Horizontal alignment', ...['left', 'center', 'right'].map(a => btn(a[0].toUpperCase() + a.slice(1), () => arrange(a, null)))),
@@ -321,7 +340,7 @@ function sync(typing = document.activeElement) {
     if (el.type === 'range' && !output && el !== typing) [el.min, el.max] = limits(it, k, v);
     if (el.type === 'checkbox') el.checked = v;
     else if (el !== typing || el.type === 'range') el.value = v;
-    if (output) output.textContent = k === 'text.stroke' ? v : v + (k === 'rot' ? '°' : '%');
+    if (output) output.textContent = k === 'text.stroke' ? v : v + (k === 'rot' || k === 'sticks.angle' ? '°' : '%');
     const [group, name] = k.split('.');
     el.disabled = it.continuous && ['start', 'end', 'duration'].includes(k) || !!name && name !== 'type' && it[group].type === 'none';
   }
@@ -335,7 +354,8 @@ function warnings(it) {
   const need = ['in', 'out'].reduce((a, k) => a + (it[k].type === 'none' ? 0 : it[k].dur + it[k].delay), 0);
   if (need > e - s + .001) out.push(h('p', { textContent: `Animations need ${need.toFixed(1)} s, but the logo is only on screen for ${(e - s).toFixed(1)} s.` }));
   if (total() && !it.continuous && e > total() + .001) out.push(h('p', { textContent: `The video ends at ${total().toFixed(2)} s; the rest is cut off.` }));
-  if (images.get(it.logo)?.opaque) out.push(h('p', { textContent: 'This logo has no transparent background.' }));
+  if (it.sticks && StickUI.warn(it)) out.push(h('p', { textContent: StickUI.warn(it) }));
+  if (images.get(it.logo)?.opaque && !it.photo) out.push(h('p', { textContent: 'This logo has no transparent background.' }));
   const box = $('#spWarn'), key = out.map(o => o.textContent).join();
   if (box && box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...out); }
 }
@@ -424,6 +444,7 @@ function frame() {
   for (const it of items) {
     const rec = images.get(it.logo), p = S.pose(it, t, W, H, len), selected = it.id === cur, box = hitBox(it);
     const editable = !playing && (p || selected), ghost = editable && selected && !p;
+    if (it.sticks && rec && (p || ghost)) Sticks.draw(rec.img.getContext('2d'), StickUI.live(it, t) || [0, 0, 0, 0], it.sticks);
     if (rec?.ready && (p || ghost)) S.draw(x, rec.img, p || { ...S.rest(it, W, H), alpha: .3 });
     box.hidden = !editable;
     if (!editable) continue;
@@ -455,7 +476,7 @@ function track(len) {
     const ramp = side => h('span', { className: `ramp ${side}` });
     const bar = h('div', { className: 'bar sponsor', title: `${it.name}\nDrag to move, drag the ends to change duration` },
       ramp('in'), ramp('out'), h('span', { textContent: it.name }), h('i', { className: 'edge l' }), h('i', { className: 'edge r' }));
-    bar.classList.toggle('on', it.id === cur); bar.classList.toggle('text', !!it.text); bar.classList.toggle('off', !it.visible);
+    bar.classList.toggle('on', it.id === cur); bar.classList.toggle('text', !!it.text); bar.classList.toggle('photo', !!it.photo); bar.classList.toggle('off', !it.visible);
     const place = () => {
       const [a, b] = S.timing(it, len), d = Math.max(.001, b - a);
       Object.assign(bar.style, { left: a / len * 100 + '%', width: d / len * 100 + '%', top: n * 30 + 3 + 'px' });
@@ -469,8 +490,8 @@ function track(len) {
       $('#side').hidden = true; $('#spPanel').hidden = false;
       el.querySelectorAll('.bar').forEach(b => b.classList.toggle('on', b === bar));
       const [s0, e0] = S.timing(it, len), width = el.clientWidth, max = total() || Infinity;
-      const marks = [0, T, total(), ...items.filter(o => o !== it).flatMap(o => S.timing(o, len))];
-      const stick = v => { const m = marks.find(m => Math.abs(m - v) / len * width < 7); return m ?? v; };
+      if (ev.button === 2) return;
+      const marks = Snap.marks([s0, e0]), stick = v => Snap.near(marks, v);
       let moved = false;
       drag(ev, dx => {
         if (!moved && Math.abs(dx) < 3) return;
@@ -495,8 +516,27 @@ function track(len) {
     el.append(bar);
   }
   el.style.height = Math.max(1, lanes.length) * 30 + 'px';
-  if (!items.length) el.append(h('span', { className: 'empty', textContent: 'Text and logos appear here' }));
+  if (!items.length) el.append(h('span', { className: 'empty', textContent: 'Texts, logos and images appear here' }));
   return el;
+}
+
+/* ---------- layouts with logos, images and texts (layout-editor.js) ---------- */
+/** What can be put into a layout: [{ id, name, img, ratio }]. */
+const shelfOf = kind => (kind === 'image' ? IMAGES : LOGOS).lib.items.filter(e => images.get(e.id)?.ready).map(e => { const { img } = images.get(e.id); return { id: e.id, name: e.name, img, ratio: img.naturalWidth / img.naturalHeight }; });
+const chooseFor = async kind => { const k = kind === 'image' ? IMAGES : LOGOS; return bring(k, await ipc.invoke(k.choose)); };
+/** The picture of a layout part { logo } or { text }, or null when the file is gone. */
+const face = e => e.text ? typeset({ ...PLAIN, ...e.text }) : images.get(e.logo)?.ready ? images.get(e.logo).img : null;
+/** Puts the parts of a layout into the video, in place of those of the layout before. x, y, w, h: share of the picture. */
+function dress(list = []) {
+  const old = items.filter(i => i.layout), [W, H] = exportSize(), k = Math.min(W, H), none = { type: 'none', dur: .5, delay: 0, ease: 'smooth' };
+  if (!old.length && !list.length) return;
+  for (const i of old) { items.splice(items.indexOf(i), 1); boxes.get(i.id)?.remove(); boxes.delete(i.id); if (cur === i.id) cur = null; }
+  for (const e of list) {
+    const img = face(e); if (!img) continue;
+    items.push(S.create(e.logo || '', { name: e.name || 'Text', layout: true, ...(e.kind === 'image' && { photo: true }), ...(e.text && { text: { ...PLAIN, ...e.text, shape: [img.width, img.height] } }),
+      x: e.x + e.w / 2, y: e.y + e.h / 2, w: e.w * W / k, h: e.h * H / k, continuous: true, start: 0, end: length(), in: { ...none }, out: { ...none } }));
+  }
+  texts(); if (!cur) { $('#side').hidden = false; $('#spPanel').hidden = true; } timeline();
 }
 
 /* ---------- drag and drop, keyboard ---------- */
@@ -523,17 +563,28 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- export ---------- */
+/** ImageData as a PNG file. The browser's own encoder waits for idle time, which makes thousands of stick pictures several times slower. */
+async function png({ data, width, height }) {
+  const line = width * 4, raw = Buffer.alloc((line + 1) * height), head = Buffer.alloc(13); // every line starts with a 0: no filter
+  for (let y = 0; y < height; y++) raw.set(data.subarray(y * line, (y + 1) * line), y * (line + 1) + 1);
+  head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head.set([8, 6], 8); // 8 bit RGBA
+  const part = (type, body) => { const b = Buffer.concat([Buffer.alloc(4), Buffer.from(type), body, Buffer.alloc(4)]); b.writeUInt32BE(body.length, 0); b.writeUInt32BE(zlib.crc32(b.subarray(4, -4)), b.length - 4); return b; };
+  const packed = await new Promise((ok, no) => zlib.deflate(raw, { level: 1 }, (e, b) => e ? no(e) : ok(b)));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', packed), part('IEND', Buffer.alloc(0))]);
+}
 // Draws only the frames that differ. Returns null when no logo appears, otherwise the FFmpeg overlay layers.
 async function render(o, duration, progress) {
   cancelled = false; texts();
-  const list = JSON.parse(JSON.stringify(items));
+  if (items.some(i => i.sticks)) await StickUI.ready(items);
+  const list = JSON.parse(JSON.stringify(items)), cut = scenes(), looks = new Map(list.map(i => [i.logo, i.sticks]));
   for (const it of list) {
     const rec = images.get(it.logo);
     await rec?.done;
     if (it.visible && !rec?.ready) throw new Error(`The logo for "${it.name}" cannot be read.`);
   }
   const long = o.height * 16 / 9, [W, H] = o.tall ? [o.height, long] : [long, o.height];
-  const layers = S.plan(list, duration, o.fps, W, H);
+  // Sticks move 30 times per second; every step is a picture on disk.
+  const layers = S.plan(list, duration, o.fps, W, H, (it, t) => StickUI.live(it, Math.floor(t * 30 + .01) / 30, cut));
   if (!layers.length) return null;
   const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'fpv-sponsor-'));
   try {
@@ -541,21 +592,24 @@ async function render(o, duration, progress) {
     let done = 0;
     const out = [];
     for (const [n, l] of layers.entries()) {
-      const c = new OffscreenCanvas(l.w, l.h), x = c.getContext('2d'), stills = [];
-      let blank = null;
+      const c = new OffscreenCanvas(l.w, l.h), x = c.getContext('2d', { willReadFrequently: true }), stills = [];
+      let blank = null; const packing = [];
       for (const [i, run] of l.runs.entries()) {
         if (cancelled) throw new Error('Export cancelled.');
         let file = !run.poses.length && blank;
         if (!file) {
           x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l.w, l.h); x.translate(-l.x, -l.y);
-          for (const q of run.poses) S.draw(x, images.get(q.logo).img, q);
+          for (const q of run.poses) { const { img } = images.get(q.logo); if (q.live) Sticks.draw(img.getContext('2d'), q.live, looks.get(q.logo)); S.draw(x, img, q); }
           file = `${n}-${i}.png`;
-          fs.writeFileSync(nodePath.join(dir, file), Buffer.from(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()));
+          const to = nodePath.join(dir, file); // the picture is taken at once, only packing it takes time: several together
+          packing.push(png(x.getImageData(0, 0, l.w, l.h)).then(b => fs.promises.writeFile(to, b)));
+          if (packing.length >= 32) await Promise.all(packing.splice(0));
           if (!run.poses.length) blank = file;
         }
         stills.push([file, run.count]);
         if (done++ % 10 === 0) progress(done / count);
       }
+      await Promise.all(packing);
       const listFile = nodePath.join(dir, `${n}.txt`);
       fs.writeFileSync(listFile, S.concatList(stills, o.fps));
       out.push({ list: listFile, x: l.x, y: l.y, from: l.from, to: l.to });
@@ -567,9 +621,9 @@ async function render(o, duration, progress) {
 
 $('#spToggle').onclick = () => show($('#lib').hidden);
 $('#height').addEventListener('change', () => sync());
-const reload = () => call('list').then(setLibrary).catch(e => say(`Sponsor library: ${e.message}`, true));
+const reload = () => { for (const k of [LOGOS, IMAGES]) ipc.invoke(k.channel, 'list').then(d => setLibrary(k, d)).catch(e => say(`${k.title}: ${e.message}`, true)); };
 reload();
 addEventListener('focus', reload); // picks up files copied into the logo folder
-return { addText, textStyles, items, frame, track, length, deselect, render, importLogos, add, select, remove, duplicate,
+return { addText, addSticks, textStyles, items, frame, track, length, item, write, deselect, render, importLogos, importImages, shelf, shelfOf, chooseFor, face, dress, FONTS, PLAIN, add, select, remove, duplicate,
   cancel: () => cancelled = true, cleanup: o => o && fs.rmSync(o.dir, { recursive: true, force: true }), stopPreview: () => stopAt = null };
 })();

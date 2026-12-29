@@ -1,6 +1,173 @@
 // Translations. The interface is written in English; this file swaps visible text, tooltips and placeholders.
 // One line per text: English | Deutsch | Español | Français. {} stands for a name or number.
 const WORDS = `
+Select and move (V)|Auswählen und verschieben (V)|Seleccionar y mover (V)|Sélectionner et déplacer (V)
+Select and move|Auswählen und verschieben|Seleccionar y mover|Sélectionner et déplacer
+Razor: click a piece to cut it (B)|Klinge: Klick auf ein Stück schneidet es (B)|Cuchilla: haz clic en un trozo para cortarlo (B)|Rasoir : clique sur un morceau pour le couper (B)
+Razor|Klinge|Cuchilla|Rasoir
+Slip: other moment, same place (Y)|Slip: anderer Moment, gleiche Stelle (Y)|Slip: otro momento, mismo lugar (Y)|Slip : autre moment, même place (Y)
+Slip|Slip (Inhalt verschieben)|Slip (mover contenido)|Slip (déplacer le contenu)
+Slide: move a piece between its neighbours (U)|Slide: Stück zwischen seinen Nachbarn verschieben (U)|Slide: mover un trozo entre sus vecinos (U)|Slide : déplacer un morceau entre ses voisins (U)
+Slide a piece|Slide (Stück verschieben)|Slide (mover trozo)|Slide (déplacer un morceau)
+⚑ Marker|⚑ Marker|⚑ Marcador|⚑ Marqueur
+Marker|Marker|Marcador|Marqueur
+Set a marker at the playhead (Shift+M)|Marker am Abspielkopf setzen (Shift+M)|Poner un marcador en el cabezal (Mayús+M)|Poser un marqueur à la tête de lecture (Maj+M)
+Magnetic|Magnetisch|Magnética|Magnétique
+On: everything moves up when something is cut away. Off: gaps stay, scenes can be placed freely.|An: Alles rückt nach, wenn etwas wegfällt. Aus: Lücken bleiben, Szenen lassen sich frei legen.|Activado: todo avanza cuando se quita algo. Desactivado: los huecos se quedan y las escenas se colocan libremente.|Activé : tout se décale quand quelque chose est coupé. Désactivé : les vides restent et les scènes se placent librement.
+Snap|Einrasten|Imán|Aimant
+Dragged things stick to cuts, markers and the playhead|Gezogenes rastet an Schnitten, Markern und dem Abspielkopf ein|Lo que arrastras se pega a cortes, marcadores y cabezal|Ce que tu déplaces s’accroche aux coupes, aux marqueurs et à la tête de lecture
+Tone and side|Klang und Seite|Tono y lado|Tonalité et côté
+Bass|Bässe|Graves|Graves
+Mids|Mitten|Medios|Médiums
+Treble|Höhen|Agudos|Aigus
+Reduce noise (in the export)|Rauschen verringern (im Export)|Reducir ruido (al exportar)|Réduire le bruit (à l’export)
+Even out loudness (compressor)|Lautstärke angleichen (Kompressor)|Igualar volumen (compresor)|Égaliser le volume (compresseur)
+Reset sound|Ton zurücksetzen|Restablecer sonido|Réinitialiser le son
+Speed of this piece|Tempo dieses Stücks|Velocidad de este trozo|Vitesse de ce morceau
+Speed|Tempo|Velocidad|Vitesse
+Speed at the end|Tempo am Ende|Velocidad al final|Vitesse à la fin
+Change the speed evenly (ramp)|Tempo gleichmäßig ändern (Rampe)|Cambiar la velocidad poco a poco (rampa)|Changer la vitesse progressivement (rampe)
+Play backwards|Rückwärts abspielen|Reproducir al revés|Lire à l’envers
+Crop and sharpness|Zuschnitt und Schärfe|Recorte y nitidez|Recadrage et netteté
+Left edge|Linker Rand|Borde izquierdo|Bord gauche
+Right edge|Rechter Rand|Borde derecho|Bord droit
+Top edge|Oberer Rand|Borde superior|Bord haut
+Bottom edge|Unterer Rand|Borde inferior|Bord bas
+Blur|Weichzeichnen|Desenfocar|Flou
+Sharpen|Schärfen|Enfocar|Accentuer
+Solo|Solo|Solo|Solo
+Solo: only hear this track|Solo: nur diese Spur hören|Solo: oír solo esta pista|Solo : n’entendre que cette piste
+Gap|Lücke|Hueco|Vide
+Double-click adds a volume point|Doppelklick setzt einen Lautstärke-Punkt|Doble clic añade un punto de volumen|Un double-clic ajoute un point de volume
+Click: transition. Drag: move the cut.|Klick: Übergang. Ziehen: Schnitt verschieben.|Clic: transición. Arrastrar: mover el corte.|Clic : transition. Glisser : déplacer la coupe.
+Note for this marker|Notiz zu diesem Marker|Nota para este marcador|Note pour ce marqueur
+There is nothing more to show here.|Mehr Material gibt es hier nicht.|Aquí no hay más material.|Il n’y a rien de plus à montrer ici.
+This piece has no room between its neighbours.|Dieses Stück hat zwischen seinen Nachbarn keinen Platz.|Este trozo no tiene sitio entre sus vecinos.|Ce morceau n’a pas de place entre ses voisins.
+Move the playhead inside a scene.|Setze den Abspielkopf in eine Szene.|Pon el cabezal dentro de una escena.|Place la tête de lecture dans une scène.
+Magnetic timeline: scenes move up and close gaps.|Magnetische Timeline: Szenen rücken nach und schließen Lücken.|Línea magnética: las escenas avanzan y cierran huecos.|Timeline magnétique : les scènes se décalent et ferment les vides.
+Free timeline: scenes stay where you put them, gaps are black.|Freie Timeline: Szenen bleiben, wo du sie hinlegst. Lücken sind schwarz.|Línea libre: las escenas se quedan donde las pones, los huecos son negros.|Timeline libre : les scènes restent où tu les mets, les vides sont noirs.
+Snapping is on.|Einrasten ist an.|El imán está activado.|L’aimant est activé.
+Snapping is off.|Einrasten ist aus.|El imán está desactivado.|L’aimant est désactivé.
+This tool needs linked tracks.|Dieses Werkzeug braucht verbundene Spuren.|Esta herramienta necesita pistas enlazadas.|Cet outil a besoin de pistes liées.
+Select a piece first.|Wähle zuerst ein Stück aus.|Selecciona primero un trozo.|Sélectionne d’abord un morceau.
+Delete it, but leave or close the gap the other way round|Löschen, aber die Lücke andersherum behandeln (lassen statt schließen)|Eliminar, pero tratando el hueco al revés|Supprimer, mais en traitant le vide à l’inverse
+Tools: select, razor, slip, slide|Werkzeuge: Auswahl, Klinge, Slip, Slide|Herramientas: selección, cuchilla, slip, slide|Outils : sélection, rasoir, slip, slide
+Set a marker or change its note|Marker setzen oder Notiz ändern|Poner un marcador o cambiar su nota|Poser un marqueur ou changer sa note
+Previous or next marker|Voriger oder nächster Marker|Marcador anterior o siguiente|Marqueur précédent ou suivant
+Other moment in the same place (slip)|Anderer Moment an derselben Stelle (Slip)|Otro momento en el mismo lugar (slip)|Autre moment à la même place (slip)
+Alt + drag|Alt + Ziehen|Alt + arrastrar|Alt + glisser
+Split here|Hier schneiden|Cortar aquí|Couper ici
+Cut away everything before|Alles davor wegschneiden|Quitar todo lo anterior|Couper tout ce qui précède
+Cut away everything after|Alles danach wegschneiden|Quitar todo lo posterior|Couper tout ce qui suit
+Delete and close the gap|Löschen und Lücke schließen|Eliminar y cerrar el hueco|Supprimer et fermer le vide
+Delete and leave a gap|Löschen und Lücke lassen|Eliminar y dejar hueco|Supprimer et laisser un vide
+Close this gap|Diese Lücke schließen|Cerrar este hueco|Fermer ce vide
+Move earlier|Nach vorne schieben|Mover antes|Avancer
+Move later|Nach hinten schieben|Mover después|Reculer
+Get faster|Schneller werden|Acelerar|Accélérer
+Get slower|Langsamer werden|Frenar|Ralentir
+More…|Mehr…|Más…|Plus…
+Transition|Übergang|Transición|Transition
+Picture|Bild|Imagen|Image
+Turn right|Nach rechts drehen|Girar a la derecha|Tourner à droite
+Turn left|Nach links drehen|Girar a la izquierda|Tourner à gauche
+Upside down|Auf den Kopf stellen|Poner del revés|Mettre à l’envers
+Reset position and size|Position und Größe zurücksetzen|Restablecer posición y tamaño|Réinitialiser position et taille
+Previous keyframe|Voriger Keyframe|Keyframe anterior|Image clé précédente
+Next keyframe|Nächster Keyframe|Keyframe siguiente|Image clé suivante
+Animations…|Animationen…|Animaciones…|Animations…
+Position, size, opacity…|Position, Größe, Deckkraft…|Posición, tamaño, opacidad…|Position, taille, opacité…
+Crop, blur, sharpen…|Zuschneiden, Weichzeichnen, Schärfen…|Recortar, desenfocar, enfocar…|Recadrer, flouter, accentuer…
+Colors…|Farben…|Colores…|Couleurs…
+Volume point here|Lautstärke-Punkt hier|Punto de volumen aquí|Point de volume ici
+Remove volume point|Lautstärke-Punkt entfernen|Quitar punto de volumen|Retirer le point de volume
+Remove all volume points|Alle Lautstärke-Punkte entfernen|Quitar todos los puntos de volumen|Retirer tous les points de volume
+Bass, mids, treble…|Bässe, Mitten, Höhen…|Graves, medios, agudos…|Graves, médiums, aigus…
+Combine sounds|Töne kombinieren|Combinar sonidos|Combiner les sons
+Text and logo|Text und Logo|Texto y logo|Texte et logo
+Add logo…|Logo hinzufügen…|Añadir logo…|Ajouter un logo…
+Edit text|Text bearbeiten|Editar texto|Modifier le texte
+For the whole video|Im ganzen Video|En todo el vídeo|Pendant toute la vidéo
+Add music…|Musik hinzufügen…|Añadir música…|Ajouter une musique…
+Set a marker|Marker setzen|Poner un marcador|Poser un marqueur
+Edit note…|Notiz bearbeiten…|Editar nota…|Modifier la note…
+Delete marker|Marker löschen|Eliminar marcador|Supprimer le marqueur
+Previous marker|Voriger Marker|Marcador anterior|Marqueur précédent
+Next marker|Nächster Marker|Marcador siguiente|Marqueur suivant
+Delete all markers|Alle Marker löschen|Eliminar todos los marcadores|Supprimer tous les marqueurs
+Add videos…|Videos hinzufügen…|Añadir vídeos…|Ajouter des vidéos…
+View|Ansicht|Vista|Affichage
+Show the whole timeline|Ganze Timeline zeigen|Ver toda la línea de tiempo|Voir toute la timeline
+Magnetic timeline|Magnetische Timeline|Línea magnética|Timeline magnétique
+Snapping|Einrasten|Imán|Aimant
+Linked tracks|Verbundene Spuren|Pistas enlazadas|Pistes liées
+Export…|Exportieren…|Exportar…|Exporter…
+Cut out|Ausschneiden|Cortar|Couper
+Copy|Kopieren|Copiar|Copier
+Paste|Einfügen|Pegar|Coller
+Select all|Alles auswählen|Seleccionar todo|Tout sélectionner
+Cut away everything before the playhead|Alles vor dem Abspielkopf wegschneiden|Quitar todo lo anterior al cabezal|Couper tout ce qui précède la tête de lecture
+Cut away everything after the playhead|Alles nach dem Abspielkopf wegschneiden|Quitar todo lo posterior al cabezal|Couper tout ce qui suit la tête de lecture
+Split|Schneiden|Cortar|Couper
+Cleanup|Cleanup|Limpieza|Nettoyage
+Clean up video|Video bereinigen|Limpiar vídeo|Nettoyer la vidéo
+Try it on this picture|An diesem Bild testen|Probar en esta imagen|Tester sur cette image
+Cleaning…|Wird bereinigt…|Limpiando…|Nettoyage…
+Cleaning up the video|Video wird bereinigt|Limpiando el vídeo|Nettoyage de la vidéo
+Your video is clean!|Dein Video ist sauber!|¡Tu vídeo está limpio!|Ta vidéo est propre !
+Before|Vorher|Antes|Avant
+After|Nachher|Después|Après
+Before / after|Vorher / Nachher|Antes / después|Avant / après
+Compare before and after|Vorher und nachher vergleichen|Comparar antes y después|Comparer avant et après
+Low clean|Low Clean|Limpieza baja|Nettoyage léger
+High clean|High Clean|Limpieza alta|Nettoyage fort
+Cleanup strength|Stärke der Bereinigung|Intensidad de la limpieza|Intensité du nettoyage
+Compare with Low clean|Mit Low Clean vergleichen|Comparar con la limpieza baja|Comparer avec le nettoyage léger
+Can look AI-generated!|Kann KI-generiert aussehen!|¡Puede parecer generado por IA!|Peut sembler généré par IA !
+In return, static and black and white specks are removed much better.|Dafür werden Rauschen und schwarze und weiße Flecken viel besser entfernt.|A cambio, elimina mucho mejor la estática y las motas blancas y negras.|En échange, les parasites et les taches noires et blanches sont bien mieux supprimés.
+High clean can look AI-generated.|High Clean kann KI-generiert aussehen.|La limpieza alta puede parecer generada por IA.|Le nettoyage fort peut sembler généré par IA.
+Keeps the picture natural, but black and white specks can stay.|Das Bild bleibt natürlich, schwarze und weiße Flecken können aber bleiben.|La imagen se mantiene natural, pero pueden quedar motas blancas y negras.|L’image reste naturelle, mais des taches noires et blanches peuvent rester.
+Compare with|Vergleichen mit|Comparar con|Comparer avec
+Compare with the original|Mit dem Original vergleichen|Comparar con el original|Comparer avec l’original
+Automatic colors|Automatische Farben|Colores automáticos|Couleurs automatiques
+Remove automatic colors|Automatische Farben entfernen|Quitar los colores automáticos|Retirer les couleurs automatiques
+Compare automatic colors…|Automatische Farben vergleichen…|Comparar los colores automáticos…|Comparer les couleurs automatiques…
+Automatic colors are on.|Automatische Farben sind an.|Los colores automáticos están activados.|Les couleurs automatiques sont activées.
+Which colors do you like better?|Welche Farben gefallen dir besser?|¿Qué colores te gustan más?|Quelles couleurs préfères-tu ?
+Without automatic colors|Ohne automatische Farben|Sin colores automáticos|Sans couleurs automatiques
+With automatic colors|Mit automatischen Farben|Con colores automáticos|Avec couleurs automatiques
+Click the picture you like better. You can change this later: right-click the video.|Klick auf das Bild, das dir besser gefällt. Du kannst es später ändern: Rechtsklick auf das Video.|Haz clic en la imagen que más te guste. Puedes cambiarlo después: clic derecho en el vídeo.|Clique sur l’image que tu préfères. Tu peux changer plus tard : clic droit sur la vidéo.
+The colors of this video could not be read.|Die Farben dieses Videos konnten nicht gelesen werden.|No se pudieron leer los colores de este vídeo.|Impossible de lire les couleurs de cette vidéo.
+Use the clean video|Bereinigtes Video verwenden|Usar el vídeo limpio|Utiliser la vidéo nettoyée
+A part of this video is not cleaned yet.|Ein Teil dieses Videos ist noch nicht bereinigt.|Una parte de este vídeo aún no está limpia.|Une partie de cette vidéo n’est pas encore nettoyée.
+Removes lines, noise and wrong colours from analog recordings with machine learning. Your original file stays as it is.|Entfernt Linien, Rauschen und falsche Farben aus analogen Aufnahmen mit Machine Learning. Deine Originaldatei bleibt unverändert.|Elimina líneas, ruido y colores erróneos de grabaciones analógicas con aprendizaje automático. Tu archivo original no se modifica.|Supprime les lignes, le bruit et les fausses couleurs des enregistrements analogiques par apprentissage automatique. Ton fichier d’origine reste intact.
+This video is sharper than the cleanup can draw, so it would lose detail.|Dieses Video ist schärfer, als das Cleanup zeichnen kann. Es würde Details verlieren.|Este vídeo es más nítido de lo que la limpieza puede dibujar y perdería detalle.|Cette vidéo est plus nette que ce que le nettoyage peut produire : elle perdrait des détails.
+{} is clean.|{} ist sauber.|{} está limpio.|{} est propre.
+{} is still being cleaned up.|{} wird noch bereinigt.|{} todavía se está limpiando.|{} est encore en cours de nettoyage.
+Cleaning up {} again…|{} wird erneut bereinigt…|Limpiando {} de nuevo…|Nouveau nettoyage de {}…
+The cleanup stopped unexpectedly. Please try again.|Das Cleanup wurde unerwartet beendet. Bitte versuche es noch einmal.|La limpieza se detuvo inesperadamente. Inténtalo de nuevo.|Le nettoyage s’est arrêté de façon inattendue. Réessaie.
+Full screen (F)|Vollbild (F)|Pantalla completa (F)|Plein écran (F)
+Full screen|Vollbild|Pantalla completa|Plein écran
+Which stick does what on your radio. Most pilots fly mode 2.|Welcher Stick an deiner Funke was macht. Die meisten fliegen Mode 2.|Qué hace cada stick en tu emisora. La mayoría vuela en modo 2.|Le rôle de chaque stick de ta radio. La plupart volent en mode 2.
+How far the camera on the quad is tilted up. Separates roll from yaw.|Wie weit die Kamera am Quad nach oben zeigt. Trennt Roll von Yaw.|Cuánto apunta hacia arriba la cámara del dron. Separa roll y yaw.|L’inclinaison de la caméra du quad vers le haut. Sépare roll et yaw.
+How far the sticks move in the picture. Raise it if you fly slow rates.|Wie weit sich die Sticks im Bild bewegen. Höher stellen, wenn du langsame Rates fliegst.|Cuánto se mueven los sticks en la imagen. Súbelo si vuelas con rates lentos.|L’amplitude des sticks à l’image. Augmente-la si tu voles avec des rates lents.
+Looking for the on-screen display|OSD wird gesucht|Buscando el OSD|Recherche de l’OSD
+Reading the video|Video wird gelesen|Leyendo el vídeo|Lecture de la vidéo
+Sticks|Sticks|Sticks|Sticks
+Look|Aussehen|Aspecto|Apparence
+Radio|Funke|Emisora|Radio
+Round|Rund|Redondo|Rond
+Square|Eckig|Cuadrado|Carré
+No background|Ohne Hintergrund|Sin fondo|Sans fond
+Stick mode|Stick-Mode|Modo de sticks|Mode des sticks
+Camera angle|Kamerawinkel|Ángulo de cámara|Angle de caméra
+Stick travel|Stick-Ausschlag|Recorrido de sticks|Course des sticks
+Calculating the sticks|Sticks werden berechnet|Calculando los sticks|Calcul des sticks
+Your sticks are ready!|Deine Sticks sind fertig!|¡Tus sticks están listos!|Tes sticks sont prêts !
+Add a video from the drone first.|Füge zuerst ein Video von der Drohne hinzu.|Añade primero un vídeo del dron.|Ajoute d’abord une vidéo du drone.
+Shows your stick movements. They are calculated from how the quad turns and how the battery voltage drops.|Zeigt deine Stick-Bewegungen. Sie werden aus der Drehung des Quads und dem Voltage-Drop berechnet.|Muestra tus movimientos de sticks, calculados a partir del giro del dron y la caída de voltaje.|Affiche tes mouvements de sticks, calculés d’après la rotation du quad et la chute de tension.
+No readable battery voltage in this video, so the throttle is only guessed.|In diesem Video ist keine Voltage lesbar, daher ist das Gas nur geschätzt.|No se puede leer el voltaje en este vídeo, así que el gas es solo una estimación.|Tension illisible dans cette vidéo : les gaz sont seulement estimés.
+The video of these sticks is no longer in the project.|Das Video zu diesen Sticks ist nicht mehr im Projekt.|El vídeo de estos sticks ya no está en el proyecto.|La vidéo de ces sticks n’est plus dans le projet.
 Add videos|Videos hinzufügen|Añadir vídeos|Ajouter des vidéos
 Sync videos|Videos syncen|Sincronizar|Synchroniser
 Portrait 9:16|Hochformat 9:16|Vertical 9:16|Vertical 9:16
@@ -193,7 +360,10 @@ Split at the playhead|Am Zeiger teilen|Dividir en el cursor|Couper au curseur
 Cut away what is before or after the playhead|Alles vor oder nach dem Zeiger wegschneiden|Cortar lo anterior o posterior|Couper avant ou après le curseur
 Delete the selected scene|Gewählte Szene löschen|Borrar la escena|Supprimer la scène
 Set or remove a keyframe|Keyframe setzen oder entfernen|Poner o quitar clave|Ajouter ou enlever une clé
-Zoom the timeline|Zeitleiste zoomen|Zoom de la línea|Zoomer la timeline
+Loading your video|Dein Video wird geladen|Cargando tu vídeo|Chargement de ta vidéo
+Loading your videos|Deine Videos werden geladen|Cargando tus vídeos|Chargement de tes vidéos
+Drop your files here|Dateien hier ablegen|Suelta tus archivos aquí|Dépose tes fichiers ici
+Zoom the timeline, or the video under the pointer in the preview|Zeitleiste zoomen, oder in der Vorschau das Video unter der Maus|Ampliar la línea de tiempo o, en la vista previa, el vídeo bajo el puntero|Zoomer sur la timeline, ou dans l’aperçu sur la vidéo sous le pointeur
 Tools|Werkzeuge|Herramientas|Outils
 Reading the files…|Dateien werden gelesen…|Leyendo los archivos…|Lecture des fichiers…
 Comparing…|Wird verglichen…|Comparando…|Comparaison…
@@ -255,6 +425,8 @@ Main video. The others follow this one.|Hauptvideo. Die anderen richten sich dan
 Moved by hand.|Von Hand verschoben.|Movido a mano.|Déplacé à la main.
 Synced to {} by {}.|Mit {} gesynct ({}).|Sincronizado con {} ({}).|Synchronisé avec {} ({}).
 Synced to {} by {}. Its clock is {}% off; corrected.|Mit {} gesynct ({}). Uhr {} % falsch, ausgeglichen.|Sincronizado con {} ({}). Reloj desviado {} %, corregido.|Synchronisé avec {} ({}). Horloge décalée de {} %, corrigée.
+Synced to {} by {}. A jump in the clock was repaired.|Mit {} gesynct ({}). Sprung in der Uhr repariert.|Sincronizado con {} ({}). Salto en el reloj reparado.|Synchronisé avec {} ({}). Saut d’horloge réparé.
+Lined up with {} by the take-off. Please check it in the preview.|Nach dem Abheben an {} ausgerichtet. Bitte Vorschau prüfen.|Alineado con {} por el despegue. Revisa la vista previa.|Aligné sur {} d’après le décollage. Vérifie l’aperçu.
 Synced to {} by stick movements. Please check the preview.|Mit {} über die Knüppel gesynct. Bitte Vorschau prüfen.|Sincronizado con {} por los sticks. Revisa la vista previa.|Synchronisé avec {} grâce aux sticks. Vérifie l’aperçu.
 sound|Ton|sonido|son
 picture|Bild|imagen|image
@@ -268,12 +440,8 @@ Best guess used. Please check it in the preview.|Beste Schätzung übernommen. B
 Not synced: {}. See the note on the right.|Nicht gesynct: {}. Hinweis steht rechts.|Sin sincronizar: {}. Mira la nota a la derecha.|Non synchronisé : {}. Voir la note à droite.
 All videos are in sync. Check the preview, then export.|Alle Videos sind synchron. Vorschau prüfen, dann exportieren.|Todo sincronizado. Revisa y exporta.|Tout est synchronisé. Vérifie, puis exporte.
 The videos do not overlap in time, so they are not trimmed.|Die Videos überlappen sich nicht und werden nicht gekürzt.|Los vídeos no se solapan; no se recortan.|Les vidéos ne se chevauchent pas ; pas de découpe.
-Videos added. Now press Sync videos.|Videos hinzugefügt. Jetzt „Videos syncen“ drücken.|Vídeos añadidos. Ahora pulsa Sincronizar.|Vidéos ajoutées. Clique sur Synchroniser.
-Video added.|Video hinzugefügt.|Vídeo añadido.|Vidéo ajoutée.
 Add videos first.|Füge zuerst Videos hinzu.|Añade vídeos primero.|Ajoute d’abord des vidéos.
 Could not import {}: {}|{} konnte nicht geladen werden: {}|No se pudo cargar {}: {}|Impossible de charger {} : {}
-Making a preview copy of {}…|Vorschau für {} wird erstellt…|Creando vista previa de {}…|Création de l’aperçu de {}…
-Preview ready. Export still uses the original.|Vorschau fertig. Exportiert wird das Original.|Vista previa lista. Se exporta el original.|Aperçu prêt. L’export utilise l’original.
 Syncing… please wait|Wird gesynct… bitte warten|Sincronizando… espera|Synchronisation… patiente
 Analyzing stick movements… this can take a few minutes.|Knüppel werden ausgewertet… das kann ein paar Minuten dauern.|Analizando los sticks… puede tardar unos minutos.|Analyse des sticks… cela peut prendre quelques minutes.
 Stick sync needs a drone video (action cam or DVR).|Dafür brauchst du ein Drohnenvideo (Action-Cam oder DVR).|Necesitas un vídeo del dron (action cam o DVR).|Il faut une vidéo du drone (action cam ou DVR).
@@ -301,12 +469,44 @@ Drag to make this piece longer or shorter.|Ziehen macht das Stück länger oder 
 You can minimize this. It keeps running in the background, and if your phone pauses it, it continues when you come back.|Du kannst das minimieren. Es läuft im Hintergrund weiter, und falls dein Handy es pausiert, geht es weiter, sobald du zurückkommst.|Puedes minimizarlo. Sigue funcionando en segundo plano y, si tu teléfono lo pausa, continúa cuando vuelvas.|Tu peux réduire la fenêtre. Le travail continue en arrière-plan et, si ton téléphone le met en pause, il reprend à ton retour.
 Want it faster?|Soll es schneller gehen?|¿Lo quieres más rápido?|Tu veux aller plus vite ?
 Download the live version on GitHub|Lade die Live-Version auf GitHub herunter|Descarga la versión en vivo en GitHub|Télécharge la version live sur GitHub
+You have version {}. Version {} is ready.|Du hast Version {}. Version {} ist bereit.|Tienes la versión {}. La versión {} está lista.|Tu as la version {}. La version {} est prête.
+Downloading the update|Update wird geladen|Descargando la actualización|Téléchargement de la mise à jour
+{} of {} MB|{} von {} MB|{} de {} MB|{} sur {} Mo
+Connecting…|Verbinde…|Conectando…|Connexion…
+Installing the update|Update wird installiert|Instalando la actualización|Installation de la mise à jour
+Quad Sync closes now and opens again by itself.|Quad Sync schließt sich jetzt und öffnet sich von selbst wieder.|Quad Sync se cierra ahora y se vuelve a abrir solo.|Quad Sync se ferme maintenant et se rouvre tout seul.
+Download opened in your browser|Download im Browser geöffnet|Descarga abierta en el navegador|Téléchargement ouvert dans le navigateur
+When it is finished, open the file to install the update.|Öffne die Datei, wenn sie fertig geladen ist, um das Update zu installieren.|Cuando termine, abre el archivo para instalar la actualización.|Une fois terminé, ouvre le fichier pour installer la mise à jour.
+Updated to version {}.|Auf Version {} aktualisiert.|Actualizado a la versión {}.|Mis à jour vers la version {}.
+Try again|Erneut versuchen|Intentar de nuevo|Réessayer
 Update available|Update verfügbar|Actualización disponible|Mise à jour disponible
-Quad Sync {} is ready.|Quad Sync {} ist bereit.|Quad Sync {} está lista.|Quad Sync {} est prête.
 Update now|Jetzt aktualisieren|Actualizar ahora|Mettre à jour
 Later|Später|Más tarde|Plus tard
-Getting the update…|Update wird geladen…|Descargando la actualización…|Téléchargement de la mise à jour…
 The update could not be loaded.|Das Update konnte nicht geladen werden.|No se pudo descargar la actualización.|Impossible de télécharger la mise à jour.
+Images|Bilder|Imágenes|Images
+Image|Bild|Imagen|Image
+All images|Alle Bilder|Todas las imágenes|Toutes les images
+Add images|Bilder hinzufügen|Añadir imágenes|Ajouter des images
+Add images…|Bilder hinzufügen…|Añadir imágenes…|Ajouter des images…
+Add logos…|Logos hinzufügen…|Añadir logos…|Ajouter des logos…
+Add image…|Bild hinzufügen…|Añadir imagen…|Ajouter une image…
+Open image folder|Bilderordner öffnen|Abrir carpeta de imágenes|Ouvrir le dossier d’images
+Photos and pictures to lay over your video: PNG, JPG, WebP or SVG.|Fotos und Bilder, die über deinem Video liegen: PNG, JPG, WebP oder SVG.|Fotos e imágenes para poner sobre tu vídeo: PNG, JPG, WebP o SVG.|Photos et images à poser sur ta vidéo : PNG, JPG, WebP ou SVG.
+No images in this folder.|Keine Bilder in diesem Ordner.|No hay imágenes en esta carpeta.|Aucune image dans ce dossier.
+Import an image, or drop JPG files onto the window.|Importiere ein Bild oder ziehe JPG-Dateien ins Fenster.|Importa una imagen o arrastra archivos JPG a la ventana.|Importe une image ou dépose des fichiers JPG dans la fenêtre.
+Files you put into this folder appear here|Dateien in diesem Ordner erscheinen hier|Los archivos de esta carpeta aparecen aquí|Les fichiers de ce dossier apparaissent ici
+Images move to Unsorted|Bilder kommen nach „Unsortiert“|Las imágenes pasan a «Sin ordenar»|Les images passent dans « Non triés »
+Imported {} image(s).|{} Bild(er) importiert.|{} imagen(es) importada(s).|{} image(s) importée(s).
+Restore image shape|Bildform wiederherstellen|Restaurar forma de la imagen|Rétablir la forme de l’image
+Texts, logos and images appear here|Texte, Logos und Bilder erscheinen hier|Aquí aparecen textos, logos e imágenes|Les textes, logos et images apparaissent ici
+Text, logo and image|Text, Logo und Bild|Texto, logo e imagen|Texte, logo et image
+Remove|Entfernen|Quitar|Retirer
++ Logo|+ Logo|+ Logo|+ Logo
++ Image|+ Bild|+ Imagen|+ Image
++ Text|+ Text|+ Texto|+ Texte
+Cleanup does not run on Macs with an Intel chip.|Cleanup läuft nicht auf Macs mit Intel-Chip.|La limpieza no funciona en Mac con chip Intel.|Le nettoyage ne fonctionne pas sur les Mac à puce Intel.
+Download from GitHub|Von GitHub herunterladen|Descargar de GitHub|Télécharger depuis GitHub
+The app for Windows, macOS, Linux and Android|Die App für Windows, macOS, Linux und Android|La app para Windows, macOS, Linux y Android|L’app pour Windows, macOS, Linux et Android
 Same as device|Wie das Gerät|Igual que el dispositivo|Comme l’appareil
 Appearance|Aussehen|Apariencia|Apparence
 Theme|Design|Tema|Thème

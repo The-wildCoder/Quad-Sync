@@ -1,6 +1,6 @@
 // Sponsor logo library: copies of the imported files plus an index, kept between projects.
 const fs = require('fs'), path = require('path');
-const TYPES = ['.png', '.svg', '.webp'];
+const TYPES = ['.png', '.svg', '.webp'], PICTURES = ['.png', '.jpg', '.jpeg', '.webp', '.svg'];
 
 // Vector logos need an explicit size, otherwise the browser cannot draw them reliably on a canvas.
 function sizeSvg(text) {
@@ -19,7 +19,7 @@ function sizeSvg(text) {
 
 // 'dir' is a normal folder the user can open: logo files put there show up in the app, and a
 // subfolder becomes the category of the files first found in it. 'legacy' is the old hidden library.
-function library(dir, legacy) {
+function library(dir, legacy, types = TYPES) {
   const index = path.join(dir, 'library.json');
   const clean = s => String(s || '').trim().slice(0, 60);
   const load = file => {
@@ -40,11 +40,11 @@ function library(dir, legacy) {
     for (let n = 2; fs.existsSync(path.join(dir, file)); n++) file = `${name} ${n}${ext}`;
     return file;
   };
-  const entry = (file, name, folder) => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), file, name: clean(name) || 'Logo', folder });
+  const entry = (file, name, folder) => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), file, name: clean(name) || (types === TYPES ? 'Logo' : 'Image'), folder });
   // Logo files in the folder and one level of subfolders, as paths relative to it.
   const files = () => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
     ? fs.readdirSync(path.join(dir, e.name)).map(f => `${e.name}/${f}`) : [e.name])
-    .filter(f => TYPES.includes(path.extname(f).toLowerCase()) && !path.basename(f).startsWith('.') && fs.statSync(path.join(dir, f)).isFile());
+    .filter(f => types.includes(path.extname(f).toLowerCase()) && !path.basename(f).startsWith('.') && fs.statSync(path.join(dir, f)).isFile());
 
   // Take over logos imported before the folder existed, keeping their ids.
   function migrate(d) {
@@ -95,7 +95,7 @@ function library(dir, legacy) {
       for (const src of sources) {
         try {
           const ext = path.extname(src).toLowerCase();
-          if (!TYPES.includes(ext)) throw new Error('Only PNG, SVG and WebP are supported.');
+          if (!types.includes(ext)) throw new Error(types === TYPES ? 'Only PNG, SVG and WebP are supported.' : 'Only PNG, JPG, WebP and SVG are supported.');
           if (fs.statSync(src).size > 25 * 1024 * 1024) throw new Error('Larger than 25 MB.');
           if (ext === '.svg') sizeSvg(fs.readFileSync(src, 'utf8'));
           // Choosing a file that is already in the logo folder only selects it.
@@ -122,4 +122,4 @@ function library(dir, legacy) {
     removeFolder: name => change(d => { d.folders = d.folders.filter(f => f !== name); d.items.forEach(i => { if (i.folder === name) i.folder = ''; }); })
   };
 }
-module.exports = { library, sizeSvg, TYPES };
+module.exports = { library, sizeSvg, TYPES, PICTURES };

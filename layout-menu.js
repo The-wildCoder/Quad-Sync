@@ -24,6 +24,7 @@
       }
       g.restore(); g.strokeStyle = '#1cc4f7'; g.strokeRect(x + .5, y + .5, w - 1, h - 1);
     }
+    for (const e of MINE[mode]?.extras || []) { const pic = window.SponsorUI?.face(e); if (pic) g.drawImage(pic, e.x * W, e.y * H, e.w * W, e.h * H); }
     if (boxes.some(b => b.cut)) { g.fillStyle = '#fff'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText((window.tr || String)('+ short cuts to the other videos'), W / 2, H - 10); }
   }
   // One tile per layout with the videos in it.

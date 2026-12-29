@@ -33,11 +33,11 @@ function layout(clips, mode, tall) {
     if (tall && mode === 'split' && n > 1) b = [0, i / n, 1, 1 / n];
     // Black strip on top keeps the picture clear of the iPhone notch.
     if (mode === 'stack') {
-      const hand = order.find(o => o.role === 'Handcam') || order[1], top = order.find(o => o !== hand);
+      const action = order.find(o => o.role === 'Action cam'), hand = order.find(o => o.role === 'Handcam') || order.find(o => o !== (action || order[0])), top = action || order.find(o => o !== hand);
       const extra = order.filter(o => o !== hand && o !== top).indexOf(c);
-      b = c === top ? [0, .055, 1, .485] : c === hand ? [0, .54, 1, .46] : [.7, .07 + extra * .13, .28, .12];
+      b = c === top ? [0, .055, 1, .485] : c === hand ? [0, .54, 1, .46] : [.56, .555 + extra * .187, .42, .177]; // the goggle recording lies on the stick cam, in its own 4:3 shape
     }
-    Object.assign(c, { x: b[0], y: b[1], w: b[2], h: b[3], z: i, cut: mode === 'cut' && i > 0, hide: false });
+    Object.assign(c, { x: b[0], y: b[1], w: b[2], h: b[3], z: mode === 'stack' && b[2] < 1 ? n + i : i, cut: mode === 'cut' && i > 0, hide: false });
   });
 }
 
@@ -99,12 +99,56 @@ function grade(c) {
     mix: [0, 1, 2].map(i => [.213, .715, .072].map((l, j) => l * (1 - s) + (i === j ? s : 0)))
   };
 }
+/**
+ * Automatic colours from small pictures (RGB bytes) of the video: uses the whole range from dark to bright, takes back a
+ * colour cast and lifts pale colours. Careful on purpose; the answer is made of the same four values as the sliders.
+ * shortcut: only blue/orange casts, since there is no green/magenta slider; add one if greenish recordings turn up.
+ */
+function autoGrade(rgb) {
+  const count = new Uint32Array(256), clamp = (v, a, b) => Math.max(a, Math.min(b, v)); let n = 0, r = 0, b = 0, grey = 0, chroma = 0;
+  for (let i = 0; i + 2 < rgb.length; i += 3) {
+    const [R, G, B] = [rgb[i], rgb[i + 1], rgb[i + 2]], y = .213 * R + .715 * G + .072 * B, c = Math.max(R, G, B) - Math.min(R, G, B);
+    count[Math.round(y)]++; n++; chroma += c;
+    if (c < 60 && y > 30 && y < 225) { r += R; b += B; grey++; } // strong colours belong to things, not to the light
+  }
+  if (!n) return { br: 100, ct: 100, sat: 100, temp: 0 };
+  const at = p => { let left = p * n, v = 0; while (v < 255 && (left -= count[v]) > 0) v++; return v / 255; }, lo = at(.01), hi = at(.995);
+  const gain = clamp(.91 / Math.max(.05, hi - lo), 1, 1.3), lift = clamp(.485 - gain * (lo + hi) / 2, -.2, .06), ct = clamp(1 - 2 * lift, .88, 1.4);
+  const temp = grey > n * .05 ? clamp((b - r) / (b + r) * 500 * .6, -30, 30) : 0, pale = chroma / n * gain;
+  return { br: Math.round(clamp(gain / ct, .7, 1.4) * 100), ct: Math.round(ct * 100), sat: Math.round(clamp(45 / Math.max(1, pale), 1, 1.3) * 100), temp: Math.round(temp) };
+}
 function gradeFilter(c) {
   const g = grade(c);
   if (!g) return '';
   const lut = ['r', 'g', 'b'].map((n, i) => `${n}='clip(val*${g.gain[i].toFixed(4)}+${(g.lift * 255).toFixed(3)},0,255)'`).join(':');
   const mix = ['r', 'g', 'b'].flatMap((o, i) => ['r', 'g', 'b'].map((n, j) => `${o}${n}=${g.mix[i][j].toFixed(4)}`)).join(':');
   return `format=rgb24,lutrgb=${lut},colorchannelmixer=${mix},format=yuv420p,`;
+}
+
+// Picture: borders cut away (percent of each side), blur and sharpness (0 to 100). Sound: tone (dB), side (-100 to 100), evened loudness.
+const PICTURE = { cropL: 0, cropR: 0, cropT: 0, cropB: 0, blur: 0, sharp: 0 }, SOUND = { eqL: 0, eqM: 0, eqH: 0, pan: 0 };
+const cropped = c => [c.cropL, c.cropT, c.cropR, c.cropB].some(v => v > 0);
+/** Strength of the blur as a share of the height of the finished picture, and of the sharpening as FFmpeg counts it. */
+const blurOf = c => (c.blur || 0) / 100 * .03, sharpOf = c => (c.sharp || 0) / 100 * 2;
+/** How a sound is shared between left and right; the same rule as the browser's StereoPannerNode for stereo. Returns [LL, LR, RL, RR]: to left from left, ... */
+function panOf(p) {
+  const x = Math.max(-1, Math.min(1, (p || 0) / 100)), t = (x <= 0 ? x + 1 : x) * Math.PI / 2, near = Math.cos(t), far = Math.sin(t);
+  return x <= 0 ? [1, near, 0, far] : [near, 0, far, 1];
+}
+const COMP = { threshold: -24, knee: 6, ratio: 4, attack: .01, release: .2 };
+function soundFilter(c) {
+  const g = panOf(c.pan).map(v => v.toFixed(4));
+  return (c.den ? ',afftdn=nr=14:nf=-20' : '') + (c.eqL ? `,lowshelf=f=150:t=s:w=1:g=${c.eqL}` : '') + (c.eqM ? `,equalizer=f=1200:t=q:w=0.8:g=${c.eqM}` : '') + (c.eqH ? `,highshelf=f=5000:t=s:w=1:g=${c.eqH}` : '')
+    + (c.pan ? `,pan=stereo|c0=${g[0]}*c0+${g[1]}*c1|c1=${g[2]}*c0+${g[3]}*c1` : '') + (c.comp ? `,acompressor=threshold=${COMP.threshold}dB:ratio=${COMP.ratio}:attack=${COMP.attack * 1000}:release=${COMP.release * 1000}:detection=peak:makeup=3.4` : '');
+}
+/** With a solo anywhere only the clips and songs marked as solo are heard. */
+const silent = (x, clips, songs = []) => !!x.mute || !x.solo && [...clips, ...songs].some(o => o.solo);
+/** Pieces of a scene that are short enough to be turned round in memory; a normal scene stays in one piece. */
+function portions(s, o) {
+  if (!s.rev) return [s];
+  const step = Math.max(15, Math.round(200 * (1080 / o.height) ** 2)) / o.fps, out = [];
+  for (let u = 0; u < s.len - 1e-6;) { const e = s.len - u < step * 1.3 ? s.len : u + step, { a, b, speed } = Edit.part(s, u, e), [v0, v1] = speed || [1, 1]; out.push({ ...s, a, b, v0, v1, len: e - u, at: s.at + u }); u = e; }
+  return out;
 }
 
 // 'offset' comes from synchronization; 'nudge' is the user's fine adjustment on top of it.
@@ -138,42 +182,51 @@ const range = clips => [Math.min(...clips.map(c => span(c)[0])), Math.max(...cli
 function exportArgs(clips, o) {
   const type = (/\.(\w+)$/.exec(o.out || '')?.[1] || 'mp4').toLowerCase(), scenes = Edit.play(o.sections, ...range(clips)), dur = Edit.long(scenes);
   const long = o.height * 16 / 9, W = o.tall ? o.height : long, H = o.tall ? long : o.height, even = v => Math.max(2, Math.round(v / 2) * 2);
-  const args = ['-y'], f = [], heard = c => type !== 'gif' && c.audio && !c.mute && c.vol > 0, loud = scenes.some(s => clips.some(c => heard({ ...c, vol: Edit.volume(s, c) })));
+  const args = ['-y'], f = [], heard = c => type !== 'gif' && c.audio && !silent(c, clips, o.songs) && c.vol > 0, loud = scenes.some(s => !s.gap && clips.some(c => heard({ ...c, vol: Edit.volume(s, c) })));
   let inputs = 0;
   // Every scene opens its files again just before it starts, so nothing has to be decoded or kept in vain.
-  const many = scenes.length * clips.length > 6, open = (path, from) => { const at = Math.max(0, Math.floor(from) - 1); if (at) args.push('-ss', String(at)); if (many) args.push('-threads', '2'); args.push('-i', path); return [inputs++, at]; };
-  scenes.forEach((scene, n) => {
-    const len = scene.b - scene.a, S = `s${n}`, audio = [];
+  const many = scenes.flatMap(s => portions(s, o)).length * clips.length > 6, open = (path, from) => { const at = Math.max(0, Math.floor(from) - 1); if (at) args.push('-ss', String(at)); if (many) args.push('-threads', '2'); args.push('-i', path); return [inputs++, at]; };
+  function render(scene, S) {
+    // Everything happens on the clock of the videos first; the finished scene is then turned round and played faster or slower.
+    const len = scene.b - scene.a, audio = [], { v0, v1, rev } = scene, normal = v0 === 1 && v1 === 1, pace = len / scene.len;
+    const fps = normal ? o.fps : +(o.fps / Math.min(v0, v1)).toFixed(4); // slow motion uses the extra pictures of fast cameras
     // Every piece is its own layer; fades belong to the first and the last one only.
-    const layers = clips.flatMap(c => pieces(c).map(([a, b], i, all) => ({ ...c, vol: Edit.volume(scene, c), in: Math.max(a, toLocal(c, scene.a)), out: Math.min(b, toLocal(c, scene.b)), fi: i || a < toLocal(c, scene.a) ? 0 : c.fi, fo: i < all.length - 1 || b > toLocal(c, scene.b) ? 0 : c.fo })))
-      .filter(c => c.out - c.in > .01).sort((a, b) => a.z - b.z);
-    f.push(`color=black:s=${W}x${H}:r=${o.fps}:d=${len}[${S}v0]`);
+    const layers = (scene.gap ? [] : clips).flatMap(c => pieces(c).map(([a, b], i, all) => ({ ...c, vol: Edit.volume(scene, c), in: Math.max(a, toLocal(c, scene.a)), out: Math.min(b, toLocal(c, scene.b)), fi: i || a < toLocal(c, scene.a) ? 0 : c.fi, fo: i < all.length - 1 || b > toLocal(c, scene.b) ? 0 : c.fo })))
+      .filter(c => c.out - c.in > .01).flatMap(c => {
+        // A cleaned-up picture lies on top of its original, which then only gives the sound.
+        const s = c.clean, a = Math.max(c.in, s?.from), b = Math.min(c.out, s?.to);
+        return s?.on && !c.hide && b - a > .01 ? [{ ...c, hide: a - c.in < .001 && c.out - b < .001 }, { ...c, in: a, out: b, file: s.path, base: s.from, mute: true }] : [c];
+      }).filter(c => !c.hide || heard(c)).sort((a, b) => a.z - b.z);
+    f.push(`color=black:s=${W}x${H}:r=${fps}:d=${len}[${S}v0]`);
     let last = `${S}v0`, shown = 0;
     layers.forEach((c, i) => {
-      const [s, e] = span(c).map(v => v - scene.a), w = even(c.w * W), h = even(c.h * H), id = `${S}c${i}`, [at, skip] = open(c.path, c.in), from = c.in - skip, to = c.out - skip;
-      const fit = c.fit === 'cover'
+      const [s, e] = span(c).map(v => v - scene.a), w = even(c.w * W), h = even(c.h * H), id = `${S}c${i}`, base = c.base || 0, [at, skip] = open(c.file || c.path, c.in - base), from = c.in - base - skip, to = c.out - base - skip;
+      const fit = (cropped(c) ? `crop=w=iw*${(1 - (c.cropL + c.cropR) / 100).toFixed(4)}:h=ih*${(1 - (c.cropT + c.cropB) / 100).toFixed(4)}:x=iw*${c.cropL / 100}:y=ih*${c.cropT / 100},` : '') + (c.fit === 'cover'
         ? `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`
-        : `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1`;
+        : `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1`)
+        + (c.sharp ? `,unsharp=5:5:${sharpOf(c).toFixed(3)}:5:5:0` : '') + (c.blur ? `,gblur=sigma=${(blurOf(c) * H).toFixed(2)}` : '');
       const when = t => toTime(c, t) - scene.a, X = Math.round(c.x * W), Y = Math.round(c.y * H);
       let extra = '', x = String(X), y = String(Y);
       if (Edit.changed(c)) {
-        const see = Edit.expression(c, 'opacity', when), size = Edit.expression(c, 'scale', when), flat = !/t/.test(see);
+        const see = Edit.expression(c, 'opacity', when), size = Edit.expression(c, 'scale', when), turn = Edit.expression(c, 'rot', when), flat = !/t/.test(see);
         if (!flat || +see < 1) {
           extra += ',format=yuva420p';
           if (flat) extra += `,colorchannelmixer=aa=${see}`;
           else { // opacity changes frame by frame
             const steps = [];
             let was = null;
-            for (let k = Math.floor(s * o.fps); k <= e * o.fps; k++) { const v = Edit.value(c, 'opacity', toLocal(c, k / o.fps + scene.a)).toFixed(3); if (v !== was) steps.push(`${((k - .5) / o.fps).toFixed(4)} colorchannelmixer@${id} aa ${v}`); was = v; }
+            for (let k = Math.floor(s * fps); k <= e * fps; k++) { const v = Edit.value(c, 'opacity', toLocal(c, k / fps + scene.a)).toFixed(3); if (v !== was) steps.push(`${((k - .5) / fps).toFixed(4)} colorchannelmixer@${id} aa ${v}`); was = v; }
             extra += `,sendcmd=c='${steps.join(';').replace(/^-[\d.]+/, '0')}',colorchannelmixer@${id}=aa=${Edit.value(c, 'opacity', c.in).toFixed(3)}`;
           }
         }
-        if (size !== '1') extra += `,scale=w='max(2,trunc(${w}*(${size})/2)*2)':h='max(2,trunc(${h}*(${size})/2)*2)':eval=frame`;
+        let fw = w, fh = h;
+        if (turn !== '0') { fw = fh = even(Math.hypot(w, h) + 2); extra += `${flat && +see === 1 ? ',format=yuva420p' : ''},rotate=a='(${turn})*PI/180':c=black@0:ow=${fw}:oh=${fh}`; }
+        if (size !== '1') extra += `,scale=w='max(2,trunc(${fw}*(${size})/2)*2)':h='max(2,trunc(${fh}*(${size})/2)*2)':eval=frame`;
         x = `${X}+(${Edit.expression(c, 'x', when)})*${W}+(${w}-overlay_w)/2`; y = `${Y}+(${Edit.expression(c, 'y', when)})*${H}+(${h}-overlay_h)/2`;
       }
       // Frames keep their own time: moving the first one to the cut would shift the picture by up to a frame.
-      if (!c.hide) f.push(`[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${o.fps}:start_time=${s},${gradeFilter(c)}${fit},setsar=1${extra}[${id}]`);
-      const cut = `between(mod(t+${scene.at},12),${8 - (c.z - 1) * 4 % 8},${11.9 - (c.z - 1) * 4 % 8})`;
+      if (!c.hide) f.push(`[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${fps}:start_time=${s},${gradeFilter(c)}${fit},setsar=1${extra}[${id}]`);
+      const cut = `between(mod(${rev ? `${scene.at + scene.len}-t/${pace}` : `${scene.at}+t/${pace}`},12),${8 - (c.z - 1) * 4 % 8},${11.9 - (c.z - 1) * 4 % 8})`;
       if (!c.hide) f.push(`[${last}][${id}]overlay=x='${x}':y='${y}':eof_action=pass:enable='between(t,${s},${e})${c.cut ? `*${cut}` : ''}'[${S}v${++shown}]`);
       if (!c.hide) last = `${S}v${shown}`;
       if (!heard(c)) return;
@@ -181,13 +234,26 @@ function exportArgs(clips, o) {
       const shift = c.shift || 0, a0 = Math.max(0, c.in - shift), a1 = Math.min(c.dur ?? Infinity, c.out - shift);
       if (a1 - a0 < .01) return;
       const [src, gone] = Math.abs(shift) > 1 ? open(c.path, a0) : [at, skip], span_ = (a1 - a0) * rate(c);
-      let a = `[${src}:a]atrim=${a0 - gone}:${a1 - gone},asetpts=PTS-STARTPTS,${BOTH(c.ear)}${rate(c) === 1 ? '' : `,atempo=${1 / rate(c)}`},volume=${c.vol / 100}`;
+      let a = `[${src}:a]atrim=${a0 - gone}:${a1 - gone},asetpts=PTS-STARTPTS,${BOTH(c.ear)}${soundFilter(c)}${rate(c) === 1 ? '' : `,atempo=${1 / rate(c)}`},volume=${c.vol / 100}`;
+      // The volume points lie on the picture; second 0 of this sound is second a0 + shift of the file.
+      if (c.env?.length) a += `,volume='${Edit.expression({ keys: { e: c.env } }, 'e', t => (t - a0 - shift) * rate(c))}':eval=frame`;
       if (c.fi > 0) a += `,afade=t=in:d=${c.fi}`;
       if (c.fo > 0) a += `,afade=t=out:st=${Math.max(0, span_ - c.fo)}:d=${c.fo}`;
       f.push(`${a},adelay=${Math.round((s + (a0 + shift - c.in) * rate(c)) * 1000)}:all=1[${id}a]`); audio.push(`[${id}a]`);
     });
-    f.push(`[${last}]fps=${o.fps},format=yuv420p,settb=AVTB[${S}v]`);
-    if (loud) f.push(audio.length ? `${audio.join('')}amix=inputs=${audio.length}:normalize=0:duration=longest,aformat=channel_layouts=stereo,apad=whole_dur=${len},atrim=0:${len}[${S}a]` : `anullsrc=r=48000:cl=stereo:d=${len}[${S}a]`);
+    const bend = v1 - v0, clockOf = normal ? '' : Math.abs(bend) < 1e-6 ? `setpts=PTS/${v0},` : `setpts='(sqrt(${v0 * v0}+${2 * bend / scene.len}*PTS*TB)-${v0})*${scene.len / bend}/TB',`;
+    f.push(`[${last}]${rev ? 'format=yuv420p,reverse,' : ''}${normal ? '' : 'settb=AVTB,'}${clockOf}fps=${o.fps},tpad=stop_mode=clone:stop_duration=1,trim=end=${(scene.len - .2 / o.fps).toFixed(5)},format=yuv420p,settb=AVTB[${S}v]`);
+    // Speed of the sound: a filter goes down to half speed, so slow motion takes several. A ramp is followed in small steps.
+    const low = Math.min(v0, v1), n = low >= .5 ? 1 : low >= .25 ? 2 : 4, steps = [];
+    if (bend) for (let u = 0; u < scene.len; u += .1) for (let i = 0; i < n; i++) steps.push(`${(v0 * u + bend * u * u / 2 / scene.len).toFixed(3)} atempo@${S}${i} tempo ${(Edit.paceAt(scene, Math.min(scene.len, u + .05)) ** (1 / n)).toFixed(4)}`);
+    const tempo = (rev ? ',areverse' : '') + (normal ? '' : `${bend ? `,asendcmd=c='${steps.join(';')}'` : ''}${Array.from({ length: n }, (_, i) => `,atempo@${S}${i}=${(v0 ** (1 / n)).toFixed(6)}`).join('')},apad=whole_dur=${scene.len},atrim=0:${scene.len}`);
+    if (loud) f.push(audio.length ? `${audio.join('')}amix=inputs=${audio.length}:normalize=0:duration=longest,aformat=channel_layouts=stereo,apad=whole_dur=${len},atrim=0:${len}${tempo}[${S}a]` : `anullsrc=r=48000:cl=stereo:d=${scene.len}[${S}a]`);
+  }
+  scenes.forEach((scene, n) => {
+    const all = portions(scene, o); if (all.length === 1) return render(all[0], `s${n}`);
+    all.forEach((p, i) => render(p, `s${n}p${i}`));
+    f.push(`${all.map((_, i) => `[s${n}p${i}v]`).join('')}concat=n=${all.length},fps=${o.fps},settb=AVTB[s${n}v]`);
+    if (loud) f.push(`${all.map((_, i) => `[s${n}p${i}a]`).join('')}concat=n=${all.length}:v=0:a=1[s${n}a]`);
   });
   // One scene after the other, with or without a transition.
   let last = 's0v', sound = 's0a';
@@ -197,14 +263,14 @@ function exportArgs(clips, o) {
     if (loud) { f.push(s.tr ? `[${sound}][s${n}a]acrossfade=d=${s.d}[y${n}]` : `[${sound}][s${n}a]concat=n=2:v=0:a=1[y${n}]`); sound = `y${n}`; }
   });
   // Music lies on the clock of the finished video, over the sound of the clips.
-  const songs = type === 'gif' ? [] : (o.songs || []).filter(s => s.vol > 0 && s.start < dur && s.out - s.in > .05), audible = loud || songs.length > 0;
+  const songs = type === 'gif' ? [] : (o.songs || []).filter(s => s.vol > 0 && !silent(s, clips, o.songs) && s.start < dur && s.out - s.in > .05), audible = loud || songs.length > 0;
   if (songs.length) {
-    f.push(loud ? `[${sound}]apad=whole_dur=${dur}[m]` : `anullsrc=r=48000:cl=stereo:d=${dur}[m]`);
+    f.push(loud ? `[${sound}]apad[m]` : `anullsrc=r=48000:cl=stereo[m]`);
     songs.forEach((s, i) => {
       const [at, skip] = open(s.path, s.in), len = Math.min(s.out - s.in, dur - s.start), full = s.out - s.in;
       f.push(`[${at}:a]atrim=${s.in - skip}:${s.in - skip + len},asetpts=PTS-STARTPTS,${s.ear === 'L' || s.ear === 'R' ? BOTH(s.ear) : STEREO},volume=${s.vol / 100}${s.fi > 0 ? `,afade=t=in:d=${s.fi}` : ''}${s.fo > 0 && full - s.fo < len ? `,afade=t=out:st=${Math.max(0, full - s.fo)}:d=${s.fo}` : ''},adelay=${Math.round(s.start * 1000)}:all=1[m${i}]`);
     });
-    f.push(`[m]${songs.map((_, i) => `[m${i}]`).join('')}amix=inputs=${songs.length + 1}:normalize=0:duration=first[mm]`); sound = 'mm';
+    f.push(`[m]${songs.map((_, i) => `[m${i}]`).join('')}amix=inputs=${songs.length + 1}:normalize=0:duration=first,atrim=0:${dur}[mm]`); sound = 'mm';
   }
   // Sponsor layers: transparent frames drawn by the interface, listed in ffconcat files.
   const base = inputs;
@@ -237,4 +303,4 @@ function exportArgs(clips, o) {
   args.push(o.out);
   return { args, dur };
 }
-if (typeof module !== 'undefined') module.exports = { MINE, LAYOUTS, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
+if (typeof module !== 'undefined') module.exports = { autoGrade, PICTURE, SOUND, panOf, silent, MINE, LAYOUTS, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };

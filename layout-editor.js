@@ -16,8 +16,11 @@ const MyLayouts = (() => {
     if (old) for (const [r, b] of Object.entries(old.boxes)) start[r] = { ...b };
     else { const now = clips.length ? clips : [{ role: 'Action cam', main: true }, { role: 'Handcam' }]; if (!clips.length) layout(now, 'side', upright); for (const c of now) if (ROLES[c.role] && !c.hide) start[c.role] ??= { x: c.x, y: c.y, w: c.w, h: c.h, z: c.z, fit: c.fit || 'cover' }; }
     if (!Object.keys(start).length) start['Action cam'] = { x: 0, y: 0, w: 1, h: 1, z: 0, fit: 'cover' };
+    // Logos, images and texts of the layout. They always lie on top of the videos, as in the finished video.
+    const EXTRA = { logo: 'Logo', image: 'Image', text: 'Text' }, pageShape = () => upright ? 9 / 16 : 16 / 9, ratioOf = b => { const p = SponsorUI.face(b); return p ? (p.naturalWidth || p.width) / (p.naturalHeight || p.height) : 1; };
+    let count = 0; for (const e of old?.extras || []) start[`+${++count}`] = { ...e, ...(e.text && { text: { ...e.text } }), z: 1000 + count };
     d.innerHTML = `<h2></h2><div class="work"><div class="hold"><div class="page"></div></div><div class="side"><input type="text" maxlength="40" placeholder="Name of the layout" aria-label="Name of the layout"><select data-f aria-label="Video format"><option value="tall">Portrait 9:16</option><option value="wide">Landscape 16:9</option></select><hr>
-      ${Object.entries(ROLES).map(([r, [n]]) => `<label><input type="checkbox" data-r="${r}">${n}</label>`).join('')}<hr><button data-a="front">Bring to front</button><button data-a="full">Fill the screen</button><label><input type="checkbox" data-a="fit">Fill frame</label><p class="hint">Drag to move, pull the corners to resize. Hold Alt to turn off snapping.</p></div></div>
+      ${Object.entries(ROLES).map(([r, [n]]) => `<label><input type="checkbox" data-r="${r}">${n}</label>`).join('')}<hr><div class="also">${Object.entries(EXTRA).map(([k, n]) => `<button data-x="${k}">+ ${n}</button>`).join('')}</div><div class="about"></div><hr><button data-a="front">Bring to front</button><button data-a="full">Fill the screen</button><label><input type="checkbox" data-a="fit">Fill frame</label><p class="hint">Drag to move, pull the corners to resize. Hold Alt to turn off snapping.</p></div></div>
       <div class="buttons"><button data-a="no">Cancel</button><button data-a="ok" class="primary">Save layout</button></div>`;
     d.querySelector('h2').textContent = old ? 'Edit layout' : 'New layout';
     const page = d.querySelector('.page'), name = d.querySelector('input[type=text]'), form = d.querySelector('[data-f]'); name.value = old?.name || ''; form.value = upright ? 'tall' : 'wide';
@@ -25,12 +28,43 @@ const MyLayouts = (() => {
     function draw() {
       page.classList.toggle('wide', !upright);
       if (!start[on]) on = Object.keys(start)[0];
-      page.replaceChildren(...Object.entries(start).sort((a, b) => a[1].z - b[1].z).map(([r, b]) => {
-        const e = document.createElement('div'); e.className = `lb${r === on ? ' on' : ''}`; e.textContent = ROLES[r][0]; e.append(...['nw', 'ne', 'sw', 'se'].map(k => Object.assign(document.createElement('i'), { className: k })));
+      about(); page.replaceChildren(...Object.entries(start).sort((a, b) => a[1].z - b[1].z).map(([r, b]) => {
+        const e = document.createElement('div'), extra = !ROLES[r]; e.className = `lb${r === on ? ' on' : ''}${extra ? ' extra' : ''}`;
+        if (extra) {
+          const pic = SponsorUI.face(b), c = document.createElement('canvas'); if (pic) { const w = pic.naturalWidth || pic.width, h = pic.naturalHeight || pic.height, k = Math.min(1, 480 / Math.max(w, h)); c.width = Math.max(1, w * k); c.height = Math.max(1, h * k); c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height); } else e.textContent = EXTRA[b.kind];
+          e.append(...['nw', 'ne', 'sw', 'se'].map(k => Object.assign(document.createElement('i'), { className: k })));
+          Object.assign(e.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, backgroundImage: pic ? `url(${c.toDataURL()})` : '' }); e.onpointerdown = ev => grab(ev, r); return e;
+        }
+        e.textContent = ROLES[r][0]; e.append(...['nw', 'ne', 'sw', 'se'].map(k => Object.assign(document.createElement('i'), { className: k })));
         Object.assign(e.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, backgroundColor: pics[r] ? '#000' : ROLES[r][1], backgroundImage: pics[r], backgroundSize: b.fit === 'cover' ? 'cover' : 'contain', backgroundRepeat: 'no-repeat' }); e.onpointerdown = ev => grab(ev, r); return e;
       }));
       for (const i of d.querySelectorAll('[data-r]')) i.checked = !!start[i.dataset.r];
-      d.querySelector('[data-a=fit]').checked = start[on]?.fit === 'cover';
+      const fit = d.querySelector('[data-a=fit]'); fit.checked = start[on]?.fit === 'cover'; fit.disabled = !ROLES[on];
+    }
+    /** What can be set for the chosen logo, image or text. */
+    function about() {
+      const box = d.querySelector('.about'), b = start[on]; if (box.dataset.on === on && box.contains(document.activeElement)) return;
+      box.dataset.on = on; box.replaceChildren(); if (!b || ROLES[on]) return;
+      const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
+      if (b.kind === 'text') {
+        // The letters keep their size when the words change; the box grows with them.
+        const change = fn => { const was = SponsorUI.face(b); fn(); const now = SponsorUI.face(b), mid = [b.x + b.w / 2, b.y + b.h / 2]; b.w *= now.width / was.width; b.h *= now.height / was.height; const k = Math.min(1, 1 / b.w, 1 / b.h); b.w *= k; b.h *= k; b.x = Math.max(0, Math.min(1 - b.w, mid[0] - b.w / 2)); b.y = Math.max(0, Math.min(1 - b.h, mid[1] - b.h / 2)); draw(); };
+        const tick = (name, key, on_, off) => el('label', {}, el('input', { type: 'checkbox', checked: !!b.text[key], onchange: e => change(() => b.text[key] = e.target.checked ? on_ : off) }), name);
+        box.append(el('textarea', { rows: 2, value: b.text.value, ariaLabel: 'Text', oninput: e => change(() => b.text.value = e.target.value) }),
+          el('div', { className: 'row2' }, el('select', { ariaLabel: 'Font', onchange: e => change(() => b.text.font = e.target.value) }, ...SponsorUI.FONTS.map(f => new Option(f, f, false, f === b.text.font))), el('input', { type: 'color', value: b.text.color, ariaLabel: 'Color', oninput: e => change(() => b.text.color = e.target.value) })),
+          tick('Bold', 'bold', true, false), tick('Outline', 'stroke', 12, 0), tick('Background', 'box', true, false));
+      }
+      box.append(el('button', { textContent: 'Remove', onclick: () => { delete start[on]; draw(); } }));
+    }
+    function put(kind, part) {
+      const b = { kind, ...part }, k = `+${++count}`, r = ratioOf(b); b.w = kind === 'image' ? .6 : kind === 'text' ? .5 : .28; b.h = b.w * pageShape() / r;
+      const most = kind === 'image' ? .5 : .2; if (b.h > most) { b.w *= most / b.h; b.h = most; }
+      Object.assign(b, { x: (1 - b.w) / 2, y: kind === 'logo' ? .04 : (1 - b.h) / 2, z: 1000 + count }); start[k] = b; on = k; draw();
+    }
+    function offer(kind, button) {
+      if (kind === 'text') return put('text', { name: 'Text', text: { ...SponsorUI.PLAIN, value: window.tr?.(SponsorUI.PLAIN.value) || SponsorUI.PLAIN.value } });
+      const take = id => { const e = SponsorUI.shelfOf(kind).find(x => x.id === id); if (e) put(kind, { logo: e.id, name: e.name }); };
+      popMenu(Object.assign(button, { home: d }), [...SponsorUI.shelfOf(kind).slice(0, 14).map(e => [e.name, () => take(e.id)]), ...(SponsorUI.shelfOf(kind).length ? [null] : []), [kind === 'image' ? 'Add images…' : 'Add logos…', async () => { for (const id of await SponsorUI.chooseFor(kind)) take(id); }]]);
     }
     function grab(e, r) {
       const b = start[r], s = { ...b }, k = e.target.tagName === 'I' ? e.target.className : '', box = page.getBoundingClientRect(), alt = m => m?.altKey; on = r; draw(); let last = e;
@@ -46,24 +80,31 @@ const MyLayouts = (() => {
           let l = s.x, t = s.y, R = s.x + s.w, B = s.y + s.h; const c = v => Math.max(0, Math.min(1, v));
           if (k[1] === 'w') l = Math.min(R - .08, c(stick(l + dx, xs, box.width))); else R = Math.max(l + .08, c(stick(R + dx, xs, box.width)));
           if (k[0] === 'n') t = Math.min(B - .05, c(stick(t + dy, ys, box.height))); else B = Math.max(t + .05, c(stick(B + dy, ys, box.height)));
+          if (!ROLES[r]) { // keeps its shape; the corner across stays where it is
+            const q = pageShape() / ratioOf(b), w = Math.min(Math.max(R - l, .04), (k[0] === 'n' ? B : 1 - t) / q, k[1] === 'w' ? R : 1 - l), h = w * q;
+            if (k[1] === 'w') l = R - w; else R = l + w; if (k[0] === 'n') t = B - h; else B = t + h;
+          }
           Object.assign(b, { x: l, y: t, w: R - l, h: B - t });
         }
         draw();
       }, () => removeEventListener('pointermove', watch, true));
     }
-    const top = () => Math.max(-1, ...Object.values(start).map(b => b.z)) + 1;
+    const videos = () => Object.keys(start).filter(k => ROLES[k]), top = () => ROLES[on] ? Math.max(-1, ...videos().map(k => start[k].z)) + 1 : 1000 + ++count;
     d.onchange = e => {
-      const r = e.target.dataset.r; if (e.target === form) upright = form.value === 'tall';
-      if (r) { if (e.target.checked) { start[r] = { x: .55, y: .62, w: .4, h: upright ? .2 : .32, z: top(), fit: 'cover' }; on = r; } else if (Object.keys(start).length > 1) delete start[r]; }
+      const r = e.target.dataset.r; if (e.target === form) { upright = form.value === 'tall'; for (const b of Object.values(start)) if (b.kind) { b.h = b.w * pageShape() / ratioOf(b); const k = Math.min(1, 1 / b.h); b.w *= k; b.h *= k; b.x = Math.min(b.x, 1 - b.w); b.y = Math.min(b.y, 1 - b.h); } }
+      if (r) { if (e.target.checked) { on = r; start[r] = { x: .55, y: .62, w: .4, h: upright ? .2 : .32, z: Math.max(-1, ...videos().map(k => start[k].z)) + 1, fit: 'cover' }; } else if (videos().length > 1) delete start[r]; }
+      if (e.target.closest('.about')) return;
       if (e.target.dataset.a === 'fit') start[on].fit = e.target.checked ? 'cover' : 'contain'; draw();
     };
     d.onclick = e => {
-      const a = e.target.dataset.a;
-      if (a === 'front') start[on].z = top(); if (a === 'full') Object.assign(start[on], { x: 0, y: 0, w: 1, h: 1 }); if (a === 'front' || a === 'full') draw();
+      const a = e.target.dataset.a; if (e.target.dataset.x) return offer(e.target.dataset.x, e.target);
+      if (a === 'front') start[on].z = top();
+      if (a === 'full') { const b = start[on]; if (ROLES[on]) Object.assign(b, { x: 0, y: 0, w: 1, h: 1 }); else { const q = pageShape() / ratioOf(b), w = Math.min(1, 1 / q); Object.assign(b, { w, h: w * q, x: (1 - w) / 2, y: (1 - w * q) / 2 }); } } if (a === 'front' || a === 'full') draw();
       if (a === 'no') d.close();
       if (a === 'ok') {
-        const key = id || `my:${Math.random().toString(36).slice(2, 9)}`, n = v => +v.toFixed(4); Object.keys(start).sort((p, q) => start[p].z - start[q].z).forEach((r, i) => start[r].z = i);
-        MINE[key] = { name: name.value.trim() || `${window.tr?.('My layout') || 'My layout'} ${Object.keys(MINE).length + (id ? 0 : 1)}`, tall: upright, boxes: Object.fromEntries(Object.entries(start).map(([r, b]) => [r, { x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), z: b.z, fit: b.fit }])) };
+        const key = id || `my:${Math.random().toString(36).slice(2, 9)}`, n = v => +v.toFixed(4); videos().sort((p, q) => start[p].z - start[q].z).forEach((r, i) => start[r].z = i);
+        const extras = Object.values(start).filter(b => b.kind).sort((p, q) => p.z - q.z).map(({ kind, logo, name, text, x, y, w, h }) => ({ kind, logo, name, ...(text && { text }), x: n(x), y: n(y), w: n(w), h: n(h) }));
+        MINE[key] = { name: name.value.trim() || `${window.tr?.('My layout') || 'My layout'} ${Object.keys(MINE).length + (id ? 0 : 1)}`, tall: upright, ...(extras.length && { extras }), boxes: Object.fromEntries(videos().map(r => [r, start[r]]).map(([r, b]) => [r, { x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), z: b.z, fit: b.fit }])) };
         option(key); keep(); d.close(); use(key); say('Layout saved.');
       }
     };
