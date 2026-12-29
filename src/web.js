@@ -215,7 +215,7 @@ if (!window.require) (() => {
     'project-target': async name => { const n = await askText('Save project as', name); return n && projectFile(n); },
     'save-path': async (_, type = 'mp4') => `fpv-edit.${type}`,
     'show-file': async () => {},
-    'update-install': async () => Android.installUpdate(),
+    'update-install': async () => { Android.installUpdate(); return 'browser'; },
     cancel: async () => WebExport.cancel(),
     export: async (clips, o) => job(() => WebExport.run(clips, o)),
     sync: async list => job(() => WebMedia.sync(list)),
@@ -241,7 +241,7 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, os: { tmpdir: () => '/tmp' }
+    fs, path, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '__VERSION__' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
   window.Web = { files, load, register, handlers, fs, cjs, recall, remember, visible, alive, sleeps: () => sleeps };

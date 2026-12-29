@@ -27,25 +27,39 @@ app.on('window-all-closed', () => app.quit());
 // Updates come from the GitHub releases. Windows and Linux fetch and install them; macOS only allows that for apps signed by
 // Apple, so there the download page of the new version opens.
 const REPO = 'The-wildCoder/Quad-Sync';
-let update = null;
+let update = null, stopUpdate = null;
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 async function checkUpdate(tell) {
   if (process.platform === 'darwin') {
     const r = await (await fetch(`https://api.github.com/repos/${REPO}/releases/latest`)).json(), version = r.tag_name?.replace(/^v/, '');
     const file = r.assets?.find(a => a.name.endsWith(`mac-${process.arch}.dmg`));
-    if (version && file && newer(version, app.getVersion())) { update = () => shell.openExternal(file.browser_download_url); tell(version); }
+    if (version && file && newer(version, app.getVersion())) { update = async () => { await shell.openExternal(file.browser_download_url); return 'browser'; }; tell(version); }
     return;
   }
-  const { autoUpdater } = require('electron-updater');
+  const { autoUpdater, CancellationToken } = require('electron-updater');
+  autoUpdater.autoDownload = false; // the window asks first and then shows how far it is
   autoUpdater.on('error', () => {}); // offline, or the release is still being built
-  autoUpdater.on('update-downloaded', i => { update = () => autoUpdater.quitAndInstall(true, true); tell(i.version); });
+  autoUpdater.on('update-available', i => {
+    update = async ev => {
+      const show = p => ev.sender.isDestroyed() || ev.sender.send('update-progress', p);
+      stopUpdate = new CancellationToken();
+      const step = p => show({ share: p.percent / 100, done: p.transferred, total: p.total });
+      autoUpdater.on('download-progress', step);
+      try { await autoUpdater.downloadUpdate(stopUpdate); } finally { autoUpdater.off('download-progress', step); }
+      show({ installing: true });
+      // On Windows the installer shows its own bar (scripts/installer.nsh) and opens the app again.
+      setTimeout(() => autoUpdater.quitAndInstall(process.platform !== 'win32', true), 2500);
+    };
+    tell(i.version);
+  });
   await autoUpdater.checkForUpdates();
 }
 app.whenReady().then(() => {
   const win = BrowserWindow.getAllWindows()[0];
   if (app.isPackaged) win.webContents.once('did-finish-load', () => checkUpdate(v => win.isDestroyed() || win.webContents.send('update-ready', v)).catch(() => {}));
 });
-ipcMain.handle('update-install', () => update?.());
+ipcMain.handle('update-install', ev => update?.(ev));
+ipcMain.handle('update-cancel', () => stopUpdate?.cancel());
 
 // The installed app lives inside a read-only archive, so its logo folder is in the user's data folder.
 const logoDir = path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'sponsor-logos');

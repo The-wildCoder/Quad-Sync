@@ -51,16 +51,44 @@ $('#exportDialog').onchange = e => {
   if (e.target.id === 'quality') { if (e.target.value) $('#mbps').value = e.target.value; else $('#exportDialog details').open = true; } else exportFields();
   localStorage.setItem('export', JSON.stringify(Object.fromEntries(EXPORT.map(k => [k, $('#' + k).value]))));
 };
+// The full version number, so it is plain to see whether an update has arrived.
+const VERSION = require('../package.json').version;
+document.querySelectorAll('[data-version]').forEach(e => e.textContent = `v${VERSION}`);
+{
+  const last = localStorage.getItem('version'); localStorage.setItem('version', VERSION);
+  if (last && last !== VERSION) setTimeout(() => say(`Updated to version ${VERSION}.`), 1200);
+}
 // A newer version was found (main.js, or the Android app). Asked only when nothing else is going on.
+let updateStep = null;
+ipc.on('update-progress', (_, p) => updateStep?.(p));
 ipc.on('update-ready', async (_, version) => {
   while (busy || playing || document.querySelector('dialog[open]:not(#start)')) await new Promise(r => setTimeout(r, 2000));
-  const d = document.createElement('dialog');
-  d.innerHTML = '<h2>Update available</h2><p></p><div class="buttons"><button>Later</button><button class="primary">Update now</button></div>';
-  d.querySelector('p').textContent = `Quad Sync ${version} is ready.`;
-  const [later, now] = d.querySelectorAll('button');
-  later.onclick = () => d.close();
-  now.onclick = () => guard(async () => { d.close(); await saveNow(); say('Getting the update…'); await ipc.invoke('update-install'); });
-  d.onclose = () => Motion.leave(d); document.body.append(d); d.showModal();
+  const d = document.createElement('dialog'), mb = b => (b / 1e6).toFixed(0); let running = false, stopped = false;
+  d.className = 'bigwork';
+  d.innerHTML = '<h2>Update available</h2><div class="pill" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><i></i><b>0%</b></div><p role="status"></p><div class="buttons"><button>Later</button><button class="primary">Update now</button></div>';
+  const [later, now] = d.querySelectorAll('button'), title = d.querySelector('h2'), pill = d.querySelector('.pill'), note = d.querySelector('p');
+  note.textContent = `You have version ${VERSION}. Version ${version} is ready.`;
+  const bar = share => { const n = Math.floor(share * 100); d.style.setProperty('--p', share); pill.setAttribute('aria-valuenow', n); pill.querySelector('b').textContent = `${n}%`; };
+  updateStep = p => {
+    if (p.installing) { bar(1); title.textContent = 'Installing the update'; note.textContent = 'Quad Sync closes now and opens again by itself.'; later.hidden = true; return; }
+    bar(p.share); note.textContent = `${mb(p.done)} of ${mb(p.total)} MB`;
+  };
+  later.onclick = () => { if (!running) return d.close(); stopped = true; ipc.invoke('update-cancel'); };
+  d.oncancel = e => { if (running) e.preventDefault(); };
+  now.onclick = async () => {
+    running = busy = true; stopped = false; now.hidden = true; later.textContent = 'Cancel'; pill.hidden = false; bar(0);
+    title.textContent = 'Downloading the update'; note.textContent = 'Connecting…';
+    try {
+      await saveNow();
+      if (await ipc.invoke('update-install') !== 'browser') return; // the app closes in a moment
+      pill.hidden = true; title.textContent = 'Download opened in your browser'; note.textContent = 'When it is finished, open the file to install the update.'; later.textContent = 'Close';
+    } catch {
+      pill.hidden = true; now.hidden = false; later.textContent = 'Later'; title.textContent = 'Update available';
+      note.textContent = stopped ? `You have version ${VERSION}. Version ${version} is ready.` : 'The update could not be loaded.'; now.textContent = stopped ? 'Update now' : 'Try again';
+    }
+    running = busy = false;
+  };
+  d.onclose = () => { updateStep = null; Motion.leave(d); }; document.body.append(d); d.showModal();
 });
 window.exported = file => {
   if (window.webVersion) return WebExport.offer(); // phones save or share through a button

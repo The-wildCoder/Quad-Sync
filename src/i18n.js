@@ -301,11 +301,19 @@ Drag to make this piece longer or shorter.|Ziehen macht das Stück länger oder 
 You can minimize this. It keeps running in the background, and if your phone pauses it, it continues when you come back.|Du kannst das minimieren. Es läuft im Hintergrund weiter, und falls dein Handy es pausiert, geht es weiter, sobald du zurückkommst.|Puedes minimizarlo. Sigue funcionando en segundo plano y, si tu teléfono lo pausa, continúa cuando vuelvas.|Tu peux réduire la fenêtre. Le travail continue en arrière-plan et, si ton téléphone le met en pause, il reprend à ton retour.
 Want it faster?|Soll es schneller gehen?|¿Lo quieres más rápido?|Tu veux aller plus vite ?
 Download the live version on GitHub|Lade die Live-Version auf GitHub herunter|Descarga la versión en vivo en GitHub|Télécharge la version live sur GitHub
+You have version {}. Version {} is ready.|Du hast Version {}. Version {} ist bereit.|Tienes la versión {}. La versión {} está lista.|Tu as la version {}. La version {} est prête.
+Downloading the update|Update wird geladen|Descargando la actualización|Téléchargement de la mise à jour
+{} of {} MB|{} von {} MB|{} de {} MB|{} sur {} Mo
+Connecting…|Verbinde…|Conectando…|Connexion…
+Installing the update|Update wird installiert|Instalando la actualización|Installation de la mise à jour
+Quad Sync closes now and opens again by itself.|Quad Sync schließt sich jetzt und öffnet sich von selbst wieder.|Quad Sync se cierra ahora y se vuelve a abrir solo.|Quad Sync se ferme maintenant et se rouvre tout seul.
+Download opened in your browser|Download im Browser geöffnet|Descarga abierta en el navegador|Téléchargement ouvert dans le navigateur
+When it is finished, open the file to install the update.|Öffne die Datei, wenn sie fertig geladen ist, um das Update zu installieren.|Cuando termine, abre el archivo para instalar la actualización.|Une fois terminé, ouvre le fichier pour installer la mise à jour.
+Updated to version {}.|Auf Version {} aktualisiert.|Actualizado a la versión {}.|Mis à jour vers la version {}.
+Try again|Erneut versuchen|Intentar de nuevo|Réessayer
 Update available|Update verfügbar|Actualización disponible|Mise à jour disponible
-Quad Sync {} is ready.|Quad Sync {} ist bereit.|Quad Sync {} está lista.|Quad Sync {} est prête.
 Update now|Jetzt aktualisieren|Actualizar ahora|Mettre à jour
 Later|Später|Más tarde|Plus tard
-Getting the update…|Update wird geladen…|Descargando la actualización…|Téléchargement de la mise à jour…
 The update could not be loaded.|Das Update konnte nicht geladen werden.|No se pudo descargar la actualización.|Impossible de télécharger la mise à jour.
 Same as device|Wie das Gerät|Igual que el dispositivo|Comme l’appareil
 Appearance|Aussehen|Apariencia|Apparence
