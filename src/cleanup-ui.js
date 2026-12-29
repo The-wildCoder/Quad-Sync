@@ -9,6 +9,54 @@ window.CleanUI = (() => {
   const covers = c => c.clean && c.clean.from <= c.in + .05 && c.clean.to >= c.out - .05, fail = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const comparing = c => compare && !busy && Panes.now() === 'cleanup' && c === current();
 
+  /**
+   * Before and after come from two players that never run in step to the frame. So their pictures are collected with the time
+   * they carry, and only two pictures of the very same moment are shown, both in one go.
+   */
+  function pairing(box) {
+    const taps = [], sheets = [el('canvas'), el('canvas')], KEEP = 24; box.append(...sheets); let shown = null;
+    const tap = (v, base) => {
+      const t = { v, base, ring: [], off: false };
+      const take = (now, { mediaTime }) => {
+        if (t.off) return;
+        const old = t.ring.length < KEEP ? null : t.ring.shift(), pic = old?.pic || el('canvas'); // pictures are used again and again
+        if (pic.width !== v.videoWidth || pic.height !== v.videoHeight) { pic.width = v.videoWidth; pic.height = v.videoHeight; }
+        // The player may already be one picture further than the time it was called with: the frame itself knows better.
+        let frame = null; try { frame = new VideoFrame(v); } catch {} // not everywhere
+        const own = frame ? frame.timestamp / 1e6 : NaN, at = Math.abs(own - mediaTime) < .5 ? own : mediaTime;
+        pic.getContext('2d').drawImage(frame || v, 0, 0); frame?.close(); t.ring.push({ t: at + base, pic });
+        match(); v.requestVideoFrameCallback(take);
+      };
+      v.requestVideoFrameCallback(take); return t;
+    };
+    let half = 1 / 60;
+    function match() {
+      const [a, b] = taps; if (!a || !b) return;
+      const quiet = a.v.paused && !a.v.seeking;
+      for (const q of [...b.ring].reverse()) {
+        const at = a.ring.filter(p => p.t <= q.t + half).sort((x, y) => y.t - x.t)[0]; if (!at) continue;
+        // Players leave out pictures under load. Then the last pair stays until both have the same one again. A paused original
+        // that has no picture at this moment (a gap in the recording) shows the one before it.
+        if (q.t - at.t > half && !quiet) continue;
+        if (shown && shown[0] === at.t && shown[1] === q.t) return;
+        [at, q].forEach((p, i) => { const s = sheets[i]; if (s.width !== p.pic.width || s.height !== p.pic.height) { s.width = p.pic.width; s.height = p.pic.height; } s.getContext('2d').drawImage(p.pic, 0, 0); });
+        shown = [at.t, q.t]; return;
+      }
+    }
+    return {
+      sheets, get shown() { return shown; },
+      /** The time of the original's picture on screen: the other player has to go exactly there while paused. */
+      get at() { return taps[0]?.ring.at(-1)?.t; },
+      run(a, aBase, b, bBase, fps) {
+        half = .5 / (fps || 30);
+        if (taps[0]?.v === a && taps[1]?.v === b && taps[0].base === aBase && taps[1].base === bBase) return;
+        this.stop(); taps.push(tap(a, aBase), tap(b, bBase));
+        // A paused player hands out no new picture by itself.
+        for (const v of [a, b]) if (v.paused && v.readyState > 1 && !v.seeking) v.currentTime += 1e-4;
+      },
+      stop() { for (const t of taps.splice(0)) t.off = true; shown = null; }
+    };
+  }
   function layer(c) {
     let p = parts.get(c); if (p && p.box.parentNode === c.el) return p;
     const sheet = () => { const v = el('video', { muted: true, preload: 'auto' }), still = el('canvas', { hidden: true }); return { v, still, box: el('div', { className: 'cleaned', hidden: true }, v, still), at: null }; }, under = sheet(), top = sheet();
@@ -16,15 +64,16 @@ window.CleanUI = (() => {
     const put = x => { split = Math.max(0, Math.min(1, x)); };
     wipe.onpointerdown = e => { e.stopPropagation(); const r = c.el.getBoundingClientRect(), go = x => put((x - r.left) / r.width), x0 = e.clientX; go(x0); drag(e, dx => go(x0 + dx)); wipe.focus(); };
     wipe.onkeydown = e => { const d = { ArrowLeft: -.02, ArrowRight: .02 }[e.key]; if (d) { put(split + d); e.preventDefault(); e.stopPropagation(); } };
-    c.el.querySelector('.grip').before(under.box, top.box, wipe); p = { ...top, under, wipe }; parts.set(c, p); return p;
+    const both = el('div', { className: 'cleaned', hidden: true });
+    c.el.querySelector('.grip').before(under.box, top.box, both, wipe); p = { ...top, under, wipe, both, pair: pairing(both) }; parts.set(c, p); return p;
   }
   /** Puts the clean file s, or a single tried picture, on its sheet; answers if there is something to see. */
-  function lay(p, s, c, local, on) {
-    const src = s ? pathToFileURL(s.path).href : '', t = s ? local - s.from : 0, here = on && s && t >= 0 && local < s.to;
+  function lay(p, s, c, local, on, exact) {
+    const src = s ? pathToFileURL(s.path).href : '', t = s ? (exact ?? local) - s.from : 0, here = on && s && t >= 0 && local < s.to;
     if (p.src !== src) { p.src = src; if (src) p.v.src = src; else p.v.removeAttribute('src'); }
     if (p.at !== null && (playing || Math.abs(p.at - local) > .001)) { p.at = null; p.still.hidden = true; }
     const video = !!here && p.v.readyState > 1;
-    if (here && p.v.readyState) { if (Math.abs(p.v.currentTime - t) > (playing ? .15 : .01) && !p.v.seeking) p.v.currentTime = t; follow(p.v, t, c); if (playing && !c.back && p.v.paused) p.v.play().catch(() => {}); }
+    if (here && p.v.readyState) { if (Math.abs(p.v.currentTime - t) > (playing ? .15 : exact === undefined ? .01 : .002) && !p.v.seeking) p.v.currentTime = t; follow(p.v, t, c); if (playing && !c.back && p.v.paused) p.v.play().catch(() => {}); }
     if (!(playing && video && !c.back) && !p.v.paused) p.v.pause();
     p.v.hidden = !video;
     for (const e of [p.v, p.still]) { e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
@@ -34,8 +83,16 @@ window.CleanUI = (() => {
   /** Called for every frame of the preview, after the original has been placed. */
   function tick(c, local, on) {
     if (!c.clean && !parts.has(c)) return;
-    const p = layer(c), s = c.clean, seen = lay(p, s, c, local, on && s?.on), wipe = seen && comparing(c), two = wipe && against && both(c);
-    p.under.box.hidden = !(lay(p.under, two && s?.specks ? s.other : null, c, local, on) && two);
+    const p = layer(c), s = c.clean, wish_ = comparing(c) && !!s?.on && on, two = wish_ && against && both(c), half = .5 / (c.fps || 30);
+    // While paused the clean file goes to the middle of exactly the picture the original shows.
+    const exact = wish_ && !playing && p.pair.at !== undefined && Math.abs(p.pair.at - local) < 3 * half && !two ? p.pair.at + half : wish_ && !playing ? (Math.floor(local * (c.fps || 30) + .01) + .5) * 2 * half : undefined;
+    const seen = lay(p, s, c, local, on && s?.on, exact), wipe = seen && comparing(c);
+    p.under.box.hidden = !(lay(p.under, two && s?.specks ? s.other : null, c, local, on, exact) && two);
+    const pairs = wipe && p.at === null && !p.v.hidden && p.v.requestVideoFrameCallback && (!two || !p.under.v.hidden);
+    if (pairs) p.pair.run(two ? p.under.v : c.v, two ? s.other.from : 0, p.v, s.from, c.fps); else p.pair.stop();
+    p.both.hidden = !(pairs && p.pair.shown);
+    if (pairs) for (const e of p.pair.sheets) { e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
+    p.pair.sheets[1].style.clipPath = `inset(0 0 0 ${split * 100}%)`;
     p.box.hidden = !seen; p.wipe.hidden = !wipe;
     p.box.style.clipPath = wipe ? `inset(0 0 0 ${split * 100}%)` : ''; p.wipe.style.left = `${split * 100}%`; p.wipe.ariaValueNow = Math.round(split * 100);
   }
@@ -56,16 +113,21 @@ window.CleanUI = (() => {
     try { auto = await measure(c); } catch (e) { return say(`${c.name}: ${fail(e)}`, true); }
     if (c.clean !== s || !clips.includes(c) || document.querySelector('dialog[open]')) return;
     const d = el('dialog', { className: 'colorask' }), sides = [[c.graded || colors(c), 'Without automatic colors', null], [auto, 'With automatic colors', auto]].map(([look, text, value], i) => {
-      const v = el('video', { muted: true, loop: true, preload: 'auto', src: pathToFileURL(s.path).href }), shown = { ...PICTURE, v, ...look };
+      const v = el('canvas', { width: 640, height: 480 }), shown = { ...PICTURE, v, ...look }; // applyGrade puts the colours on this canvas
       applyGrade(shown); return { v, shown, box: el('button', { ariaPressed: String(!!c.graded === !!i), onclick: () => { d.close(); paint(c, value); } }, v, el('b', { textContent: text })) };
     });
-    const [a, b] = sides.map(x => x.v), seek = el('input', { type: 'range', min: 0, max: s.to - s.from, step: .01, value: 0, ariaLabel: 'Position', oninput: () => { a.currentTime = b.currentTime = +seek.value; } });
-    const play = el('button', { textContent: 'Pause', onclick: () => { const go = a.paused; play.textContent = go ? 'Pause' : 'Play'; for (const v of [a, b]) go ? v.play().catch(() => {}) : v.pause(); } });
-    a.ontimeupdate = () => { seek.value = a.currentTime; if (Math.abs(a.currentTime - b.currentTime) > .1 && !b.seeking) b.currentTime = a.currentTime; };
+    // One player for both sides, so they always show the same picture.
+    const film = el('video', { muted: true, loop: true, preload: 'auto', playsInline: true, src: pathToFileURL(s.path).href }); film.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;pointer-events:none';
+    const both_ = () => { for (const { v } of sides) { if (v.width !== film.videoWidth) { v.width = film.videoWidth; v.height = film.videoHeight; } v.getContext('2d').drawImage(film, 0, 0); } };
+    const each = () => { if (!film.isConnected) return; both_(); film.requestVideoFrameCallback(each); }; film.requestVideoFrameCallback?.(each); film.onseeked = both_;
+    const seek = el('input', { type: 'range', min: 0, max: s.to - s.from, step: .01, value: 0, ariaLabel: 'Position', oninput: () => { film.currentTime = +seek.value; } });
+    const play = el('button', { textContent: 'Pause', onclick: () => { const go = film.paused; play.textContent = go ? 'Pause' : 'Play'; go ? film.play().catch(() => {}) : film.pause(); } });
+    film.ontimeupdate = () => { seek.value = film.currentTime; };
+    d.append(film);
     d.append(el('h2', { textContent: 'Which colors do you like better?' }), el('div', { className: 'pair' }, ...sides.map(x => x.box)), el('div', { className: 'line2' }, play, seek),
       el('p', { className: 'hint', textContent: 'Click the picture you like better. You can change this later: right-click the video.' }));
-    d.onclose = () => { for (const { v, shown } of sides) { v.pause(); v.removeAttribute('src'); v.load(); document.getElementById(shown.gid)?.parentNode.remove(); } Motion.leave(d); };
-    document.body.append(d); d.showModal(); sides[+!!c.graded].box.focus(); for (const v of [a, b]) v.play().catch(() => {});
+    d.onclose = () => { film.pause(); film.removeAttribute('src'); film.load(); for (const { shown } of sides) document.getElementById(shown.gid)?.parentNode.remove(); Motion.leave(d); };
+    document.body.append(d); d.showModal(); sides[+!!c.graded].box.focus(); film.play().catch(() => {});
   }
   async function create(c, a = c.in, b = c.out, large = true, dots = specks(c)) {
     if (jobs.has(c)) return;
@@ -86,10 +148,10 @@ window.CleanUI = (() => {
     Panes.refresh();
   }
   async function test(c, button) {
-    playing = false; const at = localNow(c); button.disabled = true; button.textContent = 'Cleaning…';
+    playing = false; const at = localNow(c), shown = Math.floor(at * (c.fps || 30) + .01) / (c.fps || 30); button.disabled = true; button.textContent = 'Cleaning…';
     try {
       const p = layer(c), draw = async (q, dots) => {
-        const r = await ipc.invoke('cleanup-still', `cleanup-${++count}`, c.path, at, dots), im = new ImageData(r.w, r.h); q.still.width = r.w; q.still.height = r.h;
+        const r = await ipc.invoke('cleanup-still', `cleanup-${++count}`, c.path, shown, dots), im = new ImageData(r.w, r.h); q.still.width = r.w; q.still.height = r.h;
         for (let i = 0, k = 0; i < im.data.length; i += 4) { im.data[i] = r.data[k++]; im.data[i + 1] = r.data[k++]; im.data[i + 2] = r.data[k++]; im.data[i + 3] = 255; }
         q.still.getContext('2d').putImageData(im, 0, 0);
       }, dots = specks(c);
@@ -142,5 +204,5 @@ window.CleanUI = (() => {
   }
   const rebuild = cards; cards = () => { for (const c of clips) c.clean ??= null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) ipc.invoke('cleanup-cancel', j.id); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
-  return { tick, picture, pane, ready, choose, colorize, paint };
+  return { tick, picture, pane, ready, choose, colorize, paint, shown: c => parts.get(c)?.pair.shown };
 })();
