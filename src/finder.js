@@ -99,7 +99,9 @@ const Finder = (() => {
     const fresh = [...new Set(paths)].filter(p => !items.some(c => c.path === p));
     if (!fresh.length || searching) return;
     let bad = 0, n = 0; const found = [];
-    await pool(fresh, 8, async p => { try { found.push({ ...await ipc.invoke('probe', p), path: p, name: p.split(/[\\/]/).pop(), role: '' }); } catch { bad++; } tell(`Reading ${++n} of ${fresh.length} files…`); });
+    const box = bigProgress(fresh.length > 1 ? 'Loading your videos' : 'Loading your video', fresh.map(p => ({ name: p.split(/[\\/]/).pop() }))); box.d.classList.add('loads');
+    await pool(fresh, 8, async p => { try { found.push({ ...await ipc.invoke('probe', p), path: p, name: p.split(/[\\/]/).pop(), role: '' }); } catch { bad++; } tell(`Reading ${++n} of ${fresh.length} files…`); box.step(n / fresh.length); });
+    box.close();
     found.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     for (const c of found) { card(c); items.push(c); }
     if (zone === 'one' && found.length) { if (chosen) { const old = chosen; items.splice(items.indexOf(old), 1); old.el.remove(); } chosen = found[0]; reset(); }

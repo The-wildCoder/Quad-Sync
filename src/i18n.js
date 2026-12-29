@@ -362,6 +362,8 @@ Delete the selected scene|Gewählte Szene löschen|Borrar la escena|Supprimer la
 Set or remove a keyframe|Keyframe setzen oder entfernen|Poner o quitar clave|Ajouter ou enlever une clé
 Loading your video|Dein Video wird geladen|Cargando tu vídeo|Chargement de ta vidéo
 Loading your videos|Deine Videos werden geladen|Cargando tus vídeos|Chargement de tes vidéos
+Waiting for your videos|Warte auf deine Videos|Esperando tus vídeos|En attente de tes vidéos
+Your phone is getting them ready. Large videos can take a few minutes.|Dein Handy bereitet sie vor. Große Videos können ein paar Minuten dauern.|Tu teléfono los está preparando. Los vídeos grandes pueden tardar unos minutos.|Ton téléphone les prépare. Les grosses vidéos peuvent prendre quelques minutes.
 Drop your files here|Dateien hier ablegen|Suelta tus archivos aquí|Dépose tes fichiers ici
 Zoom the timeline, or the video under the pointer in the preview|Zeitleiste zoomen, oder in der Vorschau das Video unter der Maus|Ampliar la línea de tiempo o, en la vista previa, el vídeo bajo el puntero|Zoomer sur la timeline, ou dans l’aperçu sur la vidéo sous le pointeur
 Tools|Werkzeuge|Herramientas|Outils

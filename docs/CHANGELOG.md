@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.2
+
+- iPhone and Android: while the phone prepares the chosen videos, a window now says so. It can take minutes for large videos.
+- Reading several videos for Match clips shows a progress bar.
+- iPhone: added videos could stay without a picture, or not arrive at all.
+
 ## 2.2.1
 
 - The frame around sticks, texts, logos and images stayed in the preview after switching to another project or preset, or after undo. It now disappears with them.
