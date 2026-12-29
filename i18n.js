@@ -119,6 +119,9 @@ Before|Vorher|Antes|Avant
 After|Nachher|Después|Après
 Before / after|Vorher / Nachher|Antes / después|Avant / après
 Compare before and after|Vorher und nachher vergleichen|Comparar antes y después|Comparer avant et après
+Low|Low|Bajo|Faible
+Medium|Mittel|Medio|Moyen
+Super|Super|Súper|Super
 Model selection|Modellauswahl|Selección de modelo|Choix du modèle
 Compare with {}|Mit {} vergleichen|Comparar con {}|Comparer avec {}
 AI model|KI-Modell|Modelo de IA|Modèle d’IA
@@ -130,12 +133,11 @@ Keeps the picture natural, but black and white specks can stay.|Das Bild bleibt 
 Compare with|Vergleichen mit|Comparar con|Comparer avec
 Compare with the original|Mit dem Original vergleichen|Comparar con el original|Comparer avec l’original
 Automatic colors|Automatische Farben|Colores automáticos|Couleurs automatiques
-Remove automatic colors|Automatische Farben entfernen|Quitar los colores automáticos|Retirer les couleurs automatiques
 Compare automatic colors…|Automatische Farben vergleichen…|Comparar los colores automáticos…|Comparer les couleurs automatiques…
-Automatic colors are on.|Automatische Farben sind an.|Los colores automáticos están activados.|Les couleurs automatiques sont activées.
 Which colors do you like better?|Welche Farben gefallen dir besser?|¿Qué colores te gustan más?|Quelles couleurs préfères-tu ?
-Without automatic colors|Ohne automatische Farben|Sin colores automáticos|Sans couleurs automatiques
-With automatic colors|Mit automatischen Farben|Con colores automáticos|Avec couleurs automatiques
+Without color grading|Ohne Color Grading|Sin corrección de color|Sans étalonnage
+With color grading|Mit Color Grading|Con corrección de color|Avec étalonnage
+With color grading and exposure|Mit Color Grading und Belichtung|Con corrección de color y exposición|Avec étalonnage et exposition
 Click the picture you like better. You can change this later: right-click the video.|Klick auf das Bild, das dir besser gefällt. Du kannst es später ändern: Rechtsklick auf das Video.|Haz clic en la imagen que más te guste. Puedes cambiarlo después: clic derecho en el vídeo.|Clique sur l’image que tu préfères. Tu peux changer plus tard : clic droit sur la vidéo.
 The colors of this video could not be read.|Die Farben dieses Videos konnten nicht gelesen werden.|No se pudieron leer los colores de este vídeo.|Impossible de lire les couleurs de cette vidéo.
 Use the clean video|Bereinigtes Video verwenden|Usar el vídeo limpio|Utiliser la vidéo nettoyée
@@ -199,6 +201,19 @@ Drop your videos here|Videos hierher ziehen|Arrastra tus vídeos aquí|Dépose t
 2. Press Sync videos|2. „Videos syncen“ drücken|2. Pulsa Sincronizar|2. Clique sur Synchroniser
 3. Export|3. Exportieren|3. Exporta|3. Exporte
 Export video|Video exportieren|Exportar vídeo|Exporter la vidéo
+Instagram Reel|Instagram Reel|Reel de Instagram|Reel Instagram
+Export for Instagram|Für Instagram exportieren|Exportar para Instagram|Exporter pour Instagram
+Upload as Instagram Reel|Als Instagram Reel hochladen|Subir como Reel de Instagram|Publier en Reel Instagram
+Full HD, 30 frames per second, H.264. When the video is ready, one tap hands it to Instagram, and you post it there.|Full HD, 30 Bilder pro Sekunde, H.264. Ist das Video fertig, geht es mit einem Tipp zu Instagram, und du postest es dort.|Full HD, 30 imágenes por segundo, H.264. Cuando el vídeo esté listo, un toque lo pasa a Instagram y lo publicas allí.|Full HD, 30 images par seconde, H.264. Quand la vidéo est prête, un appui l’envoie à Instagram, et tu la publies là-bas.
+Reels are portrait. Your video is landscape; switch to 9:16 above the preview to fill the screen.|Reels sind im Hochformat. Dein Video ist im Querformat; stell über der Vorschau 9:16 ein, damit es den Bildschirm füllt.|Los Reels son verticales. Tu vídeo es horizontal; elige 9:16 encima de la vista previa para llenar la pantalla.|Les Reels sont en portrait. Ta vidéo est en paysage ; choisis 9:16 au-dessus de l’aperçu pour remplir l’écran.
+Instagram opens in your browser. Press "Create" there and drag the video in from the folder. It becomes a Reel.|Instagram öffnet sich im Browser. Klick dort auf „Erstellen“ und zieh das Video aus dem Ordner hinein. Es wird ein Reel.|Instagram se abre en el navegador. Pulsa «Crear» y arrastra el vídeo desde la carpeta. Se convierte en un Reel.|Instagram s’ouvre dans le navigateur. Clique sur « Créer » et glisse la vidéo depuis le dossier. Elle devient un Reel.
+Instagram opens with your video. Choose "Reel" there.|Instagram öffnet sich mit deinem Video. Wähle dort „Reel“.|Instagram se abre con tu vídeo. Elige «Reel».|Instagram s’ouvre avec ta vidéo. Choisis « Reel ».
+Choose Instagram in the list, then "Reel".|Wähle in der Liste Instagram, dann „Reel“.|Elige Instagram en la lista y luego «Reel».|Choisis Instagram dans la liste, puis « Reel ».
+This browser cannot hand the video over. Save it and add it in Instagram.|Dieser Browser kann das Video nicht übergeben. Speichere es und füge es in Instagram hinzu.|Este navegador no puede pasar el vídeo. Guárdalo y añádelo en Instagram.|Ce navigateur ne peut pas transmettre la vidéo. Enregistre-la et ajoute-la dans Instagram.
+Instagram is not installed. The video is saved on your phone.|Instagram ist nicht installiert. Das Video ist auf deinem Handy gespeichert.|Instagram no está instalado. El vídeo está guardado en tu teléfono.|Instagram n’est pas installé. La vidéo est enregistrée sur ton téléphone.
+Save|Speichern|Guardar|Enregistrer
+Saved|Gespeichert|Guardado|Enregistré
+Saving failed|Speichern fehlgeschlagen|Error al guardar|Échec de l’enregistrement
 File type|Dateityp|Tipo de archivo|Type de fichier
 Resolution|Auflösung|Resolución|Résolution
 Full HD (1080p)|Full HD (1080p)|Full HD (1080p)|Full HD (1080p)
@@ -620,6 +635,14 @@ Cuts away the beginning.|Schneidet den Anfang weg.|Recorta el principio.|Coupe l
 Where this video ends.|Wo dieses Video endet.|Dónde termina el vídeo.|Où la vidéo se termine.
 Moves the video earlier or later. Sync sets this for you.|Schiebt das Video früher oder später. Der Sync stellt das ein.|Adelanta o retrasa el vídeo. La sincronización lo ajusta.|Avance ou retarde la vidéo. La synchro s’en charge.
 Small correction after syncing, up to 2 seconds.|Kleine Korrektur nach dem Sync, bis 2 Sekunden.|Pequeña corrección, hasta 2 segundos.|Petite correction, jusqu’à 2 secondes.
+Tint|Farbton|Tinte|Teinte
+Soften highlights|Lichter abmildern|Suavizar luces|Adoucir les hautes lumières
+Takes back overexposed places.|Nimmt überbelichtete Stellen zurück.|Reduce las zonas sobreexpuestas.|Atténue les zones surexposées.
+Midtones|Mitteltöne|Medios tonos|Tons moyens
+Punch|Kraft|Fuerza|Punch
+Left is greener, right is pinker.|Links grüner, rechts rosa.|Izquierda más verde, derecha más rosa.|À gauche plus vert, à droite plus rose.
+Darkens or brightens the middle; black and white stay.|Macht die Mitte dunkler oder heller, Schwarz und Weiß bleiben.|Oscurece o aclara los tonos medios; el negro y el blanco se quedan.|Assombrit ou éclaircit les tons moyens ; le noir et le blanc restent.
+Deeper shadows, brighter lights and stronger colors.|Tiefere Schatten, hellere Lichter und kräftigere Farben.|Sombras más profundas, luces más claras y colores más fuertes.|Ombres plus profondes, lumières plus claires et couleurs plus fortes.
 Left is colder (blue), right is warmer (orange).|Links kälter (blau), rechts wärmer (orange).|Izquierda más frío, derecha más cálido.|À gauche plus froid, à droite plus chaud.
 Click both stick tips once. Useful if the automatic sync fails.|Einmal beide Knüppelspitzen anklicken. Hilft, wenn der Sync nicht klappt.|Marca ambas puntas. Útil si falla la sincronización.|Clique les deux pointes. Utile si la synchro échoue.
 Applies the uncertain sync result.|Übernimmt das unsichere Sync-Ergebnis.|Aplica el resultado dudoso.|Applique le résultat incertain.

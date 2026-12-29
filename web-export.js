@@ -172,8 +172,8 @@ const WebExport = (() => {
   const SHADERS = {
     corner: 'in vec2 a;out vec2 v;uniform float flip;void main(){v=vec2(a.x+1.,1.+a.y*flip)/2.;gl_Position=vec4(a,0.,1.);}',
     // 1 4 6 4 1 in both directions: the samples between two pixels read both at once. Borders around the picture are see-through and stay black.
-    look: `in vec2 v;out vec4 o;uniform sampler2D t;uniform vec3 gain;uniform float lift,sharp;uniform mat3 mixer;uniform vec2 px;
-      vec3 at(float x,float y){vec4 s=texture(t,v+vec2(x,y)*px);return mixer*clamp(s.rgb*gain+lift,0.,1.)*s.a;}
+    look: `in vec2 v;out vec4 o;uniform sampler2D t;uniform vec3 gain;uniform float lift,sharp,knee,power,pop;uniform mat3 mixer;uniform vec2 px;
+      vec3 at(float x,float y){vec4 s=texture(t,v+vec2(x,y)*px);vec3 l=max(s.rgb*gain+lift,0.);if(knee<1.)l=mix(l,1.-(1.-knee)*exp((knee-l)/(1.-knee)),step(knee,l));vec3 c=pow(min(l,1.),vec3(power));return mixer*(c+pop*(c*c*(3.-2.*c)-c))*s.a;}
       void main(){vec3 c=at(0.,0.);if(sharp>0.){vec3 s=c*.140625+(at(-1.2,0.)+at(1.2,0.)+at(0.,-1.2)+at(0.,1.2))*.1171875+(at(-1.2,-1.2)+at(1.2,-1.2)+at(-1.2,1.2)+at(1.2,1.2))*.09765625;c+=sharp*dot(c-s,vec3(.2126,.7152,.0722));}o=vec4(c,1.);}`,
     blur: `in vec2 v;out vec4 o;uniform sampler2D t;uniform vec2 px;uniform float fall;
       void main(){vec3 s=texture(t,v).rgb;float w=1.,n=1.;for(int i=1;i<=16;i++){w*=fall;s+=w*(texture(t,v+px*float(i)).rgb+texture(t,v-px*float(i)).rgb);n+=2.*w;}o=vec4(s/n,1.);}`
@@ -202,7 +202,7 @@ const WebExport = (() => {
     x.bindTexture(x.TEXTURE_2D, own.image); x.texImage2D(x.TEXTURE_2D, 0, x.RGBA, x.RGBA, x.UNSIGNED_BYTE, image);
     draw(sigma ? own.full : null, w, h, () => {
       look(); x.bindTexture(x.TEXTURE_2D, own.image); x.uniform1f(look('flip'), sigma ? 1 : -1); x.uniform2f(look('px'), 1 / w, 1 / h); x.uniform1f(look('sharp'), sharp);
-      x.uniform3fv(look('gain'), g?.gain || [1, 1, 1]); x.uniform1f(look('lift'), g?.lift || 0);
+      x.uniform3fv(look('gain'), g?.gain || [1, 1, 1]); x.uniform1f(look('lift'), g?.lift || 0); x.uniform1f(look('knee'), g?.knee ?? 1); x.uniform1f(look('power'), g?.power ?? 1); x.uniform1f(look('pop'), g?.pop || 0);
       x.uniformMatrix3fv(look('mixer'), false, g ? [0, 1, 2].flatMap(col => g.mix.map(row => row[col])) : [1, 0, 0, 0, 1, 0, 0, 0, 1]);
     });
     if (!sigma) return c;
@@ -425,11 +425,11 @@ const WebExport = (() => {
       const url = await new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file.slice(at, at + (3 << 18))); });
       if (!Android.write(url.slice(url.indexOf(',') + 1))) break;
     }
-    button.textContent = Android.done() ? 'Saved' : 'Saving failed';
-    button.disabled = false;
+    const ok = Android.done(); button.textContent = ok ? 'Saved' : 'Saving failed';
+    button.disabled = false; return ok;
   }
   // Phones only allow saving after a tap, so the result waits behind a button.
-  function offer() {
+  function offer(reel) {
     const file = result;
     if (!file) return;
     const d = document.createElement('dialog');
@@ -441,6 +441,18 @@ const WebExport = (() => {
       if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
       Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }).click();
     };
+    if (reel) {
+      const share = window.Android || navigator.canShare?.({ files: [file] }), note = Object.assign(document.createElement('p'), { className: 'hint', textContent: window.Android ? 'Instagram opens with your video. Choose "Reel" there.' : share ? 'Choose Instagram in the list, then "Reel".' : 'This browser cannot hand the video over. Save it and add it in Instagram.' });
+      d.querySelector('p').after(note);
+      if (share) {
+        const go = Object.assign(document.createElement('button'), { className: 'primary', textContent: 'Upload as Instagram Reel' }); save.classList.remove('primary'); save.after(go); let saved = false;
+        go.onclick = async () => {
+          if (!window.Android) return navigator.share({ files: [file] }).catch(() => {});
+          go.disabled = true; saved ||= await androidSave(file, save); go.disabled = false;
+          if (saved && !Android.instagram()) note.textContent = 'Instagram is not installed. The video is saved on your phone.';
+        };
+      }
+    }
     close.onclick = () => d.close(); d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
   }

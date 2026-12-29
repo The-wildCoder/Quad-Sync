@@ -116,8 +116,8 @@ const WebClean = (() => {
   });
   /** Small pictures from all over the video, to work out the automatic colours. */
   async function colors(p, len) {
-    const w = 96, h = 72, out = new Uint8Array(7 * w * h * 3); let o = 0;
-    for await (const c of WebMedia.frames((await Web.load(p)).blob, [.08, .22, .36, .5, .64, .78, .92].map(k => k * len), { width: w, height: h, fit: 'fill' })) {
+    const w = 96, h = 72, out = new Uint8Array(SPOTS.length * w * h * 3); let o = 0;
+    for await (const c of WebMedia.frames((await Web.load(p)).blob, SPOTS.map(k => k * len), { width: w, height: h, fit: 'fill' })) {
       if (!c) throw new Error('The colors of this video could not be read.');
       const { data } = c.getContext('2d').getImageData(0, 0, w, h);
       for (let i = 0; i < data.length; i += 4) { out[o++] = data[i]; out[o++] = data[i + 1]; out[o++] = data[i + 2]; }
