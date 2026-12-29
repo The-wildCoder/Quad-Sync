@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-sticks.js && node test/test-cleanup.js && node test/test-projects.js && node test/test-tidy.js && node test/test.js && node test/test-mp4audio.js",
+    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-sticks.js && node test/test-cleanup.js && node test/test-projects.js && node test/test-tidy.js && node test/test.js && node test/test-mp4audio.js && node test/test-web-media.js",
     "dist": "electron-builder --win",
     "web": "node scripts/build-web.js"
   },
@@ -21,7 +21,8 @@
     "electron": "^39.0.0",
     "electron-builder": "^26.0.0",
     "gifenc": "^1.0.3",
-    "mediabunny": "^1.66.8"
+    "mediabunny": "^1.66.8",
+    "onnxruntime-web": "^1.31.1"
   },
   "build": {
     "appId": "at.quadsync.app",

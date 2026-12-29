@@ -9,8 +9,8 @@ const WebMedia = (() => {
   const inputOf = async blob => { const M = await bunny(); return new M.Input({ source: new M.BlobSource(blob), formats: M.ALL_FORMATS }); };
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
-  /** Pictures of a video at the given times (ascending), scaled to w x h. */
-  async function* frames(blob, times, options) {
+  /** Pictures of a video at the given times (ascending), scaled to w x h. raw: as VideoFrames in their own size and colours, to be closed by the caller. */
+  async function* frames(blob, times, { raw, ...options }) {
     const M = await bunny();
     for (let k = 0, tries = 0; k < times.length;) {
       const sleeps = Web.sleeps();
@@ -20,8 +20,12 @@ const WebMedia = (() => {
         if (!track || !await track.canDecode()) throw new Error('This device cannot decode the video.');
         // Times are those of the player. A shortened video keeps older pictures before its start (negative times), another one may start late.
         const first = Math.max(0, await track.getFirstTimestamp());
-        list = new M.CanvasSink(track, { poolSize: 2, ...options }).canvasesAtTimestamps(times.slice(k).map(t => Math.max(t, first)));
-        for (let r; !(r = await Web.alive(list.next())).done;) { k++; tries = 0; yield r.value?.canvas || null; }
+        const at = times.slice(k).map(t => Math.max(t, first)), plain = raw && !track.rotation; // a turned picture has to go over a canvas
+        list = plain ? new M.VideoSampleSink(track).samplesAtTimestamps(at) : new M.CanvasSink(track, { poolSize: 2, ...options }).canvasesAtTimestamps(at);
+        for (let r; !(r = await Web.alive(list.next())).done;) {
+          const v = r.value; k++; tries = 0;
+          yield !v ? null : plain ? sampleFrame(v) : raw ? new VideoFrame(v.canvas, { timestamp: 0 }) : v.canvas;
+        }
         return;
       } catch (e) {
         // iOS may take the decoder away while the browser is in the background: go on from here afterwards.
@@ -29,6 +33,18 @@ const WebMedia = (() => {
         await Web.visible();
       } finally { list?.return?.().catch?.(() => {}); }
     }
+  }
+  const sampleFrame = s => { const f = s.toVideoFrame(); s.close(); return f; };
+  // A new file grows on the device's storage rather than in memory; the muxer may go back to fill in sizes.
+  function collect() {
+    const parts = []; let size = 0;
+    const stream = new WritableStream({ write({ data, position }) {
+      const bytes = new Blob([data.slice()]);
+      if (position === size) { parts.push(bytes); size += bytes.size; return; }
+      const whole = new Blob(parts), gap = new Uint8Array(Math.max(0, position - size));
+      parts.splice(0, parts.length, whole.slice(0, position), gap, bytes, whole.slice(position + bytes.size)); size = Math.max(size, position + bytes.size);
+    } });
+    return { stream, parts };
   }
   async function size(p) {
     const t = await (await inputOf((await Web.load(p)).blob)).getPrimaryVideoTrack();
@@ -55,8 +71,10 @@ const WebMedia = (() => {
     if (!video.some(v => v[1]) || !/MJPG|JPEG/.test(codec)) throw new Error('Only MJPEG AVI files can be read here.');
     return { video, audio, fps, sound: sound?.format === 1 && sound.bits === 16 ? sound : null };
   }
-  async function convertAvi(p) {
-    const e = Web.files.get(p), M = await bunny(), avi = await readAvi(e.file);
+  const isAvi = e => /\.avi$/i.test(e.file.name), aviOf = async e => e.avi ||= await readAvi(e.file);
+  /** The recording as MP4. gaps: jumps in its clock that are left out (see jumps). */
+  async function aviVideo(e, gaps = []) {
+    const M = await bunny(), avi = await aviOf(e);
     const jpeg = i => createImageBitmap(e.file.slice(avi.video[i][0], avi.video[i][0] + avi.video[i][1], 'image/jpeg'));
     const first = await jpeg(avi.video.findIndex(v => v[1])), c = canvas(first.width & ~1, first.height & ~1), g = c.getContext('2d');
     const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
@@ -73,14 +91,55 @@ const WebMedia = (() => {
     await out.start();
     if (tone) await tone.add(samples);
     for (let i = 0; i < avi.video.length; i++) {
+      const t = i / avi.fps; if (!avi.video[i][1] && gaps.some(g => t < g.at - .001 && t > g.at - g.len - .5 / avi.fps)) continue;
       const b = avi.video[i][1] ? await jpeg(i).catch(() => null) : null;
       if (b) { g.drawImage(b, 0, 0); b.close(); }
-      await pictures.add(i / avi.fps, 1 / avi.fps);
+      await pictures.add(t - missed(gaps, t), 1 / avi.fps);
       if (i % 60 === 0) say(`Converting ${e.file.name}: ${Math.round(i / avi.video.length * 100)}%`);
     }
     await out.finalize();
-    e.blob = new Blob([out.target.buffer], { type: 'video/mp4' });
-    URL.revokeObjectURL(e.url); e.url = URL.createObjectURL(e.blob);
+    return new Blob([out.target.buffer], { type: 'video/mp4' });
+  }
+  async function convertAvi(p) {
+    const e = Web.files.get(p);
+    e.blob = await aviVideo(e); URL.revokeObjectURL(e.url); e.url = URL.createObjectURL(e.blob);
+  }
+
+  /* ---------- the clock of a recording ---------- */
+  /** When the pictures of a file begin, in seconds. */
+  async function stamps(p) {
+    const e = await Web.load(p), out = [];
+    if (isAvi(e)) { const a = await aviOf(e); return a.video.flatMap((v, i) => v[1] ? [i / a.fps] : []); }
+    const M = await bunny(), track = await (await inputOf(e.blob)).getPrimaryVideoTrack();
+    if (track) for await (const x of new M.EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) out.push(x.timestamp);
+    return out.sort((a, b) => a - b);
+  }
+  /** Jumps in the clock of a recording without sound: [{ at, len }] in seconds. With sound the clock can be trusted. */
+  async function jumps(p) {
+    const t = await stamps(p), steps = t.slice(1).map((v, i) => v - t[i]), usual = [...steps].sort((a, b) => a - b)[steps.length >> 1];
+    const found = steps.flatMap((v, i) => v > Math.max(.1, 4 * usual) ? [{ at: t[i + 1], len: v - usual }] : []);
+    // More than that is a camera that films whenever it likes. A shortened video (negative times) cannot be packed anew without encoding.
+    return found.length <= 3 && found.every(g => g.len < 5) && t[0] > -.001 ? found : [];
+  }
+  const missed = (gaps, t) => gaps.reduce((s, g) => t >= g.at - .001 ? s + g.len : s, 0);
+  /** A copy without the jumps in its clock. Nothing is encoded again, except for AVI, which has to be converted anyway. */
+  async function repair(p) {
+    const made = `made/repaired/${p}`;
+    if (await Web.load(made).then(() => true, () => false)) return made;
+    const e = await Web.load(p), gaps = await jumps(p); let parts;
+    if (isAvi(e)) parts = [await aviVideo(e, gaps)];
+    else {
+      const M = await bunny(), track = await (await inputOf(e.blob)).getPrimaryVideoTrack(), file = collect(), config = await track.getDecoderConfig();
+      const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: false }), target: new M.StreamTarget(file.stream, { chunked: true }) }), pictures = new M.EncodedVideoPacketSource(await track.getCodec());
+      out.addVideoTrack(pictures); await out.start();
+      for await (const x of new M.EncodedPacketSink(track).packets()) {
+        const less = missed(gaps, x.timestamp);
+        await pictures.add(x.clone({ timestamp: Math.max(0, x.timestamp - less), duration: x.duration - missed(gaps, x.timestamp + x.duration) + less }), { decoderConfig: config });
+      }
+      await out.finalize(); parts = file.parts;
+    }
+    Web.register(new File(parts, e.file.name.replace(/\.\w+$/, '') + '.mp4', { type: 'video/mp4', lastModified: e.file.lastModified }), made); Web.keep(made);
+    return made;
   }
   // Some devices take only some profiles of H.264. Gives the first codec string that works, or undefined.
   async function h264(width, height, bitrate, framerate = 30) {
@@ -148,7 +207,7 @@ const WebMedia = (() => {
   /* ---------- what a video is ---------- */
   async function probe(p) {
     const e = await Web.load(p);
-    if (/\.avi$/i.test(e.file.name) && e.blob === e.file) await convertAvi(p);
+    if (isAvi(e) && e.blob === e.file) await convertAvi(p);
     const input = await inputOf(e.blob), track = await input.getPrimaryVideoTrack().catch(() => null);
     const v = Object.assign(document.createElement('video'), { preload: 'metadata', muted: true });
     const seen = await new Promise(ok => { v.onloadedmetadata = () => ok(true); v.onerror = () => ok(false); v.src = e.url; });
@@ -184,10 +243,12 @@ const WebMedia = (() => {
 
   /* ---------- synchronization: the same steps as sync-worker.js ---------- */
   const LIMIT = 1800;
-  let halted = false;
+  let halted = false, S = null;
+  // A copy of its own: other scripts of the page use some of the same names (grab in timeline.js).
+  const begin = async () => { halted = false; S ||= await Web.cjs('sync.js'); };
   const grey = (g, w, h) => { const d = g.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h); for (let i = 0; i < out.length; i++) out[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114; return out; };
   async function soundOf(p) {
-    const pcm = (await mono(p, RATE)).subarray(0, LIMIT * RATE);
+    const pcm = (await mono(p, S.RATE)).subarray(0, LIMIT * S.RATE);
     let sum = 0, power = 0;
     for (const v of pcm) { sum += v; power += v * v; }
     // Goggle recorders without a microphone write a constant.
@@ -195,15 +256,15 @@ const WebMedia = (() => {
   }
   // What was seen is kept for a while: a search that iOS broke off does not start from zero.
   async function movement(p, dur, tell) {
-    const known = await Web.recall(p);
+    const key = `seen-move2/${p}`, known = await Web.recall(key); // the number changes with what watch() answers
     if (known) { tell(1); return known; }
     const seen = await watch(p, dur, tell);
-    Web.remember(p, seen);
+    Web.remember(key, seen);
     return seen;
   }
   async function watch(p, dur, tell) {
-    const W = 96, H = 72, w = 48, h = 27, mover = motionTracker(W, H), small = [];
-    const times = Array.from({ length: Math.floor(Math.min(dur, LIMIT) * FPS) }, (_, i) => i / FPS);
+    const W = 96, H = 72, w = 48, h = 27, mover = S.motionTracker(W, H), small = [];
+    const times = Array.from({ length: Math.floor(Math.min(dur, LIMIT) * S.FPS) }, (_, i) => i / S.FPS);
     const [vw, vh] = await size(p), bh = Math.round(vh * 192 / vw / 2) * 2;
     const a = canvas(W, H).getContext('2d', { willReadFrequently: true }), b = canvas(W, h).getContext('2d', { willReadFrequently: true });
     let n = 0;
@@ -215,41 +276,50 @@ const WebMedia = (() => {
       if (++n % 60 === 0) tell(n / times.length);
     }
     const move = mover.done(), speed = move[0].map((v, i) => Math.hypot(v, move[1][i], move[2][i])).sort();
-    // Real handcams stay below .003, drones on the bench and in the air above .03.
-    const quiet = n > 60 && speed[Math.floor(n * .9)] < .012, all = new Uint8Array(quiet ? n * w * h : 0);
+    // Handcams over the radio stay below .003, drones on the bench and in the air above .03. A worn camera also gets carried around
+    // before and after the flight; it differs from a drone waiting on the ground by never being perfectly still.
+    const part = q => speed[Math.floor(n * q)], quiet = n > 60 && (part(.9) < .012 || part(.9) < .03 && part(.75) < .008 && part(.5) > .001), all = new Uint8Array(quiet ? n * w * h : 0);
     if (quiet) small.forEach((s, i) => all.set(s, i * w * h));
-    return { still: quiet, turns: quiet ? null : turns(move), hands: quiet ? hands(all, w * h) : null };
+    // A camera on the chest or head sways a little with the arms, which helps the hands.
+    return { still: quiet, turns: quiet ? null : S.turns(move), hands: quiet ? [...S.hands(all, w * h), ...S.turns(move)] : null, start: quiet ? S.grab(all, w * h) : S.takeoff(move) };
   }
   async function read(c, tell, quick) {
     const pcm = c.audio ? await soundOf(c.path).catch(() => null) : null;
-    const seen = quick ? { still: false, turns: null, hands: null } : await movement(c.path, c.dur, tell);
-    return { dur: c.dur, loose: c.role === 'DVR', pcm, sound: pcm && spectrum(pcm), ...seen };
+    const seen = quick ? { still: false, turns: null, hands: null } : { ...await movement(c.path, c.dur, tell) };
+    if (seen.still) seen.start = (pcm && S.motorStart(pcm)) ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
+    return { dur: c.dur, loose: c.role === 'DVR' && !seen.still, pcm, sound: pcm && S.spectrum(pcm), gaps: c.silent && !quick ? await jumps(c.path).catch(() => []) : [], ...seen };
   }
   const pause = () => new Promise(r => setTimeout(r, 30)); // lets the screen follow between heavy steps
-  const compare = async (a, b) => { await pause(); return { still: [a.still, b.still], edges: [{ a: 0, b: 1, ...match(a, b) }] }; };
+  async function relate(found) {
+    const pairs = async f => { const out = []; for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) { await pause(); out.push({ a, b, ...S.match(f[a], f[b]) }); } return out; };
+    let edges = await pairs(found);
+    // A recording whose clock jumped is used without the jump everywhere, not only where that was noticed.
+    const cut = found.map((_, i) => edges.some(e => e.cut?.[i === e.a ? 0 : i === e.b ? 1 : 2]));
+    if (cut.includes(true) && found.length > 2) edges = await pairs(found.map((c, i) => cut[i] ? S.whole(c) : { ...c, gaps: null }));
+    return { still: found.map(c => c.still), edges, cut };
+  }
   async function sync(list) {
-    halted = false;
-    const tell = text => Web.handlers['sync-progress']?.(null, text), found = [], edges = [];
-    for (const [i, c] of list.entries()) found[i] = await read(c, p => tell(`Analyzing sound and movement: ${Math.round((i + p) / list.length * 100)}%`)).catch(() => ({ dur: c.dur })); // an unreadable video must not stop the others
+    await begin();
+    const tell = text => Web.handlers['sync-progress']?.(null, text), found = [];
+    for (const [i, c] of list.entries()) found[i] = await read({ ...c, silent: !c.audio }, p => tell(`Analyzing sound and movement: ${Math.round((i + p) / list.length * 100)}%`)).catch(() => ({ dur: c.dur })); // an unreadable video must not stop the others
     tell('Matching the recordings…');
-    for (let a = 0; a < found.length; a++) for (let b = a + 1; b < found.length; b++) { await pause(); edges.push({ a, b, ...match(found[a], found[b]) }); }
-    return { still: found.map(c => c.still), edges };
+    return relate(found);
   }
 
   /* ---------- Match clips: the same order of work as in main.js ---------- */
   async function find(ref, list) {
-    halted = false;
+    await begin();
     const answers = list.map(() => ({})), tell = (i, value) => Web.handlers['find-progress']?.(null, i, value);
     const model = c => [c.role, c.name.replace(/\d.*/, ''), c.w, c.h, Math.round(c.fps)].join();
-    const get = (c, i, quick) => read(c.role !== 'DVR' && ref.role !== 'DVR' ? c : { ...c, audio: false }, p => tell(i, p), quick);
+    const get = (c, i, quick) => read({ ...c, silent: !c.audio, audio: c.audio && c.role !== 'DVR' && ref.role !== 'DVR' }, p => tell(i, p), quick);
     const each = async (todo, job) => { for (const i of todo) { if (halted) break; await job(i).catch(() => {}); } }; // unreadable or stopped: counts as not checked
     const all = list.map((c, i) => i);
     // Sound alone takes seconds. Often it already names the clip, and only that one has to be watched too.
     const ears = ref.audio && ref.role !== 'DVR' ? await get(ref, -1, true).catch(() => null) : null;
     if (ears?.pcm) await each(all, async i => {
       if (!list[i].audio || list[i].role === 'DVR') return;
-      const m = await compare(ears, await get(list[i], i, true));
-      if (m.edges[0].ok) answers[i] = { still: false, edge: m.edges[0] };
+      const m = await relate([ears, await get(list[i], i, true)]);
+      if (m.edges[0].ok) answers[i] = { still: false, edge: m.edges[0], cut: m.cut };
     });
     const drone = await get(ref, -1).catch(e => { if (halted) return null; throw e; }), heard = new Set(all.filter(i => answers[i].edge));
     let done = null;
@@ -257,8 +327,8 @@ const WebMedia = (() => {
       if (done === model(list[i]) && !heard.has(i)) { answers[i] = { skipped: true }; return tell(i, 1); }
       const c = await get(list[i], i);
       tell(i, null);
-      const m = await compare(drone, c);
-      answers[i] = { still: m.still[1], edge: m.edges[0].ok || !heard.has(i) ? m.edges[0] : answers[i].edge };
+      const m = await relate([drone, c]);
+      answers[i] = { still: m.still[1], cut: m.cut, edge: m.edges[0].ok || !heard.has(i) ? m.edges[0] : answers[i].edge };
       if ((m.still[1] || list[i].role === 'DVR') && (Finder.covers(ref, { ...list[i], ...answers[i] }) || heard.has(i) && answers[i].edge.strength >= 3)) done = model(list[i]);
     };
     if (drone) { await each([...heard], watch); await each(all.filter(i => !heard.has(i)), watch); }
@@ -266,11 +336,11 @@ const WebMedia = (() => {
   }
 
   async function stickSync(stick, drone, pts, at) {
-    halted = false;
+    await begin();
     const W = 480, H = 270, s = await Web.load(stick);
     const dur = await (await inputOf(s.blob)).computeDuration();
     // shortcut: two minutes of stick pictures at most (the desktop takes five), more when a phone's memory allows it.
-    const long = Math.min(dur, Math.max(120, Math.ceil(at) + 1)), times = Array.from({ length: Math.floor(long * FPS) }, (_, i) => i / FPS);
+    const long = Math.min(dur, Math.max(120, Math.ceil(at) + 1)), times = Array.from({ length: Math.floor(long * S.FPS) }, (_, i) => i / S.FPS);
     const px = new Uint8Array(times.length * W * H), g = canvas(W, H).getContext('2d', { willReadFrequently: true });
     let n = 0;
     for await (const c of frames(s.blob, times, { width: W, height: H, fit: 'fill' })) {
@@ -278,10 +348,10 @@ const WebMedia = (() => {
       px.set(grey(g, W, H), n * W * H);
       if (++n % 90 === 0) say(`Analyzing stick movements: ${Math.round(n / times.length * 50)}%`);
     }
-    const moved = sticks(track(px.subarray(0, n * W * H), pts, Math.round(at * FPS)));
+    const moved = S.sticks(track(px.subarray(0, n * W * H), pts, Math.round(at * S.FPS)));
     const turned = (await movement(drone.path, drone.dur, p => say(`Analyzing stick movements: ${Math.round(50 + p * 50)}%`))).turns;
     await pause();
-    return turned ? match({ still: false, turns: turned, dur: drone.dur, loose: drone.role === 'DVR' }, { still: true, hands: moved, dur: Math.min(long, moved[0].length / FPS) }) : { ok: false };
+    return turned ? S.match({ still: false, turns: turned, dur: drone.dur, loose: drone.role === 'DVR' }, { still: true, hands: moved, dur: Math.min(long, moved[0].length / S.FPS) }) : { ok: false };
   }
 
   /* ---------- which camera filmed this (classify.js) ---------- */
@@ -302,5 +372,5 @@ const WebMedia = (() => {
     return { name: C.KINDS[i], sure: chance[i] };
   }
 
-  return { script, bunny, frames, decode, aac, h264, probe, proxy, still, strip, wave, ear, loudness, sync, find, stickSync, kind, stop: () => halted = true };
+  return { script, bunny, inputOf, frames, collect, isAvi, aviOf, stamps, repair, decode, aac, h264, probe, proxy, still, strip, wave, ear, loudness, sync, find, stickSync, kind, stop: () => halted = true };
 })();

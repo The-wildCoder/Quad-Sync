@@ -1,28 +1,33 @@
-// Packs the web version (also the content of the Android app) into web-upload/.
-const fs = require('fs');
+// Packs the web version (also the content of the Android app) into web-upload/, or into the new folder given.
+const fs = require('fs'), zlib = require('zlib'), OUT = process.argv[2] ? require('path').resolve(process.argv[2]) : 'web-upload';
 process.chdir(require('path').join(__dirname, '..'));
-const FILES = ['index.html', 'mp4audio.js', 'web.js', 'web-media.js', 'web-export.js', 'projects-main.js', 'library.js', 'classify.js', 'classify.json', 'core.js', 'motion.js', 'edit.js', 'timeline.js', 'finder.js', 'sync.js', 'sponsor.js', 'sponsor-ui.js', 'music.js', 'info.js', 'presets.js', 'layout-menu.js', 'layout-editor.js', 'editor.js', 'settings.js', 'projects.js', 'i18n.js', 'manifest.webmanifest', 'icon.png', 'icon-192.png', 'icon.ico', 'LICENSE'];
-fs.rmSync('web-upload', { recursive: true, force: true });
-fs.mkdirSync('web-upload');
+const FILES = ['index.html', 'mp4audio.js', 'web.js', 'web-media.js', 'web-export.js', 'web-clean.js', 'web-clean-worker.js', 'web-pixels.js', 'web-flight.js', 'cleanup/model.onnx', 'cleanup/specks.onnx', 'projects-main.js', 'library.js', 'classify.js', 'classify.json', 'core.js', 'motion.js', 'edit.js', 'timeline.js', 'menu.js', 'finder.js', 'sync.js', 'sponsor.js', 'sponsor-ui.js', 'sticks.js', 'sticks-ui.js', 'cleanup-ui.js', 'music.js', 'info.js', 'presets.js', 'layout-menu.js', 'layout-editor.js', 'editor.js', 'settings.js', 'projects.js', 'i18n.js', 'manifest.webmanifest', 'icon.png', 'icon-192.png', 'icon.ico', 'LICENSE'];
+if (OUT === 'web-upload') fs.rmSync(OUT, { recursive: true, force: true });
+for (const d of ['vendor', 'cleanup', 'flight']) fs.mkdirSync(`${OUT}/${d}`, { recursive: true });
 const from = f => f === 'LICENSE' ? f : `src/${f}`;
-for (const f of FILES) fs.copyFileSync(from(f), `web-upload/${f}`);
-fs.writeFileSync('web-upload/web.js', fs.readFileSync('web-upload/web.js', 'utf8').replace('__VERSION__', require('../package.json').version));
+for (const f of FILES) fs.copyFileSync(from(f), `${OUT}/${f}`);
+fs.writeFileSync(`${OUT}/web.js`, fs.readFileSync(`${OUT}/web.js`, 'utf8').replace('__VERSION__', require('../package.json').version));
 // Libraries the web version loads when it needs them.
 const bundle = p => `node_modules/${p}`;
-fs.mkdirSync('web-upload/vendor');
 for (const [from, to] of [['mediabunny/dist/bundles/mediabunny.min.cjs', 'mediabunny.js'], ['@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.min.js', 'mediabunny-aac-encoder.js'],
-  ['@mediabunny/mp3-encoder/dist/bundles/mediabunny-mp3-encoder.min.js', 'mediabunny-mp3-encoder.js'], ['gifenc/dist/gifenc.js', 'gifenc.js']]) {
+  ['@mediabunny/mp3-encoder/dist/bundles/mediabunny-mp3-encoder.min.js', 'mediabunny-mp3-encoder.js'], ['gifenc/dist/gifenc.js', 'gifenc.js'], ['onnxruntime-web/dist/ort.webgpu.bundle.min.mjs', 'ort.js']]) {
   const code = fs.readFileSync(bundle(from), 'utf8');
   // gifenc is a CommonJS module: give it a global name.
-  fs.writeFileSync(`web-upload/vendor/${to}`, to === 'gifenc.js' ? `var gifenc = {};\n(function (exports) {\n${code}\n})(gifenc);\n` : code);
+  fs.writeFileSync(`${OUT}/vendor/${to}`, to === 'gifenc.js' ? `var gifenc = {};\n(function (exports) {\n${code}\n})(gifenc);\n` : code);
 }
+// The runtime of the cleanup network, a quarter of the size when packed; web-clean-worker.js unpacks it.
+fs.writeFileSync(`${OUT}/vendor/ort.bin`, zlib.gzipSync(fs.readFileSync(bundle('onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm')), { level: 9 }));
+// The analysis of the stick overlay is written for Node.js: in the browser web-flight.js stands in for its modules and for FFmpeg.
+const FLIGHT = fs.readdirSync('src/flight').filter(f => f !== 'media.mjs');
+for (const f of FLIGHT) fs.writeFileSync(`${OUT}/flight/${f.replace('.mjs', '.js')}`, f.endsWith('.json') ? fs.readFileSync(`src/flight/${f}`)
+  : fs.readFileSync(`src/flight/${f}`, 'utf8').replace(/'(node:[\w/]+|\.\/media\.mjs)'/g, "'../web-flight.js'").replace(/'(\.\/\w+)\.mjs'/g, "'$1.js'"));
 // Browsers ask again before using a stored copy, so an update never mixes old and new files.
-fs.writeFileSync('web-upload/.htaccess', '<FilesMatch "\\.(html|js|json|webmanifest)$">\n  Header set Cache-Control "no-cache"\n</FilesMatch>\n');
+fs.writeFileSync(`${OUT}/.htaccess`, '<FilesMatch "\\.(html|js|json|webmanifest)$">\n  Header set Cache-Control "no-cache"\n</FilesMatch>\n');
 // Every script of the page must be in the list.
 for (const [, f] of fs.readFileSync('src/index.html', 'utf8').matchAll(/<script src="([^"]+)"/g)) if (!FILES.includes(f)) throw new Error(`build-web.js does not list ${f}`);
 // A new address for every build: a browser never pairs a stored old script with the new page.
 const stamp = require('crypto').createHash('sha1').update(require('../package.json').version);
-for (const f of FILES) stamp.update(fs.readFileSync(from(f)));
-const page = 'web-upload/index.html', v = stamp.digest('hex').slice(0, 8);
-fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/<script src="([^"]+)"/g, `<script src="$1?v=${v}"`));
-console.log(`web-upload: ${FILES.length} files`);
+for (const f of [...FILES.map(from), ...FLIGHT.map(f => `src/flight/${f}`)]) stamp.update(fs.readFileSync(f));
+const page = `${OUT}/index.html`, v = stamp.digest('hex').slice(0, 8);
+for (const f of [page, `${OUT}/web.js`]) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/<script src="([^"]+)"/g, `<script src="$1?v=${v}"`).replace('__BUILD__', v));
+console.log(`${OUT}: ${FILES.length} files`);

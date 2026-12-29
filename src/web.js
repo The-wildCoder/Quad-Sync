@@ -44,7 +44,25 @@ if (!window.require) (() => {
       return [...names].map(([name, folder]) => o?.withFileTypes ? { name, isDirectory: () => folder, isFile: () => !folder } : name);
     }
   };
-  window.Buffer = { from: x => typeof x === 'string' ? { toString: () => btoa(Array.from(new TextEncoder().encode(x), b => String.fromCharCode(b)).join('')) } : new Uint8Array(x) };
+  // Pictures of an export: kept as blobs, which the browser may move out of the memory.
+  fs.promises = { writeFile: async (p, data) => fs.writeFileSync(p, p.startsWith('/tmp/') && typeof data !== 'string' ? new Blob([data]) : data) };
+  // The few parts of Node's Buffer and zlib that the interface uses.
+  window.Buffer = class Buffer extends Uint8Array {
+    static alloc(n) { return new Buffer(n); }
+    static from(x) { return new Buffer(typeof x === 'string' ? new TextEncoder().encode(x) : x); }
+    static concat(list) { const all = new Buffer(list.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of list) { all.set(b, at); at += b.length; } return all; }
+    writeUInt32BE(v, at = 0) { new DataView(this.buffer, this.byteOffset).setUint32(at, v); return at + 4; }
+    toString(as) { return as === 'base64' ? btoa(Array.from(this, b => String.fromCharCode(b)).join('')) : new TextDecoder().decode(this); }
+  };
+  const crcs = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; });
+  const zlib = {
+    crc32(b) { let c = -1; for (let i = 0; i < b.length; i++) c = crcs[(c ^ b[i]) & 255] ^ c >>> 8; return ~c >>> 0; },
+    deflate(data, _, done) {
+      const s = new CompressionStream('deflate'), w = s.writable.getWriter(); // this name means zlib's own format
+      w.write(data).catch(() => {}); w.close().catch(() => {}); // an error shows up at the reading end as well
+      new Response(s.readable).arrayBuffer().then(b => done(null, new Uint8Array(b)), done);
+    }
+  };
 
   /* ---------- videos and songs ---------- */
   // path -> { file: what the user chose, blob: what is played (a converted copy for AVI), url }
@@ -65,17 +83,23 @@ if (!window.require) (() => {
     navigator.storage?.persist?.();
     await db('media', 'readwrite', s => s.put(files.get(p).file, p));
   }).catch(full);
-  const readProject = f => { try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); return [...d.clips, ...d.songs || []].map(x => x.path); } catch { return []; } };
+  // Everything a project plays: videos, their originals where a copy is used, clean versions, songs.
+  const played = d => [...d.clips.flatMap(c => [c.path, c.original, c.clean?.path, c.clean?.other?.path]), ...(d.songs || []).map(s => s.path)].filter(Boolean);
+  const readProject = f => { try { return played(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return []; } };
   const songsFile = '/app/music.json', songList = () => { try { return JSON.parse(fs.readFileSync(songsFile, 'utf8')); } catch { return []; } };
   // Copies that no project and no song needs any more are removed.
   async function sweep() {
     await copying;
     const used = new Set([...under('/app/projects').flatMap(readProject), ...songList().map(s => s.path)]);
-    for (const k of await db('media', 'readonly', s => s.getAllKeys())) if (k.startsWith('seen/') ? (await db('media', 'readonly', s => s.get(k))).at < Date.now() - 7 * 864e5 : !used.has(k)) await db('media', 'readwrite', s => s.delete(k));
+    for (const k of await db('media', 'readonly', s => s.getAllKeys())) {
+      const seen = /^seen-\w+\/(.*)/.exec(k), old = seen && !used.has(seen[1]) && (await db('media', 'readonly', s => s.get(k))).at < Date.now() - 7 * 864e5;
+      if (seen ? old : !used.has(k)) await db('media', 'readwrite', s => s.delete(k));
+    }
   }
 
-  const recall = p => db('media', 'readonly', s => s.get(`seen/${p}`)).then(r => r?.seen, () => undefined);
-  const remember = (p, seen) => db('media', 'readwrite', s => s.put({ at: Date.now(), seen }, `seen/${p}`)).catch(() => {});
+  // What was worked out about a video, under "seen-<kind>/<path of the video>".
+  const recall = key => db('media', 'readonly', s => s.get(key)).then(r => r?.seen, () => undefined);
+  const remember = (key, seen) => db('media', 'readwrite', s => s.put({ at: Date.now(), seen }, key)).catch(() => {});
 
   /* ---------- working on while the browser is in the background ---------- */
   // iOS stops pages it does not see, except when they play something: an all but silent loop runs during long work.
@@ -126,20 +150,21 @@ if (!window.require) (() => {
     new Function('module', 'exports', 'require', await (await fetch(name)).text())(module, module.exports, window.require);
     return module.exports;
   }
-  let store, logos;
+  let store, logos, images;
   const ready = (async () => {
     const keys = await db('files', 'readonly', s => s.getAllKeys()), values = await db('files', 'readonly', s => s.getAll());
     keys.forEach((k, i) => mem.set(k, values[i]));
     const [P, L] = await Promise.all([cjs('projects-main.js'), cjs('library.js')]);
     store = P.projects('/app/projects');
     logos = L.library('/app/sponsor-logos');
+    images = L.library('/app/images', null, L.PICTURES);
   })();
   ready.catch(full);
 
   const logoUrls = new Map();
   const withUrls = v => ({ ...v, items: v.items.map(i => {
     const key = `${i.path}?${i.stamp}`;
-    if (!i.data && mem.has(i.path) && !logoUrls.has(key)) logoUrls.set(key, URL.createObjectURL(new Blob([mem.get(i.path).data], { type: /webp$/i.test(i.path) ? 'image/webp' : 'image/png' })));
+    if (!i.data && mem.has(i.path) && !logoUrls.has(key)) logoUrls.set(key, URL.createObjectURL(new Blob([mem.get(i.path).data], { type: /webp$/i.test(i.path) ? 'image/webp' : /jpe?g$/i.test(i.path) ? 'image/jpeg' : 'image/png' })));
     return { ...i, data: i.data || logoUrls.get(key) };
   }) });
   // Chosen or dropped logo files are put where the library can read them.
@@ -148,9 +173,9 @@ if (!window.require) (() => {
     fs.writeFileSync(p, new Uint8Array(await file.arrayBuffer()));
     return p;
   }
-  async function sponsors(action, ...a) {
+  async function shelf(lib, action, ...a) {
     if (action === 'add') a[0] = await Promise.all(a[0].map(async p => files.has(p) ? stage(files.get(p).file) : p));
-    return withUrls(logos[action](...a));
+    return withUrls(lib()[action](...a));
   }
 
   const songLength = p => new Promise((ok, no) => {
@@ -182,17 +207,22 @@ if (!window.require) (() => {
 
   const projectFile = name => `/app/projects/${name.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Project'}.quadsync`;
   function write(p) {
-    const file = store.save(p), d = JSON.parse(p.text);
-    for (const c of [...d.clips, ...d.songs || []]) keep(c.path);
+    const file = store.save(p);
+    played(JSON.parse(p.text)).forEach(keep);
     return file;
   }
+
+  const clean = async () => { await WebMedia.script('web-clean.js'); return WebClean; };
 
   /* ---------- what the desktop app does in its main process ---------- */
   const calls = {
     open: async () => (await choose('video/*,.avi,.mkv,.ts')).map(f => register(f)),
     'open-logos': async () => Promise.all((await choose('.png,.svg,.webp')).map(stage)),
     'open-logo-folder': async () => 'Logos are stored inside the app. Use "Add logos".',
-    sponsors: async (...a) => { await ready; return sponsors(...a); },
+    sponsors: async (...a) => { await ready; return shelf(() => logos, ...a); },
+    images: async (...a) => { await ready; return shelf(() => images, ...a); },
+    'open-images': async () => Promise.all((await choose('.png,.jpg,.jpeg,.webp,.svg,image/*')).map(stage)),
+    'open-image-folder': async () => 'Images are stored inside the app. Use "Add images".',
     music,
     probe: async p => WebMedia.probe(p),
     projects: async () => { await ready; return store.list(); },
@@ -222,6 +252,14 @@ if (!window.require) (() => {
     'stick-sync': async (...a) => job(() => WebMedia.stickSync(...a)),
     find: async (ref, list) => job(() => WebMedia.find(ref, list)),
     'find-stop': async () => WebMedia.stop(),
+    repair: async p => job(() => WebMedia.repair(p)),
+    cleanup: async (...a) => job(async () => (await clean()).run(...a)),
+    'cleanup-still': async (...a) => job(async () => (await clean()).still(...a)),
+    'cleanup-colors': async (...a) => (await clean()).colors(...a),
+    'cleanup-exists': async p => load(p).then(() => true, () => false),
+    'cleanup-cancel': async id => (await clean()).cancel(id),
+    sticks: async (...a) => job(async () => (await clean()).sticks(...a)),
+    'flight-cancel': async id => (await clean()).cancel(id),
     kind: async (...a) => WebMedia.kind(...a),
     wave: async p => WebMedia.wave(p),
     ear: async p => WebMedia.ear(p),
@@ -241,10 +279,10 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '__VERSION__' } // filled in by build-web.js
+    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '__VERSION__' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, handlers, fs, cjs, recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '__BUILD__', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);
