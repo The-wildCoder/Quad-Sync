@@ -1,5 +1,5 @@
 // The clock only sorts, the match decides, and one stick cam cannot film twice at the same time.
-const assert = require('assert'), { order, choose, covers, onClockOf } = require('./finder'), T = Date.UTC(2026, 9, 4, 14), M = 6e4;
+const assert = require('assert'), { order, choose, covers, onClockOf } = require('../src/finder'), T = Date.UTC(2026, 9, 4, 14), M = 6e4;
 const ref = { dur: 120, start: T }, c = (name, min, dur = 120, more) => ({ name, role: 'Handcam', start: T + min * M, dur, ...more });
 assert.deepStrictEqual(order(ref, [c('late', 90), c('zone', 61), c('near', 5), c('same', -1), { name: 'none', dur: 9 }]).map(x => x.name), ['same', 'near', 'zone', 'late', 'none']);
 const hit = (offset, strength) => ({ still: true, edge: { ok: true, offset, rate: 1, strength } });

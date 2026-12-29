@@ -1,7 +1,7 @@
 // Sponsor overlays: animation timing, export plan, library, and a frame-accurate FFmpeg check.
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync: x } = require('child_process');
-const S = require('./sponsor'), { library, sizeSvg } = require('./library'), { layout, exportArgs } = require('./core');
+const S = require('../src/sponsor'), { library, sizeSvg } = require('../src/library'), { layout, exportArgs } = require('../src/core');
 let ff = 'ffmpeg'; try { ff = require('ffmpeg-static'); } catch {}
 
 const W = 1920, H = 1080, logo = S.create('a', { start: 1, end: 4 });
@@ -67,7 +67,7 @@ const px = x(ff, ['-v', 'error', '-i', out, '-vf', 'crop=2:2:20:20,scale=1:1,for
 const lit = Array.from({ length: px.length / 3 }, (_, i) => i).filter(i => px[i * 3] > 100);
 assert.deepStrictEqual([lit[0], lit[lit.length - 1], lit.length], [30, 59, 30]);
 fs.rmSync(tmp, { recursive: true, force: true });
-const { trimToCommon, span } = require('./core');
+const { trimToCommon, span } = require('../src/core');
 const pair = [{ offset: 0, nudge: 0, dur: 10 }, { offset: 2, nudge: .5, dur: 5 }];
 assert(trimToCommon(pair));
 assert.deepStrictEqual(pair.map(span), [[2.5, 7.5], [2.5, 7.5]]);

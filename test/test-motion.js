@@ -1,5 +1,5 @@
 // Button springs: they arrive, never lean further than 3 px, and turn around without a jump when the pointer leaves halfway.
-const assert = require('assert'), { spring, aim } = require('./motion');
+const assert = require('assert'), { spring, aim } = require('../src/motion');
 const r = { left: 100, right: 200, top: 50, bottom: 82, width: 100, height: 32 };
 for (let x = 80; x <= 220; x += 3) for (let y = 30; y <= 100; y += 3) { const a = aim(r, x, y); if (a) assert(Math.hypot(a.x, a.y) <= 3.001 && a.s <= 1.05); }
 assert.strictEqual(aim(r, 230, 66), null); assert(aim(r, 206, 66).x > 0 && aim(r, 206, 66).s === 1); assert(aim(r, 195, 66, true).s < 1);

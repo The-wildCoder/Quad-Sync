@@ -5,7 +5,7 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
-      tag: { description: Release tag to add the packages to, required: true }
+      tag: { description: Release tag to add the packages to (test = only build), required: true }
 permissions:
   contents: write
 jobs:
@@ -48,6 +48,7 @@ jobs:
           grep -q '${{ matrix.cross || 'x86_64' }}' arch.txt
           codesign --verify --deep --strict "$app"
       - name: Upload to the release
+        if: ${{ env.TAG != 'test' }}
         shell: bash
         run: |
           shopt -s nullglob

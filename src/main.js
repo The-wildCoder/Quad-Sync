@@ -20,7 +20,7 @@ app.whenReady().then(() => {
   const win = new BrowserWindow({ width: 1440, height: 900, backgroundColor: '#1b1e23', title: 'Quad Sync v2', icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { nodeIntegration: true, contextIsolation: false, webSecurity: false } });
   win.setMenuBarVisibility(false);
-  win.loadFile('index.html');
+  win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
 

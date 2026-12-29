@@ -11,8 +11,8 @@ const exe = n => path.join(tools, process.platform === 'win32' ? `${n}.exe` : n)
 
 fs.rmSync(out, { recursive: true, force: true });
 for (const d of ['res/mipmap-xxxhdpi', 'classes', 'dex']) fs.mkdirSync(path.join(out, d), { recursive: true });
-run('node', ['build-web.js']);
-fs.copyFileSync(path.join(root, 'icon-192.png'), path.join(out, 'res/mipmap-xxxhdpi/ic_launcher.png'));
+run('node', ['scripts/build-web.js']);
+fs.copyFileSync(path.join(root, 'src/icon-192.png'), path.join(out, 'res/mipmap-xxxhdpi/ic_launcher.png'));
 run(exe('aapt2'), ['compile', '--dir', path.join(out, 'res'), '-o', path.join(out, 'res.zip')]);
 run(exe('aapt2'), ['link', '-I', jar, '--version-name', version, '--version-code', version.split('.').reduce((a, v) => a * 100 + +v, 0) + '', '--manifest', 'android/AndroidManifest.xml', '-o', path.join(out, 'unsigned.apk'), path.join(out, 'res.zip')]);
 run('javac', ['--release', '17', '-Xlint:-options', '-classpath', jar, '-d', path.join(out, 'classes'), 'android/MainActivity.java', 'android/WorkService.java']);

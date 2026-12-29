@@ -1,5 +1,5 @@
 // Cache folder: unfinished and long unused files go, fresh ones stay.
-const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { tidy } = require('./tidy');
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { tidy } = require('../src/tidy');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-tidy-')), at = f => path.join(dir, f);
 try {
   for (const f of ['fresh', 'old', 'broken.part']) fs.writeFileSync(at(f), 'x');

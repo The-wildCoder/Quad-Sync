@@ -1,5 +1,5 @@
 // Scenes, transitions and keyframes: the times first, then a real export that is checked frame by frame.
-const assert = require('assert'), E = require('./edit'), { exportArgs, trimToCommon, layout } = require('./core'), ff = require('ffmpeg-static'), { execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const assert = require('assert'), E = require('../src/edit'), { exportArgs, trimToCommon, layout } = require('../src/core'), ff = require('ffmpeg-static'), { execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const near = (a, b, e, t) => assert(Math.abs(a - b) <= e, `${t}: ${a} instead of ${b}`);
 let s = E.split(null, 10, 30, 5); assert.deepStrictEqual(s, [{ a: 10, b: 15 }, { a: 15, b: 30 }]); assert.strictEqual(E.split(null, 10, 30, .05), null);
 s = E.split(s, 10, 30, 12); assert.strictEqual(s.length, 3); s = E.remove(s, 1); near(E.long(E.play(s, 10, 30)), 13, 1e-9, 'gap closed');
@@ -38,7 +38,7 @@ try {
   const soft = { ...clip, uid: 'a', vol: 10 }; make([soft], { sections: E.split([{ a: 100, b: 104 }, { a: 110, b: 112, vol: { a: 100 } }], 100, 120, 2).map((q, i) => i === 1 ? { ...q, vol: { a: 50 } } : q) });
   const [q1, q2, q3] = loudness(); near(q2 / q1, 5, .4, 'second piece'); near(q3 / q1, 10, .8, 'third piece'); make([{ ...soft, vol: 1000 }], {}); assert(loudness()[0] > q3 * 1.4, '1000 percent is louder, held by the limiter');
   assert.deepStrictEqual(E.split([{ a: 0, b: 9, vol: { a: 5 } }], 0, 9, 4).map(q => q.vol.a), [5, 5], 'both halves keep the volume');
-  const { MINE } = require('./core'); MINE['my:t'] = { name: 't', tall: true, boxes: { DVR: { x: .5, y: .5, w: .5, h: .5, z: 0, fit: 'cover' } } };
+  const { MINE } = require('../src/core'); MINE['my:t'] = { name: 't', tall: true, boxes: { DVR: { x: .5, y: .5, w: .5, h: .5, z: 0, fit: 'cover' } } };
   const two = [{ ...clip, role: 'Action cam' }, { ...clip, role: 'DVR', main: false, audio: false }]; layout(two, 'my:t', false); assert(two[0].hide && !two[1].hide && two[1].x === .5);
   v = make(two, {}); assert(v.px(3, .2, .2) < 5 && v.px(3, .8, .8) > 40 && v.pcm > 19, 'hidden camera is only heard'); layout(two, 'side', false); assert(!two[0].hide);
   // Music: its own place, trimmed, faded, over clips with and without sound, never longer than the video.

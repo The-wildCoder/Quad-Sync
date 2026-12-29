@@ -1,10 +1,10 @@
 // End to end without the UI: sync two recordings offset by 2 s, then export.
 const { execFileSync: x } = require('child_process'), assert = require('assert'), os = require('os'), path = require('path');
-const c = require('./core');
+const c = require('../src/core');
 let ff = 'ffmpeg'; try { ff = require('ffmpeg-static'); } catch {}
 const d = os.tmpdir(), A = path.join(d, 't-a.mp4'), B = path.join(d, 't-b.mp4'), out = path.join(d, 't-out.mp4');
 let probe = 'ffprobe'; try { probe = require('ffprobe-static').path; } catch {}
-const S = require('./sync');
+const S = require('../src/sync');
 const near = (is, want, by, what) => { console.log(what, is.toFixed(4), 'expected', want); assert(Math.abs(is - want) <= by, what); };
 
 /* Sound: motors whose pitch wanders, heard close by and far away (quiet, noisy, dull, with other gain). */
@@ -47,7 +47,7 @@ assert(placed[0].ok && placed[2].ok && !placed[3].ok && placed[3].tested); near(
 const src = `aevalsrc='0.4*sin(2*PI*(600*t+40*sin(1.7*t)*4+90*sin(0.9*t)))+0.2*sin(4*PI*(600*t+160*sin(1.7*t)+90*sin(0.9*t)))':s=48000:d=40`;
 const make = (file, ss, size) => x(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc=s=${size}:d=40`, '-f', 'lavfi', '-i', src, '-ss', ss, '-t', '30', '-c:v', 'libx264', '-c:a', 'aac', file]);
 make(A, '0', '1280x720'); make(B, '2', '480x640');
-const thread = data => new Promise((ok, no) => { const w = new (require('worker_threads').Worker)(path.join(__dirname, 'sync-worker.js'), { workerData: { ...data, ffmpeg: ff } }); w.on('message', m => m.progress === undefined && ok(m)); w.on('error', no); });
+const thread = data => new Promise((ok, no) => { const w = new (require('worker_threads').Worker)(path.join(__dirname, '../src/sync-worker.js'), { workerData: { ...data, ffmpeg: ff } }); w.on('message', m => m.progress === undefined && ok(m)); w.on('error', no); });
 
 (async () => {
 const found = await Promise.all([A, B].map(p => thread({ job: 'read', clip: { path: p, dur: 30, audio: true, role: 'Other', h: 720 } })));

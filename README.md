@@ -1,6 +1,6 @@
 # QuadSync
 <p align="center">
-  <img src="icon.ico" width="70" alt="QuadSync Logo">
+  <img src="src/icon.ico" width="70" alt="QuadSync Logo">
 </p>
 
 <div align="center">
@@ -74,14 +74,16 @@ npm test
 npm run dist
 ```
 
-`npm run dist` builds the Windows installer into `dist`. If it fails with a "symbolic link" error, run `build-installer.bat` instead; it asks for admin rights.
-`npm run web` packs the web version into `web-upload/`. `web.js`, `web-media.js` and `web-export.js` stand in for the desktop parts.
+`npm run dist` builds the Windows installer into `dist`. If it fails with a "symbolic link" error, run `scripts/build-installer.bat` instead; it asks for admin rights.
+`npm run web` packs the web version into `web-upload/`. `src/web.js`, `web-media.js` and `web-export.js` stand in for the desktop parts.
 `node android/build.js` builds the Android app; it needs the Android SDK, a JDK and your own signing key.
 A version tag (`v*`) builds the Windows, Linux and macOS packages on GitHub.
 
 ## Code
 
-| File | Purpose |
+The app is in `src`, the tests are in `test`, the build steps in `scripts` and the Android shell in `android`.
+
+| File in `src` | Purpose |
 |---|---|
 | `main.js` | Electron main process, FFmpeg, search for matching clips |
 | `index.html`, `editor.js`, `timeline.js` | Interface, preview, timeline |
@@ -105,4 +107,4 @@ A version tag (`v*`) builds the Windows, Linux and macOS packages on GitHub.
 
 QuadSync is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
 Free for noncommercial use. Commercial use requires separate permission.
-Bundled programs have their own licenses, see [THIRD-PARTY.md](THIRD-PARTY.md).
+Bundled programs have their own licenses, see [THIRD-PARTY.md](docs/THIRD-PARTY.md).

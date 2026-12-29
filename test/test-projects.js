@@ -1,4 +1,4 @@
-const { projects } = require('./projects-main'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
+const { projects } = require('../src/projects-main'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-projects-')), p = projects(path.join(dir, 'own')), text = n => JSON.stringify({ app: 'Quad Sync', name: n, clips: [{}, {}] });
 assert.deepStrictEqual(p.list(), []);
 const a = p.save({ name: 'Flight: "1"?', text: text('a') }), b = p.save({ name: 'Flight: "1"?', text: text('b') });

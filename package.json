@@ -2,12 +2,12 @@
   "name": "quad-sync",
   "productName": "Quad Sync",
   "version": "2.1.1",
-  "main": "main.js",
+  "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test-motion.js && node test-finder.js && node test-edit.js && node test-sponsor.js && node test-projects.js && node test-tidy.js && node test.js && node test-mp4audio.js",
+    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-projects.js && node test/test-tidy.js && node test/test.js && node test/test-mp4audio.js",
     "dist": "electron-builder --win",
-    "web": "node build-web.js"
+    "web": "node scripts/build-web.js"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -35,29 +35,18 @@
       "fr"
     ],
     "compression": "maximum",
-    "afterPack": "./build-slim.js",
+    "afterPack": "./scripts/build-slim.js",
     "win": {
       "target": "nsis",
-      "icon": "icon.ico"
+      "icon": "src/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
     "files": [
-      "**/*",
-      "!build-web.js",
-      "!web-upload",
-      "!quad-sync-web.zip",
-      "!android",
-      "!.claude",
-      "!dist",
-      "!test*.js",
-      "!build-slim.js",
-      "!*.bat",
-      "!docs",
-      "!.github",
-      "!*.md",
+      "src/**",
+      "LICENSE",
       "!node_modules/ffprobe-static/bin/!(${platform})/**",
       "!node_modules/ffprobe-static/bin/win32/ia32/**"
     ],
@@ -67,14 +56,14 @@
         "AppImage",
         "deb"
       ],
-      "icon": "icon.png",
+      "icon": "src/icon.png",
       "category": "AudioVideo"
     },
     "mac": {
       "target": [
         "dmg"
       ],
-      "icon": "icon.png",
+      "icon": "src/icon.png",
       "category": "public.app-category.video",
       "identity": "-",
       "hardenedRuntime": false
