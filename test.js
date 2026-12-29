@@ -38,6 +38,15 @@ const dvr = { turns: S.turns(camera(150, 1500, .9955, [[.9, .1, 0], [-.2, 1.1, .
 assert(clock.ok); near(clock.offset, 5, .02, 'goggle recorder'); near(clock.offset + clock.rate * 50, 5 + .9955 * 50, .02, 'goggle recorder, end');
 const strange = { turns: S.turns([21, 22, 23].map(k => Float32Array.from({ length: 1500 }, (_, i) => sig(k, 1500)(i)))), dur: 50, loose: true };
 assert(!S.match(air, strange).ok); assert(!S.match(strange, sticks).ok);
+/* A recorder that wrote a pause of 0.5 s into its clock which never happened. */
+const jump = [{ at: 30, len: .5 }], late = air.turns.map(v => { const o = new Float32Array(N + 15); o.set(v.subarray(0, 900)); o.set(v.subarray(900), 915); return o; }), mended = S.match({ turns: late, dur: 60.5, gaps: jump }, sticks);
+assert(mended.ok && mended.cut[0] && !mended.cut[1]); near(mended.offset, 9.9, .02, 'clock that jumped');
+assert(!S.match({ ...air, gaps: jump }, sticks).cut); // a real pause stays
+/* Nothing in common but a take-off: used as last resort, marked as weak and never counted as a match. */
+const fly = [0, 1, 2].map(() => Float32Array.from({ length: 600 }, (_, i) => i < 150 ? 0 : .05 * Math.sin(i / 5))); near(S.takeoff(fly), 5, .3, 'take-off');
+near(S.motorStart(record(motors(5, 20).map((v, i) => i < 8 * S.RATE ? 0 : v), 0, 20, 6000, 60, 4)), 8, .15, 'motors start');
+const alone = S.match({ ...strange, loose: false, start: 5 }, { ...sticks, start: 9 }), lined = S.connect(2, [{ a: 0, b: 1, ...alone }], 0)[1];
+assert(!alone.ok && lined.ok && lined.weak); near(lined.offset, -4, 2.7, 'lined up by the take-off');
 /* All together: the sticks only fit the drone camera, the recorder is found through it. */
 const edge = (a, b, e) => ({ a, b, ...e }), all = [air, sticks, dvr, strange];
 const placed = S.connect(4, all.flatMap((p, a) => all.slice(a + 1).map((q, k) => edge(a, a + 1 + k, S.match(p, q)))), 1);
@@ -53,6 +62,13 @@ const thread = data => new Promise((ok, no) => { const w = new (require('worker_
 const found = await Promise.all([A, B].map(p => thread({ job: 'read', clip: { path: p, dur: 30, audio: true, role: 'Other', h: 720 } })));
 const { edges } = await thread({ job: 'match', found }), r = S.connect(2, edges, 0)[1];
 console.log('files', r); assert(Math.abs(r.offset - 2) < .04);
+
+/* A file whose clock jumps by 0.5 s after 2 s, as written by some goggles. */
+const J = path.join(d, 't-j.mp4');
+x(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=64x64:r=60:d=4', '-c:v', 'libx264', '-bf', '0', `${J}.mp4`]);
+x(ff, ['-v', 'error', '-y', '-i', `${J}.mp4`, '-c', 'copy', '-bsf:v', 'setts=ts=TS+gte(TS*TB\\,2)*.5/TB', J]);
+const [hole, ...more] = await thread({ job: 'jumps', path: J }); assert(!more.length); near(hole.at, 2.5, .01, 'jump at'); near(hole.len, .5, .01, 'jump length');
+assert.equal((await thread({ job: 'jumps', path: A })).length, 0);
 
 /* Export: every frame at its own time, also between two frames and with a wrong clock. The clip counts its frames in grey. */
 const G = path.join(d, 't-g.mkv'), raw = path.join(d, 't-raw.mkv');

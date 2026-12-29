@@ -1,16 +1,17 @@
 {
   "name": "quad-sync",
   "productName": "Quad Sync",
-  "version": "2.0.0",
+  "version": "2.4.5",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test-motion.js && node test-finder.js && node test-edit.js && node test-sponsor.js && node test-projects.js && node test-tidy.js && node test.js",
+    "test": "node test-motion.js && node test-finder.js && node test-edit.js && node test-sponsor.js && node test-sticks.js && node test-cleanup.js && node test-projects.js && node test-tidy.js && node test.js",
     "dist": "electron-builder --win"
   },
   "dependencies": {
     "ffmpeg-static": "^5.2.0",
-    "ffprobe-static": "^3.1.0"
+    "ffprobe-static": "^3.1.0",
+    "onnxruntime-node": "1.31.1"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -20,7 +21,11 @@
     "appId": "at.quadsync.app",
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
-      "node_modules/ffprobe-static/**"
+      "node_modules/ffprobe-static/**",
+      "flight/**",
+      "cleanup/**",
+      "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**"
     ],
     "electronLanguages": [
       "en-US",
@@ -49,7 +54,11 @@
       "!node_modules/ffprobe-static/bin/win32/ia32/**",
       "!docs",
       "!.github",
-      "!*.md"
+      "!*.md",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/dxcompiler.dll",
+      "!cleanup/training/**"
     ]
   },
   "license": "GPL-3.0-only",

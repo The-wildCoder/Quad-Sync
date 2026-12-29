@@ -41,10 +41,20 @@ async function picture(path, dur, tell) {
     rest = rest.subarray(o);
   });
   const move = mover.done(), speed = move[0].map((v, i) => Math.hypot(v, move[1][i], move[2][i])).sort();
-  // Real handcams stay below .003, drones on the bench and in the air above .03.
-  const still = n > 60 && speed[Math.floor(n * .9)] < .012, frames = new Uint8Array(still ? n * w * h : 0);
+  // Handcams over the radio stay below .003, drones on the bench and in the air above .03. A worn camera also gets carried around
+  // before and after the flight; it differs from a drone waiting on the ground by never being perfectly still.
+  const part = q => speed[Math.floor(n * q)], still = n > 60 && (part(.9) < .012 || part(.9) < .03 && part(.75) < .008 && part(.5) > .001), frames = new Uint8Array(still ? n * w * h : 0);
   if (still) small.forEach((s, i) => frames.set(s, i * w * h));
-  return { still, turns: still ? null : S.turns(move), hands: still ? S.hands(frames, w * h) : null };
+  // A camera on the chest or head sways a little with the arms, which helps the hands.
+  return { still, turns: still ? null : S.turns(move), hands: still ? [...S.hands(frames, w * h), ...S.turns(move)] : null, start: still ? S.grab(frames, w * h) : S.takeoff(move) };
+}
+/** Jumps in the clock of a recording without sound: [{ at, len }] in seconds. With sound the clock can be trusted. */
+async function jumps(path) {
+  let log = ''; await read(['-i', path, '-map', '0:v:0', '-c', 'copy', '-f', 'framecrc'], c => log += c);
+  const [n, d] = (log.match(/#tb 0: (\d+)\/(\d+)/) || [0, 1, 1]).slice(1).map(Number), t = log.split('\n').filter(l => /^0,/.test(l)).map(l => +l.split(',')[1] * n / d);
+  const steps = t.slice(1).map((v, i) => v - t[i]), usual = [...steps].sort((a, b) => a - b)[steps.length >> 1];
+  const found = steps.flatMap((v, i) => v > Math.max(.1, 4 * usual) ? [{ at: t[i + 1], len: v - usual }] : []);
+  return found.length <= 3 && found.every(g => g.len < 5) ? found : []; // more than that is a camera that films whenever it likes
 }
 const loose = c => c.role === 'DVR';
 
@@ -52,12 +62,17 @@ const loose = c => c.role === 'DVR';
   if (d.job === 'read') {
     const c = d.clip, pcm = c.audio ? await sound(c.path).catch(() => null) : null;
     const seen = d.quick ? { still: false, turns: null, hands: null } : await picture(c.path, c.dur, p => parentPort.postMessage({ progress: p }));
-    parentPort.postMessage({ dur: c.dur, loose: loose(c), pcm, sound: pcm && S.spectrum(pcm), ...seen });
+    if (seen.still) seen.start = (pcm && S.motorStart(pcm)) ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
+    parentPort.postMessage({ dur: c.dur, loose: loose(c) && !seen.still, pcm, sound: pcm && S.spectrum(pcm), gaps: c.silent && !d.quick ? await jumps(c.path).catch(() => []) : [], ...seen });
   } else if (d.job === 'match') {
-    const f = d.found, edges = [];
-    for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) edges.push({ a, b, ...S.match(f[a], f[b]) });
-    parentPort.postMessage({ still: f.map(c => c.still), edges });
-  } else {
+    const pairs = f => f.flatMap((_, a) => f.slice(a + 1).map((_, k) => ({ a, b: a + 1 + k, ...S.match(f[a], f[a + 1 + k]) })));
+    let edges = pairs(d.found);
+    // A recording whose clock jumped is used without the jump everywhere, not only where that was noticed.
+    const cut = d.found.map((_, i) => edges.some(e => e.cut?.[i === e.a ? 0 : i === e.b ? 1 : 2]));
+    if (cut.includes(true) && d.found.length > 2) edges = pairs(d.found.map((c, i) => cut[i] ? S.whole(c) : { ...c, gaps: null }));
+    parentPort.postMessage({ still: d.found.map(c => c.still), edges, cut });
+  } else if (d.job === 'jumps') parentPort.postMessage(await jumps(d.path));
+  else {
     // A few minutes are plenty to find the offset and keep the memory use low.
     const parts = [], long = Math.max(300, Math.ceil(d.at) + 1);
     await read(['-i', d.stick, '-t', String(long), '-an', '-vf', `fps=${S.FPS},scale=480:270,format=gray`, '-f', 'rawvideo'], c => parts.push(c));

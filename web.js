@@ -84,7 +84,7 @@ if (!window.require) (() => {
   window.require = name => modules[name] || {};
   addEventListener('load', () => {
     window.pickSticks = () => say('Clicking the sticks only works in the desktop app. Drag the handcam in the timeline instead.', true);
-    document.head.insertAdjacentHTML('beforeend', `<style>#spToggle,#spToggle+.i,.row.sponsors,.sponsor-track,#typeRow{display:none!important}
+    document.head.insertAdjacentHTML('beforeend', `<style>[data-pane=sticks],[data-pane=cleanup],#spToggle,#spToggle+.i,.row.sponsors,.sponsor-track,#typeRow{display:none!important}
       @media(max-width:800px){body{display:block;height:auto;overflow:auto}main{height:55vh}#side{max-height:none}#tl{height:220px}}</style>`);
     const inline = () => document.querySelectorAll('video').forEach(v => v.playsInline = true);
     new MutationObserver(inline).observe(document.body, { childList: true, subtree: true });

@@ -9,6 +9,7 @@ const { projects } = require('./projects-main'), { covers } = require('./finder'
 // Keep the data folder from before the rename, so the sponsor library is still there.
 app.setPath('userData', path.join(app.getPath('appData'), 'fpv-multicam'));
 app.setAppUserModelId('Quad Sync');
+require('./flight-main');
 const bin = p => p.replace('app.asar', 'app.asar.unpacked');
 const FF = bin(require('ffmpeg-static')), FP = bin(require('ffprobe-static').path);
 
@@ -59,7 +60,7 @@ ipcMain.handle('sync', async (ev, list) => {
   const found = [], open = list.map((c, i) => i), share = list.map(() => 0);
   const tell = text => ev.sender.isDestroyed() || ev.sender.send('sync-progress', text);
   const next = async () => {
-    for (let i; (i = open.shift()) !== undefined;) found[i] = await thread({ job: 'read', clip: list[i] }, p => {
+    for (let i; (i = open.shift()) !== undefined;) found[i] = await thread({ job: 'read', clip: { ...list[i], silent: !list[i].audio } }, p => {
       share[i] = p; tell(`Analyzing sound and movement: ${Math.round(share.reduce((a, v) => a + v, 0) / list.length * 100)}%`);
     }).catch(() => ({ dur: list[i].dur })); // an unreadable video must not stop the others
   };
@@ -76,10 +77,10 @@ ipcMain.handle('find', async (ev, ref, list) => {
   const model = c => [c.role, c.name.replace(/\d.*/, ''), c.w, c.h, Math.round(c.fps)].join(); // the same camera names and films alike
   // Goggle recordings have no useful sound, so only their picture counts. What was seen is kept: the next search is much faster.
   const read = async (clip, i, quick) => {
-    if (clip.role !== 'DVR' && ref.role !== 'DVR') return thread({ job: 'read', clip, quick }, p => tell(i, p));
-    const s = fs.statSync(clip.path), file = path.join(signals, createHash('sha1').update(`1|${path.resolve(clip.path)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16));
-    try { const c = v8.deserialize(fs.readFileSync(file)); const t = new Date(); fs.utimesSync(file, t, t); return { ...c, loose: clip.role === 'DVR' }; } catch {}
-    const c = await thread({ job: 'read', clip: { ...clip, audio: false } }, p => tell(i, p));
+    if (clip.role !== 'DVR' && ref.role !== 'DVR') return thread({ job: 'read', clip: { ...clip, silent: !clip.audio }, quick }, p => tell(i, p));
+    const s = fs.statSync(clip.path), file = path.join(signals, createHash('sha1').update(`2|${path.resolve(clip.path)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16));
+    try { const c = v8.deserialize(fs.readFileSync(file)); const t = new Date(); fs.utimesSync(file, t, t); return { ...c, loose: clip.role === 'DVR' && !c.still }; } catch {}
+    const c = await thread({ job: 'read', clip: { ...clip, audio: false, silent: !clip.audio } }, p => tell(i, p));
     fs.mkdirSync(signals, { recursive: true }); fs.writeFileSync(`${file}.part`, v8.serialize(c)); fs.renameSync(`${file}.part`, file);
     return c;
   };
@@ -93,7 +94,7 @@ ipcMain.handle('find', async (ev, ref, list) => {
   if (ear?.pcm) await each(async i => {
     if (!list[i].audio || list[i].role === 'DVR') return;
     const m = await check(ear, await read(list[i], i, true));
-    if (m.edges[0].ok) answers[i] = { still: false, edge: m.edges[0] };
+    if (m.edges[0].ok) answers[i] = { still: false, edge: m.edges[0], cut: m.cut };
   });
   const drone = await watching, heard = new Set(open.filter(i => answers[i].edge)); // full: camera that needs no more watching, because its clip covers the whole drone video or its sound clearly works
   let full = null;
@@ -102,12 +103,23 @@ ipcMain.handle('find', async (ev, ref, list) => {
     const c = await read(list[i], i);
     tell(i, null);
     const m = await check(drone, c);
-    answers[i] = { still: m.still[1], edge: m.edges[0].ok || !heard.has(i) ? m.edges[0] : answers[i].edge };
+    answers[i] = { still: m.still[1], cut: m.cut, edge: m.edges[0].ok || !heard.has(i) ? m.edges[0] : answers[i].edge };
     if ((m.still[1] || list[i].role === 'DVR') && (covers(ref, { ...list[i], ...answers[i] }) || heard.has(i) && answers[i].edge.strength >= 3)) full = model(list[i]);
   };
   if (drone) { const rest = open.filter(i => !heard.has(i)); open.splice(0, open.length, ...heard); await each(watch); open.splice(0, open.length, ...rest); await each(watch); }
   if (seeking === my) seeking = null;
   return answers;
+});
+// Some goggle recorders write a gap into their clock that never happened. A copy without it, made in seconds because nothing is encoded again.
+const repaired = () => path.join(app.getPath('userData'), 'repaired');
+ipcMain.handle('repair', async (_, p) => {
+  const s = fs.statSync(p), out = path.join(repaired(), `${createHash('sha1').update(`${path.resolve(p)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16)}.mp4`), t = new Date();
+  try { fs.utimesSync(out, t, t); return out; } catch {} // not there yet
+  const gaps = await thread({ job: 'jumps', path: p }, () => {}); fs.mkdirSync(repaired(), { recursive: true });
+  const less = gaps.map(g => `gte(DTS*TB,${(g.at - .001).toFixed(4)})*${g.len.toFixed(5)}/TB`).join('+') || '0', part = `${out}.part.mp4`;
+  try { await run(FF, ['-v', 'error', '-y', '-i', p, '-map', '0:v:0', '-c', 'copy', '-bsf:v', `setts=pts='PTS-(${less})':dts='DTS-(${less})'`, '-movflags', '+faststart', part]); fs.renameSync(part, out); }
+  finally { fs.rmSync(part, { force: true }); }
+  return out;
 });
 ipcMain.handle('stick-sync', async (_, stick, drone, pts, at) => thread({ job: 'sticks', stick, drone, pts, at }, () => {}));
 // Loudness peaks for the audio tracks in the timeline, 50 per second.
@@ -137,7 +149,7 @@ ipcMain.handle('loudness', async (_, p, side, parts) => {
 // Preview copies for formats the player cannot read (most goggle recordings). They are kept, so a video opens at once the next time.
 const signals = path.join(app.getPath('userData'), 'signals'), previews = path.join(app.getPath('userData'), 'previews'), making = new Map();
 app.whenReady().then(async () => {
-  const { tidy } = require('./tidy'); tidy(previews); tidy(signals);
+  const { tidy } = require('./tidy'); tidy(previews); tidy(signals); tidy(repaired());
   for (const f of fs.readdirSync(os.tmpdir())) if (/^fpv-proxy-\d+-\d+\.mp4$/.test(f)) fs.rm(path.join(os.tmpdir(), f), () => {}); // left behind by versions before 1.3
 }).catch(console.error);
 async function preview(p, dur, out) {
@@ -187,6 +199,7 @@ async function encoder(codec) {
   return codec === 'h265' ? 'libx265' : 'libx264';
 }
 let job;
+require('./cleanup-main')(encoder, async () => require('./tidy').tidy);
 ipcMain.handle('cancel', () => { stopped = true; job?.kill('SIGKILL'); });
 // Asked before the sponsor frames are rendered, so cancelling the dialog costs nothing.
 ipcMain.handle('show-file', (_, p) => shell.showItemInFolder(p));

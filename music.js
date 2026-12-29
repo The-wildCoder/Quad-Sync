@@ -41,14 +41,16 @@ const Music = (() => {
   function drop() { cur = null; $('#songPanel').hidden = true; }
   function remove() { const i = songs.findIndex(s => s.id === cur); if (i >= 0) songs.splice(i, 1); drop(); $('#side').hidden = false; timeline(); }
   function panel() {
-    const s = song(), box = $('#songPanel'); if (!s) return;
+    const s = song(), box = $('#songPanel'); if (!s) return; const flip = (k, name) => el('label', { className: 'ctl' }, el('input', { type: 'checkbox', checked: !!s[k], onchange: e => { s[k] = e.target.checked; timeline(); } }), name);
     const slide = (name, min, max, step, get, set, show) => { const out = el('output', { textContent: show(get()) }), i = el('input', { type: 'range', min, max, step, value: get(), oninput: () => { set(+i.value); out.textContent = show(get()); }, onchange: () => timeline() }); return el('label', { className: 'ctl' }, `${name} `, out, i); }, sec = v => `${(+v).toFixed(1)} s`, len = () => s.out - s.in;
     const num = el('input', { type: 'number', min: 0, max: 1000, step: 10, value: s.vol, ariaLabel: 'Volume in percent', oninput: () => { if (num.value === '') return; s.vol = Math.max(0, Math.min(1000, +num.value)); bar.value = Volume.toPos(s.vol); }, onchange: () => timeline() }), bar = el('input', { type: 'range', min: 0, max: 100, step: .5, ariaLabel: 'Volume', oninput: () => { s.vol = Volume.toVol(+bar.value); num.value = s.vol; }, onchange: () => timeline() }); bar.value = Volume.toPos(s.vol);
     box.replaceChildren(el('div', { className: 'panelHead' }, el('button', { textContent: 'Back to videos', onclick: () => { drop(); $('#side').hidden = false; timeline(); } }), el('strong', { textContent: 'Music' })), el('div', { className: 'songBody' }, el('b', { textContent: s.name }),
       el('div', { className: 'volume' }, el('label', { className: 'ctl', textContent: 'Volume' }), el('div', { className: 'line' }, bar, num), el('div', { className: 'ticks' }, el('span', { textContent: '0%' }), el('span', { textContent: '100%' }), el('span', { textContent: '1000%' }))),
-      slide('Fade in', 0, 10, .1, () => s.fi, v => s.fi = Math.min(v, len()), sec), slide('Fade out', 0, 10, .1, () => s.fo, v => s.fo = Math.min(v, len()), sec), slide('Begin of the song', 0, Math.max(0, s.dur - 1), .1, () => s.in, v => { const l = len(); s.in = v; s.out = Math.min(s.dur, v + l); }, sec),
-      el('button', { textContent: 'From start to end of the video', onclick: () => { s.start = 0; s.out = Math.min(s.dur, s.in + total()); panel(); timeline(); } }), el('button', { className: 'danger', textContent: 'Remove from video', onclick: remove })));
+      flip('mute', 'Mute'), flip('solo', 'Solo'), slide('Fade in', 0, 10, .1, () => s.fi, v => s.fi = Math.min(v, len()), sec), slide('Fade out', 0, 10, .1, () => s.fo, v => s.fo = Math.min(v, len()), sec), slide('Begin of the song', 0, Math.max(0, s.dur - 1), .1, () => s.in, v => { const l = len(); s.in = v; s.out = Math.min(s.dur, v + l); }, sec),
+      el('button', { textContent: 'From start to end of the video', onclick: whole }), el('button', { className: 'danger', textContent: 'Remove from video', onclick: remove })));
   }
+
+  function whole() { const s = song(); if (!s) return; s.start = 0; s.out = Math.min(s.dur, s.in + total()); panel(); timeline(); }
 
   /* ---------- track ---------- */
   function paint(s, cv) {
@@ -61,10 +63,11 @@ const Music = (() => {
     for (const s of [...songs].sort((a, b) => a.start - b.start)) {
       let n = lanes.findIndex(e => e <= s.start + .01); if (n < 0) n = lanes.length; lanes[n] = end(s);
       const cv = el('canvas'), bar = el('div', { className: 'bar music', title: s.name }, cv, el('span', { className: 'name', textContent: `♪ ${s.name}` }), el('i', { className: 'edge l' }), el('i', { className: 'edge r' }));
-      const place = () => Object.assign(bar.style, { left: s.start / len * 100 + '%', width: (s.out - s.in) / len * 100 + '%', top: n * 40 + 3 + 'px' }); place(); bar.classList.toggle('on', s.id === cur);
+      const place = () => Object.assign(bar.style, { left: s.start / len * 100 + '%', width: (s.out - s.in) / len * 100 + '%', top: n * 40 + 3 + 'px' }); place(); bar.classList.toggle('on', s.id === cur); bar.classList.toggle('off', silent(s, clips, songs));
       bar.onpointerdown = e => {
-        const edge = e.target.classList.contains('edge') ? e.target.classList[1] : '', o = { ...s }, px = pxPerSecond(), marks = [0, T, total(), ...scenes().map(x => x.at), ...songs.filter(x => x !== s).flatMap(x => [x.start, end(x)])], stick = v => marks.find(m => Math.abs(m - v) * px < 7) ?? v; let moved = false;
+        const edge = e.target.classList.contains('edge') ? e.target.classList[1] : '', o = { ...s }, px = pxPerSecond(), marks = Snap.marks([s.start, end(s)]), stick = v => Snap.near(marks, v); let moved = false;
         if (cur !== s.id) { SponsorUI.deselect(); cur = s.id; $('#side').hidden = true; $('#songPanel').hidden = false; panel(); document.querySelectorAll('.bar.music').forEach(b => b.classList.toggle('on', b.title === s.name)); }
+        if (e.button === 2) return;
         drag(e, dx => {
           if (!moved && Math.abs(dx) < 3) return; moved = true; const d = dx / px;
           if (!edge) { const a = stick(o.start + d), b = stick(o.start + d + o.out - o.in) - (o.out - o.in); s.start = Math.max(0, a !== o.start + d ? a : b); }
@@ -87,7 +90,7 @@ const Music = (() => {
       if (!p) { p = { a: new Audio(url(s.path)), gain: ctx.createGain() }; p.gain.connect(master); p.ears = bothEars(ctx.createMediaElementSource(p.a), p.gain); players.set(s.id, p); if (!s.ear) ipc.invoke('ear', s.path).then(e => s.ear = e).catch(() => {}); }
       p.ears(s.ear === 'L' || s.ear === 'R' ? s.ear : null);
       const at = T - s.start, t = s.in + at, on = at >= 0 && t < s.out;
-      p.gain.gain.value = on ? s.vol / 100 * Math.max(0, Math.min(1, s.fi ? at / s.fi : 1, s.fo ? (s.out - t) / s.fo : 1)) : 0;
+      p.gain.gain.value = on && !silent(s, clips, songs) ? s.vol / 100 * Math.max(0, Math.min(1, s.fi ? at / s.fi : 1, s.fo ? (s.out - t) / s.fo : 1)) : 0;
       if (on && p.a.readyState && Math.abs(p.a.currentTime - t) > (playing ? .15 : .05) && !p.a.seeking) p.a.currentTime = t;
       if (on) follow(p.a, t, {});
       if (run && on) { if (p.a.paused) p.a.play().catch(() => {}); } else if (!p.a.paused) p.a.pause();
@@ -97,5 +100,5 @@ const Music = (() => {
   function load(list = []) { songs.splice(0, songs.length, ...list.map(s => ({ ...s }))); if (!song()) { if (cur) $('#side').hidden = false; drop(); } else panel(); }
   async function missing() { const gone = []; for (const s of songs) if (!await ipc.invoke('music', 'exists', s.path)) gone.push(s.name); return gone; }
   addEventListener('focus', () => { if (Panes.now() === 'music') reload(); });
-  return { AUDIO, pane, reload, bring, track, tick, load, drop, remove, missing, cur: () => cur, select };
+  return { AUDIO, pane, reload, bring, track, tick, load, drop, remove, missing, cur: () => cur, song, select, whole };
 })();

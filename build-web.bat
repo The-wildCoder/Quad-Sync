@@ -7,6 +7,7 @@ copy /y "core.js" web-upload >nul
 copy /y "motion.js" web-upload >nul
 copy /y "edit.js" web-upload >nul
 copy /y "timeline.js" web-upload >nul
+copy /y "menu.js" web-upload >nul
 copy /y "finder.js" web-upload >nul
 copy /y "sync.js" web-upload >nul
 copy /y "sponsor.js" web-upload >nul

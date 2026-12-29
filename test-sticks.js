@@ -1,0 +1,21 @@
+// Stick overlay: from known stick movements to turn rates and back, disarmed sticks, stick modes, export plan.
+const assert = require('assert'), S = require('./sticks'), Sponsor = require('./sponsor');
+const near = (a, b, e, what) => assert(Math.abs(a - b) < e, `${what}: ${a} instead of ${b}`), rate = s => 70 * s + 600 * s * Math.abs(s);
+(async () => {
+  for (const s of [-1, -.5, -.1, 0, .2, .7, 1]) near(S.stick(rate(s)), s, 1e-9, 'rates curve');
+  // A quad with its camera tilted by 25° does a roll, a pull back and a yaw turn at 1, 3 and 5 s, with the throttle at 75 %.
+  const { flight, HZ } = await import('./flight/sticks.mjs'), n = 7000, a = 25 * Math.PI / 180, on = (i, t) => i >= t * 1000 && i < t * 1000 + 1000, st = { n, info: { mode: 'spannung' }, armed: new Uint8Array(n).fill(1, 0, 6500), throttle: new Float32Array(n).fill(.75), roll: new Float32Array(n), pitch: new Float32Array(n), yaw: new Float32Array(n) };
+  for (let i = 0; i < n; i++) { const r = on(i, 1) ? rate(.8) : 0, y = on(i, 5) ? rate(-.6) : 0; st.roll[i] = r * Math.cos(a) - y * Math.sin(a); st.yaw[i] = r * Math.sin(a) + y * Math.cos(a); st.pitch[i] = on(i, 3) ? rate(.5) : 0; }
+  const d = flight(st, .5), o = { ...S.PLAIN, angle: 25 }, p = t => S.at(d, t + .5, o);
+  assert.strictEqual(d.roll.length, Math.ceil(7.5 * HZ));
+  near(p(1.5).roll, .8, .01, 'roll'); near(p(1.5).yaw, 0, .01, 'roll must not move yaw');
+  near(p(5.5).yaw, -.6, .01, 'yaw'); near(p(5.5).roll, 0, .01, 'yaw must not move roll');
+  near(p(3.5).pitch, -.5, .01, 'pulling back is down'); near(p(3.5).throttle, .5, .01, 'throttle');
+  assert.deepStrictEqual(S.place(p(6.8), 2), [0, -1, 0, 0], 'motors off: sticks at rest');
+  assert.strictEqual(S.at(d, 9, o), null); assert.strictEqual(S.at(d, -1, o), null);
+  assert.deepStrictEqual([1, 2, 3, 4].map(m => S.place({ yaw: .1, throttle: .2, roll: .3, pitch: .4 }, m)), [[.1, .4, .3, .2], [.1, .2, .3, .4], [.3, .4, .1, .2], [.3, .2, .1, .4]]);
+  const it = Sponsor.create('s', { sticks: o, continuous: true, in: { type: 'none' }, out: { type: 'none' } });
+  const [l] = Sponsor.plan([it], 2, 30, 1920, 1080, (_, t) => t < 1 ? [0, 0, 0, 0] : t < 1.5 ? [0, .5, 0, 0] : null);
+  assert.deepStrictEqual(l.runs.map(r => r.count), [30, 15], 'one picture per stick position, none after the end'); assert.strictEqual(l.to, 45);
+  console.log('sticks ok');
+})().catch(e => { console.error(e); process.exit(1); });
