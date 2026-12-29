@@ -3,26 +3,40 @@ let picked = null; // { c, i }: the selected piece
 
 /* ---------- projects: see projects.js ---------- */
 const SETTINGS = ['format', 'mode', 'height', 'fps', 'codec', 'mbps'];
-const plain = ({ el, v, a, gain, ears, wave, draw, strip, posed, gid, reseek, ...c }) => c;
+const plain = ({ el, v, a, gain, fx, pace, back, ears, wave, draw, strip, posed, gid, reseek, ...c }) => c;
 /* ---------- menus and buttons ---------- */
-// Opens a small menu under a button. items: [text, action, shortcut] or null for a line.
-function popMenu(button, items) {
+// Opens a small menu under a button or at a point { x, y }. items: [text, action or list of items, shortcut, state] or null for a line.
+// state: false = not possible now (grey), 'on' = switched on.
+function popMenu(where, items) {
   Motion.leave(document.querySelector('.menu:not(.leaving)'));
-  const menu = document.createElement('div'); menu.className = 'menu'; menu.setAttribute('role', 'menu');
-  for (const it of items) {
-    if (!it) { menu.append(document.createElement('hr')); continue; }
-    const b = document.createElement('button'), key = document.createElement('kbd');
-    b.append(Object.assign(document.createElement('span'), { textContent: it[0] })); key.textContent = it[2] || ''; if (it[2]) b.append(key);
-    b.setAttribute('role', 'menuitem'); b.onclick = () => { close(); it[1](); };
-    menu.append(b);
+  const open = [], home = where.home || document.body, usable = it => it && it[3] !== false && (!Array.isArray(it[1]) || it[1].some(usable));
+  const close = () => { open.splice(0).forEach(m => Motion.leave(m)); removeEventListener('pointerdown', away, true); removeEventListener('keydown', keys, true); removeEventListener('blur', close); };
+  const drop = level => open.splice(level).forEach(m => { m.owner?.setAttribute('aria-expanded', false); m.remove(); });
+  function show(list, box, level, focus) {
+    drop(level); const menu = document.createElement('div'); menu.className = 'menu'; menu.setAttribute('role', 'menu'); open.push(menu);
+    for (const it of list) {
+      if (!it) { menu.append(document.createElement('hr')); continue; }
+      const b = document.createElement('button'), key = document.createElement('kbd'), more = Array.isArray(it[1]);
+      b.append(Object.assign(document.createElement('span'), { textContent: it[0] })); key.textContent = more ? '▸' : it[2] || ''; if (key.textContent) b.append(key);
+      b.setAttribute('role', it[3] === 'on' ? 'menuitemcheckbox' : 'menuitem'); if (it[3] === 'on') b.setAttribute('aria-checked', true); b.disabled = !usable(it);
+      if (more) { b.setAttribute('aria-haspopup', 'menu'); const go = f => { if (open[level + 1]?.owner !== b) { show(it[1], b, level + 1, f); open[level + 1].owner = b; b.setAttribute('aria-expanded', true); } }; b.onclick = e => go(!e.detail); b.onpointerenter = () => go(false); b.enter = () => go(true); }
+      else { b.onclick = () => { close(); held = false; record(); it[1](); }; // every action is a step of its own to undo
+        b.onpointerenter = () => drop(level + 1); }
+      menu.append(b);
+    }
+    home.append(menu);
+    const r = box.getBoundingClientRect?.() || { left: box.x, right: box.x, top: box.y, bottom: box.y - 4 }, w = menu.offsetWidth, h = menu.offsetHeight, left = level ? r.right + w + 8 > innerWidth ? r.left - w : r.right : r.left;
+    menu.style.left = Math.max(4, Math.min(left, innerWidth - w - 8)) + 'px'; menu.style.top = Math.max(4, Math.min(level ? r.top - 6 : r.bottom + 4, innerHeight - h - 8)) + 'px';
+    if (!level || focus) menu.querySelector('button:not(:disabled)')?.focus({ focusVisible: !!focus });
   }
-  document.body.append(menu);
-  const r = button.getBoundingClientRect();
-  menu.style.left = Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px'; menu.style.top = r.bottom + 4 + 'px';
-  const away = e => { if (e.type === 'keydown' ? e.key === 'Escape' : !menu.contains(e.target)) close(); };
-  const close = () => { Motion.leave(menu); removeEventListener('pointerdown', away, true); removeEventListener('keydown', away, true); };
-  addEventListener('pointerdown', away, true); addEventListener('keydown', away, true);
-  menu.querySelector('button').focus({ focusVisible: false });
+  const away = e => { if (!open.some(m => m.contains(e.target))) close(); };
+  const keys = e => {
+    const level = Math.max(0, open.findIndex(m => m.contains(document.activeElement))), list = [...open[level].querySelectorAll('button:not(:disabled)')], i = list.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+    if (e.key === 'Escape' || e.key === 'ArrowLeft' && level) { if (level) { const b = open[level].owner; drop(level); b.focus(); } else close(); } else if (to !== undefined) list.at(to % list.length)?.focus(); else if (e.key === 'ArrowRight') document.activeElement.enter?.(); else if (!['Enter', ' ', 'Tab'].includes(e.key)) return;
+    if (!['Enter', ' ', 'Tab'].includes(e.key)) e.preventDefault(); e.stopPropagation();
+  };
+  show(items, where, 0);
+  addEventListener('pointerdown', away, true); addEventListener('keydown', keys, true); addEventListener('blur', close);
 }
 $('#projectMenu').onclick = () => popMenu($('#projectMenu'), [
   ['Start menu', showStart], ['New project', () => guard(newProject)],
@@ -110,7 +124,7 @@ const history = [], future = [];
 let held = false;
 const snapshot = () => ({
   refs: [...clips],
-  json: JSON.stringify({ even, sections, songs, clips: clips.map(plain), sponsors: [...SponsorUI.items], settings: SETTINGS.map(k => $('#' + k).value) })
+  json: JSON.stringify({ even, sections, markers, magnet, songs, clips: clips.map(plain), sponsors: [...SponsorUI.items], settings: SETTINGS.map(k => $('#' + k).value) })
 });
 // Every finished change becomes one step.
 function record() {
@@ -128,9 +142,9 @@ function restore(s) {
   for (const c of clips) if (!s.refs.includes(c)) { c.v.pause(); c.a.pause(); c.el.remove(); }
   const gone = s.refs.filter(c => !clips.includes(c));
   clips.splice(0, clips.length, ...s.refs);
-  s.refs.forEach((c, i) => { for (const k of ['segs', 'keys', 'tf', 'lane']) delete c[k]; Object.assign(c, data.clips[i]); c.reseek = true; });
+  s.refs.forEach((c, i) => { for (const k of ['segs', 'keys', 'tf', 'lane', 'env', 'solo', 'comp', 'den', 'graded']) delete c[k]; Object.assign(c, data.clips[i]); c.reseek = true; });
   gone.forEach(mount);
-  even = data.even; sections = data.sections || null; Music.load(data.songs); joint = scenePick = null;
+  even = data.even; sections = data.sections || null; markers = data.markers; magnet = data.magnet; Music.load(data.songs); joint = scenePick = null;
   SETTINGS.forEach((k, i) => $('#' + k).value = data.settings[i]);
   $('#stage').classList.toggle('tall', tall());
   SponsorUI.deselect(); SponsorUI.items.splice(0, SponsorUI.items.length, ...data.sponsors);
@@ -146,20 +160,21 @@ record();
 
 /* ---------- keyboard shortcuts, as in common video editors ---------- */
 function seekTo(t) { playing = false; T = Math.max(0, Math.min(total(), t)); }
-const SHORTCUTS = [['Space', 'Play or pause'], ['← →', 'One frame back or forward'], ['Shift + ← →', 'One second back or forward'], ['Home / End', 'Go to start or end'],
-  ['M', 'Split at the playhead'], ['I / O', 'Cut away what is before or after the playhead'], ['Del', 'Delete the selected scene'], ['N', 'Set or remove a keyframe'], ['Ctrl + wheel', 'Zoom the timeline'], ['Ctrl+Z / Ctrl+Y', 'Undo or redo'],
+const SHORTCUTS = [['Space', 'Play or pause'], ['F', 'Full screen'], ['← →', 'One frame back or forward'], ['Shift + ← →', 'One second back or forward'], ['Home / End', 'Go to start or end'],
+  ['M', 'Split at the playhead'], ['I / O', 'Cut away what is before or after the playhead'], ['Del', 'Delete the selected scene'], ['Shift + Del', 'Delete it, but leave or close the gap the other way round'], ['V / B / Y / U', 'Tools: select, razor, slip, slide'], ['Shift + M', 'Set a marker or change its note'], ['Ctrl + ← →', 'Previous or next marker'], ['Alt + drag', 'Other moment in the same place (slip)'], ['N', 'Set or remove a keyframe'], ['Ctrl + wheel', 'Zoom the timeline, or the video under the pointer in the preview'], ['Ctrl+Z / Ctrl+Y', 'Undo or redo'],
   ['Ctrl+I', 'Add videos'], ['Ctrl+S / Ctrl+O', 'Save or open a project'], ['Ctrl+E', 'Export']];
 addEventListener('keydown', e => {
   if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
   if (/^(SELECT|TEXTAREA)$/.test(e.target.tagName) || (e.target.tagName === 'INPUT' && !['range', 'checkbox', 'radio'].includes(e.target.type))) return;
   const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, step = e.shiftKey ? 1 : 1 / (sel?.fps || 30);
   const run = ctrl ? {
-    z: e.shiftKey ? redo : undo, y: redo, k: cutAtPlayhead, s: () => guard(saveProject), o: () => guard(openProject),
+    z: e.shiftKey ? redo : undo, y: redo, arrowleft: () => Marker.jump(-1), arrowright: () => Marker.jump(1), k: cutAtPlayhead, s: () => guard(saveProject), o: () => guard(openProject),
     i: () => $('#add').click(), e: openExport
   }[key] : {
     ' ': () => $('#play').click(), k: () => $('#play').click(), l: () => playing || $('#play').click(), j: () => seekTo(T - 5),
     arrowleft: () => seekTo(T - step), arrowright: () => seekTo(T + step), home: () => seekTo(0), end: () => seekTo(total()),
-    m: cutAtPlayhead, s: cutAtPlayhead, n: () => Move.toggle(), i: () => setEdge(0), o: () => setEdge(1), delete: deletePiece, backspace: deletePiece
+    v: () => useTool('select'), b: () => useTool('razor'), y: () => useTool('slip'), u: () => useTool('slide'),
+    m: e.shiftKey ? Marker.add : cutAtPlayhead, s: cutAtPlayhead, n: () => Move.toggle(), f: large, i: () => setEdge(0), o: () => setEdge(1), delete: () => deletePiece(e.shiftKey), backspace: () => deletePiece(e.shiftKey)
   }[key];
   if (!run || (e.target.type === 'range' && key.startsWith('arrow'))) return;
   e.preventDefault();

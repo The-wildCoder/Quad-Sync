@@ -157,9 +157,10 @@ const Finder = (() => {
     const at = ({ c }) => c === ref ? { offset: 0, rate: 1 } : c.edge?.ok ? c.edge : { offset: c.edge?.guess || 0, rate: 1 };
     const main = all.find(x => x.c.role === 'Action cam') || all.find(x => x.c === ref) || all[0];
     if (!main) { searching = false; draw(); return tell('This video cannot be opened.'); }
+    for (const { c, n } of all) if (c === ref ? list.some(o => o.edge?.ok && o.cut?.[0]) : c.edge?.ok && c.cut?.[1]) await repair(n);
     const spots = onClockOf(at(main), all.map(at));
     all.forEach(({ c, n }, i) => {
-      n.role = c.role; n.ownRole = true; defaults(n);
+      n.role = c.still ? 'Handcam' : c.role; n.ownRole = true; defaults(n);
       // Several clips of one camera follow each other on one track.
       n.lane = all.filter(x => x.c.role === c.role).length > 1 ? c.role : undefined;
       Object.assign(n, spots[i], { nudge: 0 });

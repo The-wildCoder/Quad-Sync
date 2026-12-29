@@ -211,9 +211,11 @@ function hands(frames, size, count = 10) {
   const n = Math.floor(frames.length / size);
   if (n < 60) return [];
   const spread = Array.from({ length: size }, (_, i) => {
-    let m = 0, v = 0, k = 0;
-    for (let t = 15; t < n; t += 7) { const d = frames[t * size + i] - frames[(t - 15) * size + i]; m += d; v += d * d; k++; }
-    return v / k - (m / k) ** 2;
+    // The usual change counts, not the mean: reaching for the radio once is far bigger than any stick movement.
+    const d = [];
+    for (let t = 15; t < n; t += 7) d.push(Math.abs(frames[t * size + i] - frames[(t - 15) * size + i]));
+    d.sort((x, y) => x - y);
+    return d[Math.floor(d.length * .6)] ** 2;
   });
   const px = [...spread.keys()].sort((a, b) => spread[b] - spread[a]).slice(0, 500)
     .map(i => tame(band(Float32Array.from({ length: n }, (_, t) => frames[t * size + i]), 2, 45)).map(v => v * Math.sqrt(Math.sqrt(spread[i]))));
@@ -235,7 +237,7 @@ function hands(frames, size, count = 10) {
 
 // How well can the signals of b explain those of a, at every offset? A small linear fit per offset finds the
 // axes, signs and camera angles by itself.
-function compare(a, b) {
+function compare(a, b, near) {
   const na = a[0]?.length || 0, nb = b[0]?.length || 0, K = b.length, min = Math.min(300, na >> 1, nb >> 1);
   if (min < 90) return { ...NONE, fit: [] };
   const cross = a.map(y => b.map(x => { const c = correlator(na, nb); c.add(y, x); return c.result(); }));
@@ -254,7 +256,8 @@ function compare(a, b) {
     return Math.sqrt(sum);
   };
   scores.forEach((_, s) => scores[s] = weigh(first + s));
-  const hit = pick(scores, first, 1 / FPS, 1), fit = [];
+  const p = near ? Math.max(0, Math.min(scores.length - 1, Math.round((near[0] - near[1]) * FPS) - first)) : 0, q = near ? Math.max(p + 1, Math.round((near[0] + near[1]) * FPS) - first) : scores.length;
+  const hit = pick(scores.subarray(p, q), first + p, 1 / FPS, 1), fit = [];
   weigh(Math.round(hit.offset * FPS), fit);
   return { ...hit, fit };
 }
@@ -265,11 +268,11 @@ const stretch = (s, rate) => rate === 1 ? s : Float32Array.from({ length: Math.f
  * Offset, clock rate (true seconds per second of b) and evidence. loose: one of the clocks may be far off.
  * Goggle recorders run up to about 0.5 % wrong, which is a second in four minutes.
  */
-function matchMoves(a, b, loose) {
+function matchMoves(a, b, loose, near) {
   if (!a.length || !b.length) return { ...NONE, rate: 1, support: 0, parts: 0 };
   let best = null;
   for (let k = loose ? -7 : 0; k <= (loose ? 7 : 0); k++) {
-    const rate = 1 + k / 1000, c = b.map(s => stretch(s, rate)), m = compare(a, c);
+    const rate = 1 + k / 1000, c = b.map(s => stretch(s, rate)), m = compare(a, c, near);
     // A changed clock has to earn its place, otherwise chance picks one.
     if (!best || m.z - (k ? .15 : 0) > best.z) best = { ...m, rate, c };
   }
@@ -279,7 +282,7 @@ function matchMoves(a, b, loose) {
   let end = inPieces(a, best, true);
   for (let round = 0; round < 2 && end.support > 4 && Math.abs(end.rate - best.rate) > 5e-5; round++) {
     const c = b.map(s => stretch(s, end.rate));
-    best = { ...compare(a, c), rate: end.rate, c };
+    best = { ...compare(a, c, near), rate: end.rate, c };
     if (Math.abs(best.offset - end.offset) > .5) break;
     end = inPieces(a, best, true);
   }
@@ -320,6 +323,41 @@ function inPieces(a, best, loose) {
   return { offset: (lag + base) / FPS / k, rate: rate / k, z: best.z, second: best.second, support, parts };
 }
 
+/* ---------- take-off ---------- */
+const mean = (s, a, b) => { let m = 0; for (let i = a; i < b; i++) m += s[i] / (b - a); return m; };
+/** Second at which a drone that first stood still starts to move, or null. */
+function takeoff(move) {
+  const v = move[0].map((x, i) => Math.hypot(x, move[1][i], move[2][i]));
+  for (let t = FPS; t + 2 * FPS < v.length; t++) if (v[t] > .01 && mean(v, t - FPS, t) < .006 && mean(v, t, t + 2 * FPS) > .02) return t / FPS;
+  return null;
+}
+/** Second at which motors get loud beside the radio, or null. Only the high part of the sound counts. */
+function motorStart(pcm) {
+  const step = RATE / 10, level = [];
+  for (let t = 0; (t + 1) * step <= pcm.length; t++) {
+    let e = 0;
+    for (let i = Math.max(2, t * step); i < (t + 1) * step; i++) e += (pcm[i] - 2 * pcm[i - 1] + pcm[i - 2]) ** 2;
+    level.push(10 * Math.log10(e / step + 1));
+  }
+  const s = level.filter(v => v > 1).sort((a, b) => a - b), low = s[Math.floor(s.length * .2)], high = s[Math.floor(s.length * .95)], limit = low + .65 * (high - low);
+  if (!(high - low > 10)) return null;
+  for (let t = 5; t + 13 < level.length; t++) if (level[t] > limit && mean(level, t, t + 13) > limit) return t / 10;
+  return null;
+}
+/** Second at which the hands have reached the sticks and stay there, or null. */
+function grab(frames, size) {
+  const n = Math.min(1200, Math.floor(frames.length / size)); // the camera drifts, so only the first 40 s
+  if (n < 600) return null;
+  const usual = Float32Array.from({ length: size }, (_, i) => { const d = []; for (let t = 240; t < Math.min(n, 1200); t += 10) d.push(frames[t * size + i]); return d.sort((x, y) => x - y)[d.length >> 1]; });
+  const far = []; for (let t = 0; t < n; t += 3) { let d = 0; for (let i = 0; i < size; i++) d += Math.abs(frames[t * size + i] - usual[i]) / size; far.push(d); }
+  const limit = [...far].sort((x, y) => x - y)[far.length >> 1] * 1.5 + 1;
+  for (let t = 5; t + 20 < far.length; t++) if (mean(far, 0, 5) > limit && far.slice(t, t + 20).every(d => d < limit)) return t / 10;
+  return null;
+}
+const without = (s, gaps) => { const o = Array.from(s); [...gaps].sort((x, y) => y.at - x.at).forEach(g => o.splice(Math.round(g.at * FPS), Math.round(g.len * FPS))); return Float32Array.from(o); };
+/** What was read from a recording, as if its clock had not jumped. */
+const whole = c => c.gaps?.length ? { ...c, gaps: null, turns: c.turns?.map(s => without(s, c.gaps)), hands: c.hands?.map(s => without(s, c.gaps)), dur: c.dur - c.gaps.reduce((x, g) => x + g.len, 0) } : c;
+
 /* ---------- decisions ---------- */
 // Pilot and drone answer each other late: radio link, motors and inertia. Measured on a real pair against the sound of close passes.
 const REACTION = .1, PASS = .03; // PASS: closest pass about 10 m away
@@ -333,6 +371,11 @@ function match(a, b) {
     const m = match(b, a);
     return { ...m, offset: -m.offset / m.rate, rate: 1 / m.rate };
   }
+  // Some recorders write a gap into their clock that never happened. Then everything fits better without it.
+  if (a.gaps?.length || b.gaps?.length) {
+    const plain = match({ ...a, gaps: null }, { ...b, gaps: null }), cut = match(whole(a), whole(b));
+    return cut.ok && (cut.seen || 0) > (plain.ok ? plain.seen || 0 : 0) + .3 ? { ...cut, cut: [!!a.gaps?.length, !!b.gaps?.length] } : plain;
+  }
   const loose = !!(a.loose || b.loose), none = { ...NONE, rate: 1, support: 0, parts: 0 };
   const heard = a.sound && b.sound ? matchAudio(a.sound, b.sound) : none;
   const seen = a.still || !a.turns || !(b.still ? b.hands : b.turns) ? { ...none } : matchMoves(a.turns, b.still ? b.hands : b.turns, loose);
@@ -342,9 +385,15 @@ function match(a, b) {
   // (true pairs with the drone 20 to 44 dB down: z 17 to 30; 60 wrong pairs: z at most 4.8, lead 1.2).
   const clear = heard.z >= 8 && heard.z - heard.second >= 3 && heard.support >= 4;
   const hear = clear || heard.z >= 5 && heard.z - heard.second >= 1.5 && heard.support >= 5 && share(heard) >= .25;
-  let see = lead >= 1.45 && share(seen) >= .7 && (b.still ? seen.z >= 3.3 && seen.parts >= 3 : seen.z >= 4 && seen.parts >= (lead > 2.5 ? 2 : 4));
+  // Wrong pairs lead by .9 at most (83 pairs), so a clear lead needs fewer pieces: some flights hover a lot.
+  let see = (lead >= 1.35 && share(seen) >= .7 || lead >= 2 && share(seen) >= .5) && (b.still ? seen.z >= 3.3 && seen.parts >= 3 : seen.z >= 4 && seen.parts >= (lead > 2.5 ? 2 : 4));
   const mid = Math.max(0, Math.min(b.dur, (a.dur - seen.offset) / seen.rate)) / 2, gap = Math.abs(heard.offset + mid - seen.offset - seen.rate * mid);
-  const out = { offset: 0, rate: 1, ok: false, strength: 0, tested: heard.z > 0 || seen.parts > 2 };
+  const out = { offset: 0, rate: 1, ok: false, strength: 0, seen: lead, tested: heard.z > 0 || seen.parts > 2 };
+  // Last resort: line up the take-off, and let the sticks choose the best place around it.
+  if (b.still && a.turns && a.start != null && b.start != null) {
+    const near = a.start - b.start, fine = matchMoves(a.turns, b.hands, false, [near, 2.5]);
+    out.start = fine.parts > 5 && share(fine) >= .6 ? fine.offset - REACTION : near;
+  } else if (!b.still && a.start != null && b.start != null) out.start = a.start - b.start;
   const off = hear && see && gap > .6;
   if (off && !clear) return { ...out, conflict: true, guess: seen.offset };
   if (off) see = false; // the sticks point elsewhere, but the sound is beyond doubt
@@ -359,14 +408,14 @@ function match(a, b) {
     if (close !== null) offset = see ? (offset + heard.offset + close + PASS) / 2 : heard.offset + close + PASS;
   }
   if (Math.abs(rate - 1) * Math.min(a.dur, b.dur) < .5 / FPS) { offset += (rate - 1) * mid; rate = 1; }
-  return { offset, rate, ok: true, strength: (hear ? heard.z / 5 : 0) + (see ? lead / 1.45 : 0) + (both ? .5 : 0), how: hear && (see || both) ? 'picture and sound' : see ? 'picture' : both ? 'faint picture and sound' : 'sound', tested: true };
+  return { ...out, offset, rate, ok: true, strength: (hear ? heard.z / 5 : 0) + (see ? lead / 1.45 : 0) + (both ? .5 : 0), how: hear && (see || both) ? 'picture and sound' : see ? 'picture' : both ? 'faint picture and sound' : 'sound', tested: true };
 }
 /**
  * Places n recordings around ref. edges = [{ a, b, ...match }]. Strongest matches first; the others are used as a check.
  * Returns per recording { offset, rate, ok, from, how, conflict, guess, tested, other }.
  */
 function connect(n, edges, ref) {
-  const all = edges.flatMap(e => [e, { ...e, a: e.b, b: e.a, offset: -e.offset / e.rate, rate: 1 / e.rate, guess: e.guess === undefined ? undefined : -e.guess }]);
+  const all = edges.flatMap(e => [e, { ...e, a: e.b, b: e.a, offset: -e.offset / e.rate, rate: 1 / e.rate, guess: e.guess === undefined ? undefined : -e.guess, start: e.start === undefined ? undefined : -e.start }]);
   const at = Array.from({ length: n }, () => ({ offset: 0, rate: 1, ok: false }));
   at[ref].ok = true;
   for (;;) {
@@ -379,6 +428,11 @@ function connect(n, edges, ref) {
     const p = at[e.a], q = at[e.b], off = q.offset - p.offset - p.rate * e.offset;
     if (Math.abs(off) > .25) for (const c of [p, q]) c.conflict = true;
   }
+  // Whatever is left goes to the take-off, if both show one.
+  at.forEach((c, i) => {
+    const e = !c.ok && all.find(e => e.b === i && at[e.a].ok && !at[e.a].weak && e.start !== undefined);
+    if (e) Object.assign(c, { offset: at[e.a].offset + at[e.a].rate * e.start, rate: at[e.a].rate, ok: true, weak: true, from: e.a, how: 'take-off' });
+  });
   at.forEach((c, i) => {
     if (c.ok) return;
     const mine = all.filter(e => e.b === i);
@@ -393,4 +447,4 @@ function connect(n, edges, ref) {
 
 // The tips of both sticks, followed by hand-picked points (see track in core.js), instead of the hands.
 const sticks = tracks => tracks.map(s => tame(band(s, 2, 45)));
-if (typeof module !== 'undefined') module.exports = { FPS, RATE, spectrum, matchAudio, nearest, motionTracker, turns, hands, sticks, matchMoves, match, connect };
+if (typeof module !== 'undefined') module.exports = { FPS, RATE, spectrum, matchAudio, nearest, motionTracker, turns, hands, sticks, takeoff, motorStart, grab, whole, matchMoves, match, connect };

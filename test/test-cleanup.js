@@ -1,0 +1,26 @@
+// Cleanup: the export takes the picture from the clean file where there is one, and the sound always from the original.
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
+const { exportArgs } = require('../src/core'), ff = require('ffmpeg-static'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-clean-')), at = f => path.join(dir, f), x = (...a) => execFileSync(ff, ['-v', 'error', ...a], { maxBuffer: 1e9 });
+try {
+  x('-f', 'lavfi', '-i', 'color=0x404040:s=160x90:r=30:d=6', '-f', 'lavfi', '-i', 'sine=d=6', '-shortest', at('a.mp4'));
+  // Clean from 2 s to 4 s: gets brighter after one second, so a wrong time shows.
+  x('-f', 'lavfi', '-i', 'color=0x909090:s=160x90:r=30:d=1', '-f', 'lavfi', '-i', 'color=0xe0e0e0:s=160x90:r=30:d=1', '-filter_complex', 'concat=n=2', at('c.mp4'));
+  const clip = { path: at('a.mp4'), dur: 6, offset: 0, in: 1, out: 5, x: 0, y: 0, w: 1, h: 1, z: 0, fit: 'cover', vol: 100, fi: 0, fo: 0, audio: true, ear: 'both', clean: { path: at('c.mp4'), from: 2, to: 4, on: true } };
+  const make = c => { const { args, dur } = exportArgs([c], { height: 90, fps: 30, mbps: 1, codec: 'h264', encoder: 'libx264', out: at('o.mp4') }); x(...args); const raw = x('-i', at('o.mp4'), '-vf', 'format=gray', '-f', 'rawvideo', '-'); return { dur, args, light: t => raw[Math.round(t * 30) * 160 * 90 + 45 * 160 + 80], sound: x('-i', at('o.mp4'), '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-').length / 16000 }; };
+  const near = (is, want, what) => assert(Math.abs(is - want) < 8, `${what}: ${is} instead of ${want}`), low = 0x40, mid = 0x90, high = 0xe0;
+  let r = make(clip);
+  for (const [t, v] of [[.5, low], [.9, low], [1.1, mid], [1.9, mid], [2.1, high], [2.9, high], [3.1, low]]) near(r.light(t), v, `at ${t} s`);
+  assert(Math.abs(r.sound - 4) < .1, 'sound length');
+  r = make({ ...clip, in: 2, out: 4 }); near(r.light(.5), mid, 'covered'); near(r.light(1.5), high, 'covered'); assert(Math.abs(r.sound - 2) < .1);
+  r = make({ ...clip, clean: { ...clip.clean, on: false } }); near(r.light(1.5), low, 'switched off'); assert(!r.args.includes(at('c.mp4')));
+  assert(!exportArgs([{ ...clip, in: 2, out: 4, mute: true }], { height: 90, fps: 30, out: 'x.mp4' }).args.includes(at('a.mp4')), 'a covered and muted original is not opened');
+  const [a, b] = ['model', 'specks'].map(n => fs.readFileSync(path.join(__dirname, '../src/cleanup', `${n}.onnx`))); // one network for each choice; the same file twice would make both choices share their result
+  assert(!a.equals(b) && Math.abs(a.length - b.length) < 1e4, 'two networks of the same kind');
+  // Automatic colours: a pale, dark, bluish picture gets the whole range and less blue; a good one stays nearly as it is.
+  const { autoGrade, grade } = require('../src/core'), ramp = (f, n = 3000) => Uint8Array.from({ length: n * 3 }, (_, i) => f(Math.floor(i / 3) / n, i % 3)), use = (g, v, i) => v * g.gain[i] + g.lift * 255;
+  let g = autoGrade(ramp((t, i) => 50 + t * 110 + (i === 2 ? 14 : 0))); const k = grade(g);
+  assert(use(k, 160, 1) - use(k, 50, 1) > 135 && Math.abs(use(k, 105, 1) - 124) < 8 && g.temp > 0 && g.temp <= 30 && g.sat > 100, JSON.stringify(g));
+  g = autoGrade(ramp((t, i) => Math.max(0, Math.min(255, 8 + t * 236 + (i - 1) * 30 * Math.sin(t * 40))))); assert(Math.abs(g.br - 100) < 8 && Math.abs(g.ct - 100) < 8 && Math.abs(g.temp) < 6, JSON.stringify(g));
+  for (const v of [0, 255]) { const q = autoGrade(ramp(() => v)); assert(Object.values(q).every(Number.isFinite)); } assert.deepStrictEqual(autoGrade([]), { br: 100, ct: 100, sat: 100, temp: 0 });
+  console.log('cleanup ok');
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }

@@ -21,10 +21,12 @@ Everything runs on your computer; no video is uploaded.
 
 ## Features
 
-- **Automatic sync** by motor pitch, camera movement and the hands on the sticks. It corrects the inexact clock of goggle recorders and says so when recordings do not belong to the same flight.
+- **Automatic sync** by motor pitch, camera movement and the hands on the sticks. It corrects the inexact clock of goggle recorders, repairs jumps in it, falls back to the take-off and says so when recordings do not belong to the same flight.
 - **Match clips**: drop one clip and a whole folder of others, and it finds the ones from the same flight. A small network recognizes DVR, action cam and stick cam.
-- **Editor**: split, trim, reorder, 8 transitions, keyframes, undo.
+- **Editor**: right-click menu for everything, split, ripple, roll, slip and slide, markers, magnetic or free timeline, speed ramps and backwards, 8 transitions, keyframes, crop, blur, sharpen, volume points, tone, undo.
 - **Layouts**: big + small, picture in picture, split screen and your own.
+- **Cleanup**: a neural network removes lines, noise and wrong colours from analog DVR recordings. Two strengths: Low clean stays natural, High clean also removes static and black and white specks but can look AI-generated. A divider in the preview compares before and after. Runs on the graphics card; without a suitable one it is very slow.
+- **Sticks**: shows your stick movements without a stick cam, calculated from how the quad turns and how the battery voltage on the display drops.
 - **Texts and logos** with animations.
 - **Sound**: volume from 0 to 1000 % per piece, automatic balance between drone and stick cam, your own music. One-sided DVR sound plays on both ears.
 - **Export** as MP4, MOV, MKV, WebM, GIF or MP3.
@@ -92,6 +94,9 @@ The app is in `src`, the tests are in `test`, the build steps in `scripts` and t
 | `classify.js`, `classify.json`, `finder.js` | Camera recognition and **Match clips** |
 | `sponsor.js`, `sponsor-ui.js`, `library.js` | Logos and texts |
 | `music.js`, `projects.js`, `settings.js` | Music, projects, settings |
+| `sticks.js`, `sticks-ui.js`, `flight-main.js`, `flight/` | Stick overlay: reads turning and battery voltage from the video (code comments there are in German) |
+| `cleanup-ui.js`, `cleanup-main.js`, `cleanup/` | Cleanup: pane, process and networks (`model.onnx`, and `specks.onnx`, which also removes black and white specks) |
+| `tools/cleanup-training/` | How the network was trained and exported (Python with PyTorch, not needed to run the app) |
 | `tidy.js` | Keeps the cache folders small |
 | `i18n.js` | Translations, one line per text: `EN\|DE\|ES\|FR` |
 

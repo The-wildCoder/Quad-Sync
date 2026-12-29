@@ -2,7 +2,7 @@
 let project = { file: null, name: '' }, saved = '', keep = true; // keep: false while videos are missing, so nothing gets lost by saving
 
 const projectName = () => project.name || (clips[0] ? `${clips[0].name.replace(/\.\w+$/, '')} · ${new Date().toLocaleDateString(Settings.language)}` : '');
-const projectText = () => JSON.stringify({ app: 'Quad Sync', name: project.name, even, sections, songs, layout: MINE[$('#mode').value], clips: clips.map(plain), sponsors: [...SponsorUI.items],
+const projectText = () => JSON.stringify({ app: 'Quad Sync', name: project.name, even, sections, markers, magnet, songs, layout: MINE[$('#mode').value], clips: clips.map(plain), sponsors: [...SponsorUI.items],
   settings: Object.fromEntries(SETTINGS.map(k => [k, $('#' + k).value])) });
 function thumbnail() {
   const v = clips.find(c => c.main)?.v;
@@ -32,7 +32,7 @@ addEventListener('beforeunload', () => { if (keep && clips.length && projectText
 
 async function clearProject() {
   await saveNow(); clearTimeout(later);
-  playing = false; T = 0; picked = sel = null; sections = joint = scenePick = null; Music.load(); zoom = 1; $('#zoom').value = 0; even = false; preset = null; $('#presets').textContent = 'Presets';
+  playing = false; T = 0; picked = sel = null; sections = joint = scenePick = null; markers = []; magnet = true; Music.load(); zoom = 1; $('#zoom').value = 0; even = false; preset = null; $('#presets').textContent = 'Presets';
   for (const c of clips.splice(0)) { document.getElementById(c.gid)?.parentNode.remove(); c.v.pause(); c.a.pause(); c.el.remove(); }
   SponsorUI.deselect(); SponsorUI.items.splice(0);
   forgetHistory(); project = { file: null, name: '' }; saved = ''; keep = true; pictured = false;
@@ -45,10 +45,11 @@ async function loadProject(file) {
   for (const k of SETTINGS) if (data.settings[k]) $('#' + k).value = data.settings[k];
   $('#stage').classList.toggle('tall', tall());
   const loaded = [];
+  for (const c of data.clips) if (c.original) c.path = await ipc.invoke('repair', c.original).catch(() => c.path);
   for (const c of data.clips) await add([c.path], true).then(() => loaded.push(clips.find(o => o.path === c.path && !loaded.includes(o))));
   const ordered = data.clips.flatMap((c, i) => loaded[i] ? [Object.assign(loaded[i], c)] : []);
   clips.splice(0, clips.length, ...ordered);
-  even = data.even; sections = data.sections || null; Music.load(data.songs);
+  even = data.even; sections = data.sections || null; markers = data.markers || []; magnet = data.magnet !== false; Music.load(data.songs);
   SponsorUI.items.splice(0, SponsorUI.items.length, ...data.sponsors);
   clips.forEach(applyGrade); cards(); place(); timeline(); window.syncLayoutLabel?.();
   const missing = data.clips.length - ordered.length;

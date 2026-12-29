@@ -83,11 +83,12 @@ function draw(ctx, img, p) {
 // Export plan. Logos whose paths never cross get separate small layers, which is far cheaper to
 // render and composite than one layer spanning the frame. Each layer is a list of runs of identical
 // frames, its even-aligned rectangle and the frame range [from, to) in which it shows anything.
-function plan(items, total, fps, W, H) {
+// live(item, t): for sticks, what the picture shows at time t; null = nothing.
+function plan(items, total, fps, W, H, live) {
   const frames = Math.ceil(total * fps - 1e-6);
   const visible = (it, n) => {
     const p = pose(it, n / fps, W, H, total);
-    if (!p) return null;
+    if (!p || it.sticks && !(p.live = live(it, n / fps))) return null;
     const q = bounds(p);
     return q.r <= 0 || q.b <= 0 || q.l >= W || q.t >= H ? null : { p, q }; // null while still off screen
   };
@@ -118,7 +119,7 @@ function plan(items, total, fps, W, H) {
     for (let n = 0; n < g.to; n++) {
       const poses = [];
       for (const { it } of g.members) { const v = n >= g.from && visible(it, n); if (v) poses.push({ logo: it.logo, ...v.p }); }
-      const key = poses.map(p => [p.logo, ...[p.cx, p.cy, p.w, p.h, p.rot, p.alpha].map(v => v.toFixed(3))].join()).join('|');
+      const key = poses.map(p => [p.logo, ...[p.cx, p.cy, p.w, p.h, p.rot, p.alpha].map(v => v.toFixed(3)), p.live].join()).join('|');
       if (key === prev) runs[runs.length - 1].count++;
       else runs.push({ poses, count: 1 });
       prev = key;
