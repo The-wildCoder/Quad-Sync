@@ -137,11 +137,22 @@ if (!window.require) (() => {
     promise.then(ok, no).finally(() => clearInterval(timer));
   });
 
+  // A phone copies and converts videos before it hands them over; that can take minutes and shows nothing by itself.
+  function waiting(cancel) {
+    const box = bigProgress('Waiting for your videos', [], { Cancel: cancel });
+    box.d.classList.add('waits'); box.d.querySelector('.worknote')?.remove();
+    box.step(0, 'Your phone is getting them ready. Large videos can take a few minutes.');
+    return box.close;
+  }
   const choose = (accept, multiple = true) => new Promise(done => {
-    const i = Object.assign(document.createElement('input'), { type: 'file', accept, multiple });
-    i.onchange = () => done([...i.files]);
-    i.oncancel = () => done([]);
-    i.click();
+    const i = Object.assign(document.createElement('input'), { type: 'file', accept, multiple, hidden: true });
+    let hide;
+    const end = files => { i.remove(); hide?.(); hide = null; done(files); };
+    i.onchange = () => end([...i.files]);
+    i.oncancel = () => end([]);
+    // Safari can lose the answer of an input that is not in the page.
+    document.body.append(i); i.click();
+    if (accept.startsWith('video/') && matchMedia('(pointer: coarse)').matches) hide = waiting(() => end([]));
   });
 
   /* ---------- projects, logos, music ---------- */
@@ -280,10 +291,10 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.2.1' } // filled in by build-web.js
+    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.2.2' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '91ede1f8', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'f75fd99b', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);
@@ -297,7 +308,10 @@ if (!window.require) (() => {
         #match .flow{display:flex;flex-direction:column;overflow:auto}#match section{flex:none;min-height:180px}#match .flow>.link{display:none}#match .many .list{grid-template-columns:1fr}
         #layEdit .work{grid-template-columns:1fr}#layEdit .hold{height:44dvh}
         dialog .line{grid-template-columns:1fr;gap:5px;margin-bottom:20px}dialog .line:has([type=checkbox]){grid-template-columns:1fr auto;gap:12px}dialog h3{margin-top:26px}}
-        .box,#tlin .bar,#ruler{touch-action:none}</style>`);
+        .box,#tlin .bar,#ruler{touch-action:none}
+        .bigwork.waits .pill{height:12px}.bigwork.waits .pill b{display:none}.bigwork.waits .pill i{transform:none;width:40%;animation:slide 1.2s ease-in-out infinite}@keyframes slide{from{left:-40%}to{left:100%}}</style>`);
+    // iPhones show no picture until a video plays; a tiny jump loads the first one.
+    if (matchMedia('(pointer: coarse)').matches) document.addEventListener('loadedmetadata', e => { if (e.target.tagName === 'VIDEO' && !e.target.currentTime) e.target.currentTime = .001; }, true);
     const inline = () => document.querySelectorAll('video').forEach(v => v.playsInline = true);
     new MutationObserver(inline).observe(document.body, { childList: true, subtree: true });
     addEventListener('pointerdown', () => ctx.resume(), true);
