@@ -32,8 +32,8 @@ function watcher(S, canvas, vw, vh) {
   };
 }
 /** Compares all recordings with each other. pause: called between heavy steps. */
-async function relate(S, found, pause) {
-  const pairs = async f => { const out = []; for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) { await pause?.(); out.push({ a, b, ...S.match(f[a], f[b]) }); } return out; };
+async function relate(S, found, pause, quick) {
+  const pairs = async f => { const out = []; for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) { await pause?.(); out.push({ a, b, ...(quick ? S.judge : S.match)(f[a], f[b]) }); } return out; };
   let edges = await pairs(found);
   // A recording whose clock jumped is used without the jump everywhere, not only where that was noticed.
   const cut = found.map((_, i) => edges.some(e => e.cut?.[i === e.a ? 0 : i === e.b ? 1 : 2]));
@@ -66,7 +66,7 @@ if (typeof importScripts === 'function') {
   }
   onmessage = async ({ data }) => {
     if (data === 'again') return again?.();
-    try { postMessage({ answer: data.times ? await watch(data) : data.pcm ? hear(engine, data.pcm) : await relate(engine, data.found) }); } catch (e) { postMessage({ error: e?.message || String(e) }); }
+    try { postMessage({ answer: data.times ? await watch(data) : data.pcm ? hear(engine, data.pcm) : await relate(engine, data.found, null, data.quick) }); } catch (e) { postMessage({ error: e?.message || String(e) }); }
   };
 }
 if (typeof module !== 'undefined') module.exports = { watcher, relate, hear };

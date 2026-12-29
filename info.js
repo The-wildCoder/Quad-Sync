@@ -10,7 +10,7 @@
     nudge: 'Small correction after syncing, up to 2 seconds.', 
     temp: 'Left is colder (blue), right is warmer (orange).', tint: 'Left is greener, right is pinker.',
     high: 'Takes back overexposed places.', mid: 'Darkens or brightens the middle; black and white stay.', pop: 'Deeper shadows, brighter lights and stronger colors.',
-    guess: 'Applies the uncertain sync result.',
+    guess: 'Applies the uncertain sync result.', next: 'Moves the video to the next place where sound or movement could fit.',
     lock: 'Keeps width and height in proportion.', 
     continuous: 'Shows the logo from start to end.',
     type: 'Kind of animation.', dur: 'How long the animation takes.', delay: 'Waits before (in) or ends before (out).',

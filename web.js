@@ -255,7 +255,7 @@ if (!window.require) (() => {
       return file;
     },
     'project-target': async name => { const n = await askText('Save project as', name); return n && projectFile(n); },
-    'save-path': async (_, type = 'mp4') => `fpv-edit.${type}`,
+    'save-path': async (_, type = 'mp4', name = 'fpv-edit') => `${name}.${type}`,
     'show-file': async () => {},
     'update-install': async () => { Android.installUpdate(); return 'browser'; },
     cancel: async () => WebExport.cancel(),
@@ -292,10 +292,10 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.0' } // filled in by build-web.js
+    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.1' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '04d88cea', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'd095e0d7', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);
