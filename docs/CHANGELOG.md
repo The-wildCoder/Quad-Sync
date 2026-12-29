@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+
+- The frame around sticks, texts, logos and images stayed in the preview after switching to another project or preset, or after undo. It now disappears with them.
+- Choosing another tool on the left also takes the selection frame away.
+
 ## 2.2.0
 
 - **Images** are their own tool: lay photos and pictures (PNG, JPG, WebP, SVG) over the video, like logos.
