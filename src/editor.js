@@ -44,15 +44,19 @@ $('#projectMenu').onclick = () => popMenu($('#projectMenu'), [
   [$('#presets').textContent, () => $('#presets').click()]
 ]);
 
-const TYPES = { mp4: 'MP4 (plays everywhere)', mov: 'MOV', mkv: 'MKV', webm: 'WebM', gif: 'GIF (no sound)', mp3: 'MP3 (sound only)' };
+const TYPES = { mp4: 'MP4 (plays everywhere)', mov: 'MOV', mkv: 'MKV', webm: 'WebM', gif: 'GIF (no sound)', mp3: 'MP3 (sound only)', reel: 'Instagram Reel' };
 for (const [k, n] of Object.entries(TYPES)) $('#fileType').add(new Option(n, k));
-const outTypeNow = () => TYPES[$('#fileType').value] ? $('#fileType').value : 'mp4';
+// A Reel is an MP4 the way Instagram wants it; its app then takes over (window.exported).
+const REEL = { height: 1080, fps: 30, codec: 'h264', mbps: 15 }, reelNow = () => $('#fileType').value === 'reel';
+const outTypeNow = () => TYPES[$('#fileType').value] && !reelNow() ? $('#fileType').value : 'mp4';
 const EXPORT = ['fileType', 'height', 'fps', 'codec', 'mbps'];
 try { const last = JSON.parse(localStorage.getItem('export')) || {}; for (const k of EXPORT) if (last[k]) $('#' + k).value = last[k]; } catch {}
 if (!$('#fileType').value) $('#fileType').value = 'mp4';
 function exportFields() {
   const q = [...$('#quality').options].find(o => o.value === $('#mbps').value);
   $('#quality').value = q ? q.value : '';
+  const reel = reelNow(); for (const id of ['height', 'fps', 'quality']) $('#' + id).closest('label').hidden = reel; $('#exportDialog details').hidden = reel;
+  $('#reelNote').hidden = !reel; $('#reelWide').hidden = !reel || tall(); $('#export').textContent = reel ? 'Export for Instagram' : 'Export';
 }
 function openExport() {
   if (busy) return;
@@ -104,13 +108,18 @@ ipc.on('update-ready', async (_, version) => {
   };
   d.onclose = () => { updateStep = null; Motion.leave(d); }; document.body.append(d); d.showModal();
 });
-window.exported = file => {
-  if (window.webVersion) return WebExport.offer(); // phones save or share through a button
+window.exported = (file, reel) => {
+  if (window.webVersion) return WebExport.offer(reel); // phones save or share through a button
   const d = document.createElement('dialog');
   d.innerHTML = '<h2>Your video is ready</h2><p></p><div class="buttons"><button>Close</button><button class="primary">Show in folder</button></div>';
   d.querySelector('p').textContent = file;
   const [close, show] = d.querySelectorAll('button');
   close.onclick = () => d.close(); show.onclick = () => { ipc.invoke('show-file', file); d.close(); };
+  if (reel) {
+    d.querySelector('p').after(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Instagram opens in your browser. Press "Create" there and drag the video in from the folder. It becomes a Reel.' }));
+    show.classList.remove('primary');
+    d.querySelector('.buttons').append(Object.assign(document.createElement('button'), { className: 'primary', textContent: 'Upload as Instagram Reel', onclick: () => { ipc.invoke('show-file', file); ipc.invoke('instagram'); } }));
+  }
   d.onclose = () => Motion.leave(d); document.body.append(d); d.showModal();
 };
 {

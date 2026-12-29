@@ -1,6 +1,6 @@
 // Named presets: layout, look, sound, export and sponsor settings. Trim and sync belong to a recording and are not saved.
 (() => {
-  const LOOK = ['fit', 'vol', 'mute', 'fi', 'fo', 'br', 'ct', 'sat', 'temp', ...Object.keys({ ...PICTURE, ...SOUND }), 'comp', 'den'], FIELDS = ['format', 'mode', 'height', 'fps', 'codec', 'mbps'];
+  const LOOK = ['fit', 'vol', 'mute', 'fi', 'fo', ...Object.keys({ ...COLOR, ...PICTURE, ...SOUND }), 'comp', 'den'], FIELDS = ['format', 'mode', 'height', 'fps', 'codec', 'mbps'];
   let store = { list: {}, def: '' };
   try { store = JSON.parse(localStorage.getItem('presets')) || store; } catch {}
   const persist = () => localStorage.setItem('presets', JSON.stringify(store));

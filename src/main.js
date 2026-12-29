@@ -247,6 +247,7 @@ require('./cleanup-main')(encoder, async () => require('./tidy').tidy);
 ipcMain.handle('cancel', () => { stopped = true; job?.kill('SIGKILL'); });
 // Asked before the sponsor frames are rendered, so cancelling the dialog costs nothing.
 ipcMain.handle('show-file', (_, p) => shell.showItemInFolder(p));
+ipcMain.handle('instagram', () => shell.openExternal('https://www.instagram.com/'));
 const store = projects(path.join(app.getPath('userData'), 'projects')), FILE = [{ name: 'Quad Sync project', extensions: ['quadsync'] }];
 ipcMain.handle('projects', () => store.list());
 ipcMain.handle('project-read', (_, file) => store.read(file));

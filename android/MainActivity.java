@@ -148,6 +148,14 @@ public class MainActivity extends Activity {
     @JavascriptInterface public boolean done() {
         try { out.close(); out = null; return true; } catch (Exception e) { drop(); return false; }
     }
+    /* Hands the saved video to the Instagram app, which asks whether it becomes a Reel. */
+    @JavascriptInterface public boolean instagram() {
+        try {
+            startActivity(new Intent(Intent.ACTION_SEND).setType("video/mp4").setPackage("com.instagram.android")
+                .putExtra(Intent.EXTRA_STREAM, saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            return true;
+        } catch (Exception e) { return false; }
+    }
     // A half-written video is removed.
     private void drop() {
         try { if (out != null) out.close(); } catch (IOException e) { /* removed anyway */ }

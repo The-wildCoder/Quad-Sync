@@ -90,37 +90,75 @@ function track(px, pts, at) {
   return out;
 }
 
-// Colour grading as two RGB matrices, used by both the preview (SVG) and the export (FFmpeg).
+// Colour grading: gain and lift of each colour, a tone curve, and saturation. The preview (SVG), the export (FFmpeg) and the web export (WebGL) do the same.
+const COLOR = { br: 100, ct: 100, sat: 100, temp: 0, tint: 0, high: 0, mid: 0, pop: 0 };
 function grade(c) {
-  const br = (c.br ?? 100) / 100, ct = (c.ct ?? 100) / 100, s = (c.sat ?? 100) / 100, t = (c.temp || 0) / 500;
-  if (br === 1 && ct === 1 && s === 1 && !t) return null;
+  const v = { ...COLOR }; for (const k in v) v[k] = c[k] ?? v[k];
+  if (Object.keys(v).every(k => v[k] === COLOR[k])) return null;
+  const br = v.br / 100, ct = v.ct / 100, s = v.sat / 100, t = v.temp / 500, m = v.tint / 500;
   return {
-    gain: [1 + t, 1, 1 - t].map(g => g * br * ct), lift: .5 - .5 * ct,
+    gain: [1 + t + m / 2, 1 - m, 1 - t + m / 2].map(g => g * br * ct), lift: .5 - .5 * ct, knee: 1 - v.high / 200, power: 2 ** (-v.mid / 100), pop: v.pop / 100,
     mix: [0, 1, 2].map(i => [.213, .715, .072].map((l, j) => l * (1 - s) + (i === j ? s : 0)))
   };
 }
 /**
- * Automatic colours from small pictures (RGB bytes) of the video: uses the whole range from dark to bright, takes back a
- * colour cast and lifts pale colours. Careful on purpose; the answer is made of the same four values as the sliders.
- * shortcut: only blue/orange casts, since there is no green/magenta slider; add one if greenish recordings turn up.
+ * The tone curve of colour i for 0 to 1: gain and lift, what is brighter than the knee comes closer and closer to white instead of
+ * being cut off there, then a brighter or darker middle, deeper shadows and brighter lights.
  */
-function autoGrade(rgb) {
-  const count = new Uint32Array(256), clamp = (v, a, b) => Math.max(a, Math.min(b, v)); let n = 0, r = 0, b = 0, grey = 0, chroma = 0;
+const curve = ({ gain, lift, knee, power, pop }, i, v) => {
+  let x = Math.max(0, v * gain[i] + lift);
+  if (x > knee && knee < 1) x = 1 - (1 - knee) * Math.exp((knee - x) / (1 - knee));
+  const y = Math.min(1, x) ** power; return y + pop * (y * y * (3 - 2 * y) - y);
+};
+/**
+ * Automatic colours from small pictures (RGB bytes) of the video: takes back the colour cast, uses the whole range from dark to
+ * bright, takes back overexposed places, lifts a dark middle, and gives the flat, pale picture of an analog camera contrast and strong colours. The answer is made of the same values as the sliders.
+ */
+function autoGrade(rgb, exposure = true) { // exposure: also take back overexposed places
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pixels = []; let r = 0, g = 0, b = 0, grey = 0;
   for (let i = 0; i + 2 < rgb.length; i += 3) {
-    const [R, G, B] = [rgb[i], rgb[i + 1], rgb[i + 2]], y = .213 * R + .715 * G + .072 * B, c = Math.max(R, G, B) - Math.min(R, G, B);
-    count[Math.round(y)]++; n++; chroma += c;
-    if (c < 60 && y > 30 && y < 225) { r += R; b += B; grey++; } // strong colours belong to things, not to the light
+    const [R, G, B] = [rgb[i], rgb[i + 1], rgb[i + 2]], y = .213 * R + .715 * G + .072 * B;
+    if (y < 14 || B > 1.6 * Math.max(R, G) + 10) continue; // the black and blue rim of the lens says nothing about the picture
+    pixels.push([R, G, B]);
+    if (Math.max(R, G, B) - Math.min(R, G, B) < 60 && y > 30 && y < 225) { r += R; g += G; b += B; grey++; } // strong colours belong to things, not to the light
   }
-  if (!n) return { br: 100, ct: 100, sat: 100, temp: 0 };
-  const at = p => { let left = p * n, v = 0; while (v < 255 && (left -= count[v]) > 0) v++; return v / 255; }, lo = at(.01), hi = at(.995);
-  const gain = clamp(.91 / Math.max(.05, hi - lo), 1, 1.3), lift = clamp(.485 - gain * (lo + hi) / 2, -.2, .06), ct = clamp(1 - 2 * lift, .88, 1.4);
-  const temp = grey > n * .05 ? clamp((b - r) / (b + r) * 500 * .6, -30, 30) : 0, pale = chroma / n * gain;
-  return { br: Math.round(clamp(gain / ct, .7, 1.4) * 100), ct: Math.round(ct * 100), sat: Math.round(clamp(45 / Math.max(1, pale), 1, 1.3) * 100), temp: Math.round(temp) };
+  if (!pixels.length) return { ...COLOR };
+  const cast = grey > pixels.length * .05, temp = cast ? clamp((b - r) / (b + r) * 500 * .7, -40, 40) : 0, tint = cast ? clamp((g - (r + b) / 2) / (g + (r + b) / 2) * 2 / 1.5 * 500 * .3, -12, 12) : 0;
+  const light = ([R, G, B]) => .213 * R + .715 * G + .072 * B, ys = Float64Array.from(pixels, light).sort(), at = p => ys[Math.min(ys.length - 1, Math.floor(p * ys.length))] / 255;
+  const lo = at(.01), hi = at(.985), gain = clamp(.9 / Math.max(.05, hi - lo), 1, 1.8), lift = clamp(.035 - gain * lo, -.22, .06), ct = clamp(1 - 2 * lift, .88, 1.5), br = clamp(gain / ct, .7, 1.5);
+  const look = { ...COLOR, br: Math.round(br * 100), ct: Math.round(ct * 100), temp: Math.round(temp), tint: Math.round(tint) };
+  const glare = pixels.filter(p => light(p) / 255 * br * ct + lift > .8).length / pixels.length; // the share that is nearly white
+  look.high = exposure ? Math.round(clamp(55 + glare * 200, 55, 95)) : 0;
+  const middle = clamp(curve({ ...grade(look), gain: [br * ct] }, 0, at(.5)), .05, .95);
+  look.mid = Math.round(clamp(-100 * Math.log2(Math.log(.46) / Math.log(middle)), -12, 50));
+  look.pop = 28;
+  const g2 = grade(look); let chroma = 0;
+  for (const p of pixels) { const q = p.map((v, i) => curve(g2, i, v / 255)); chroma += Math.max(...q) - Math.min(...q); }
+  look.sat = Math.round(clamp(.29 / Math.max(.01, chroma / pixels.length), 1.2, 1.65) * 100);
+  return look;
+}
+/** Where the small pictures (96 x 72) for the automatic colours are taken, as a share of the video. */
+const SPOTS = Array.from({ length: 15 }, (_, i) => .08 + i * .06);
+/** The number of the small picture that shows the steps between these looks best. The last step (exposure) counts double. */
+function clearest(rgb, looks) {
+  const size = 96 * 72 * 3, grades = looks.map(grade), steps = [];
+  const paint = (g, p) => { if (!g) return p.map(v => v / 255); const q = p.map((v, i) => curve(g, i, v / 255)); return g.mix.map(m => Math.max(0, Math.min(1, m[0] * q[0] + m[1] * q[1] + m[2] * q[2]))); };
+  for (let from = 0; from + size <= rgb.length; from += size) {
+    const sum = looks.slice(1).map(() => 0);
+    for (let i = from; i < from + size; i += 3) { const seen = grades.map(g => paint(g, [rgb[i], rgb[i + 1], rgb[i + 2]])); sum.forEach((_, k) => { for (let j = 0; j < 3; j++) sum[k] += Math.abs(seen[k + 1][j] - seen[k][j]); }); }
+    steps.push(sum);
+  }
+  const most = looks.slice(1).map((_, k) => Math.max(1e-9, ...steps.map(s => s[k]))), score = steps.map(s => s.reduce((a, v, k) => a + v / most[k] * (k === s.length - 1 ? 2 : 1), 0));
+  return Math.max(0, score.indexOf(Math.max(...score)));
 }
 function gradeFilter(c) {
   const g = grade(c);
   if (!g) return '';
-  const lut = ['r', 'g', 'b'].map((n, i) => `${n}='clip(val*${g.gain[i].toFixed(4)}+${(g.lift * 255).toFixed(3)},0,255)'`).join(':');
+  // ld(1): after gain and lift, ld(0): after knee and middle
+  const lut = ['r', 'g', 'b'].map((n, i) => {
+    const x = `st(1,max(0,val*${g.gain[i].toFixed(4)}/255+${g.lift.toFixed(5)}))`, k = g.knee, soft = k < 1 ? `if(gt(${x},${k}),1-${1 - k}*exp((${k}-ld(1))/${1 - k}),ld(1))` : x;
+    return `${n}='clip(255*(st(0,pow(min(1,${soft}),${g.power.toFixed(5)}))+${g.pop}*(ld(0)*ld(0)*(3-2*ld(0))-ld(0))),0,255)'`;
+  }).join(':');
   const mix = ['r', 'g', 'b'].flatMap((o, i) => ['r', 'g', 'b'].map((n, j) => `${o}${n}=${g.mix[i][j].toFixed(4)}`)).join(':');
   return `format=rgb24,lutrgb=${lut},colorchannelmixer=${mix},format=yuv420p,`;
 }
@@ -303,4 +341,4 @@ function exportArgs(clips, o) {
   args.push(o.out);
   return { args, dur };
 }
-if (typeof module !== 'undefined') module.exports = { autoGrade, PICTURE, SOUND, panOf, silent, MINE, LAYOUTS, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
+if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, silent, MINE, LAYOUTS, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };

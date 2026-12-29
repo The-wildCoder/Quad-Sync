@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.1
+
+- Cleanup: the model selection shows how strong each model is: Lux is Low, Miko is Medium, Soren is Super.
+- Cleanup: the Before / After divider no longer flickers while seeking and playing, and is only there when the video has been cleaned with the chosen model.
+- Automatic colors make a clear difference now: stronger colors, real contrast, a brighter middle in dark videos and whites without a colour cast.
+- Automatic colors: choose between no color grading, color grading, and color grading with exposure, which also takes back overexposed places. The comparison opens at the point of the video where the difference is clearest.
+- Colors: four new sliders, Tint, Soften highlights, Midtones and Punch.
+- Export: new file type Instagram Reel. It uses the right settings and hands the finished video to Instagram, on phones straight to the app.
+
 ## 2.3.0
 
 - Cleanup: new model Soren 1.0. It is the best one so far for heavy noise, and repairs badly damaged spots with the pictures before and after.

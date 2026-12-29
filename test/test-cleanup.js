@@ -17,11 +17,20 @@ try {
   const [a, b] = ['model', 'specks'].map(n => fs.readFileSync(path.join(__dirname, '../src/cleanup', `${n}.onnx`))); // one network for each choice; the same file twice would make both choices share their result
   assert(!a.equals(b) && Math.abs(a.length - b.length) < 1e4, 'two networks of the same kind');
   // Automatic colours: a pale, dark, bluish picture gets the whole range and less blue; a good one stays nearly as it is.
-  const { autoGrade, grade } = require('../src/core'), ramp = (f, n = 3000) => Uint8Array.from({ length: n * 3 }, (_, i) => f(Math.floor(i / 3) / n, i % 3)), use = (g, v, i) => v * g.gain[i] + g.lift * 255;
-  let g = autoGrade(ramp((t, i) => 50 + t * 110 + (i === 2 ? 14 : 0))); const k = grade(g);
-  assert(use(k, 160, 1) - use(k, 50, 1) > 135 && Math.abs(use(k, 105, 1) - 124) < 8 && g.temp > 0 && g.temp <= 30 && g.sat > 100, JSON.stringify(g));
-  g = autoGrade(ramp((t, i) => Math.max(0, Math.min(255, 8 + t * 236 + (i - 1) * 30 * Math.sin(t * 40))))); assert(Math.abs(g.br - 100) < 8 && Math.abs(g.ct - 100) < 8 && Math.abs(g.temp) < 6, JSON.stringify(g));
-  for (const v of [0, 255]) { const q = autoGrade(ramp(() => v)); assert(Object.values(q).every(Number.isFinite)); } assert.deepStrictEqual(autoGrade([]), { br: 100, ct: 100, sat: 100, temp: 0 });
+  const { autoGrade, grade, curve, COLOR } = require('../src/core'), ramp = (f, n = 3000) => Uint8Array.from({ length: n * 3 }, (_, i) => f(Math.floor(i / 3) / n, i % 3)), lim = v => Math.max(0, Math.min(1, v));
+  const use = (k, p) => { const q = p.map((v, i) => curve(k, i, v / 255)); return k.mix.map(m => 255 * lim(m[0] * q[0] + m[1] * q[1] + m[2] * q[2])); };
+  let g = autoGrade(ramp((t, i) => 50 + t * 110 + (i === 2 ? 14 : 0))); const k = grade(g), wide = p => Math.max(...p) - Math.min(...p);
+  assert(use(k, [160, 160, 174])[1] - use(k, [50, 50, 64])[1] > 170 && g.temp > 0 && g.temp <= 40 && wide(use(k, [120, 105, 95])) > 40, JSON.stringify(g));
+  g = autoGrade(ramp((t, i) => Math.max(0, Math.min(255, 8 + t * 236 + (i - 1) * 60 * Math.sin(t * 40))))); assert(Math.abs(g.br - 100) < 12 && Math.abs(g.ct - 100) < 18 && Math.abs(g.temp) < 6 && Math.abs(g.tint) < 6 && g.sat <= 125, JSON.stringify(g));
+  for (const v of [0, 60, 255]) { const q = autoGrade(ramp(() => v)); assert(Object.values(q).every(Number.isFinite)); } assert.deepStrictEqual(autoGrade([]), COLOR); assert.strictEqual(grade({}), null);
+  g = autoGrade(ramp(t => t < .6 ? 40 + t * 200 : 252)); assert(g.high > 60 && use(grade(g), [252, 252, 252])[1] < 250 && use(grade(g), [252, 252, 252])[1] - use(grade(g), [225, 225, 225])[1] > 2, `overexposed: ${JSON.stringify(g)}`);
+  g = autoGrade(ramp(t => t < .6 ? 40 + t * 200 : 252), false); assert(g.high === 0 && g.sat > 100, `grading without exposure: ${JSON.stringify(g)}`);
+  const { SPOTS, clearest } = require('../src/core'), n = 96 * 72, film = Buffer.concat(SPOTS.map((_, k) => Buffer.from(ramp(t => k === 9 && t > .5 ? 235 : 30 + t * 110, n)))); // only picture 9 is overexposed
+  assert.strictEqual(clearest(film, [COLOR, autoGrade(film, false), autoGrade(film)]), 9);
+  // The export draws the same colours as the formula.
+  const look = { sat: 150, br: 120, ct: 115, temp: 12, tint: 8, high: 60, mid: 30, pop: 40 }; x('-f', 'lavfi', '-i', 'color=0x806850:s=160x90:r=30:d=2', '-f', 'lavfi', '-i', 'sine=d=2', '-shortest', at('flat.mp4'));
+  make({ ...clip, clean: null, path: at('flat.mp4'), dur: 2, in: 0, out: 1, ...look });
+  { const raw = x('-i', at('o.mp4'), '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'), o = (45 * 160 + 80) * 3, want = use(grade(look), [0x80, 0x68, 0x50]); assert(want.every((v, i) => Math.abs(raw[o + i] - v) < 9), `${[...raw.subarray(o, o + 3)]} instead of ${want.map(Math.round)}`); }
   const soren = async () => {
     const { isStatic } = await import('../src/cleanup/soren.mjs'), W = 640, H = 480, rgb = f => Uint8Array.from({ length: W * H * 3 }, (_, i) => f(Math.floor(i / 3) % W, Math.floor(i / 3 / W), i % 3)), noise = [...Array(W * H)].map(() => Math.random() * 255);
     assert(isStatic(rgb((x, y) => noise[y * W + x]), W, H), 'snow'); assert(!isStatic(rgb((x, y, c) => [200, 90, 30][c]), W, H), 'a plain picture');

@@ -1,7 +1,7 @@
 {
   "name": "quad-sync",
   "productName": "Quad Sync",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",

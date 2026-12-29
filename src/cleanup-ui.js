@@ -4,7 +4,7 @@
 window.CleanUI = (() => {
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
   const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = '', split = .5; // against: the model to compare with, or '' for the original
-  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.0' }, AI = 'Cleans better thanks to AI, but looks a bit AI-generated.';
+  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.0' }, LEVEL = { lux: 'Low', miko: 'Medium', soren: 'Super' }, AI = 'Cleans better thanks to AI, but looks a bit AI-generated.';
   const wish = new WeakMap(), model = c => wish.get(c) ?? c.clean?.model ?? 'lux', fits = c => c.clean && c.clean.model === model(c);
   /** Projects from before 2.3 knew two models, by the name of what they do. */
   const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });
@@ -72,10 +72,11 @@ window.CleanUI = (() => {
   }
   /** Puts the clean file s, or a single tried picture, on its sheet; answers if there is something to see. */
   function lay(p, s, c, local, on, exact) {
-    const src = s ? pathToFileURL(s.path).href : '', t = s ? (exact ?? local) - s.from : 0, here = on && s && t >= 0 && local < s.to;
-    if (p.src !== src) { p.src = src; if (src) p.v.src = src; else p.v.removeAttribute('src'); }
+    const src = s ? pathToFileURL(s.path).href : '', t = s ? Math.max(0, Math.min(s.to - s.from - .01, (exact ?? local) - s.from)) : 0, here = on && s && local > s.from - .05 && local < s.to + .05;
+    if (p.src !== src) { p.src = src; p.live = false; if (src) p.v.src = src; else p.v.removeAttribute('src'); }
     if (p.at !== null && (playing || Math.abs(p.at - local) > .001)) { p.at = null; p.still.hidden = true; }
-    const video = !!here && p.v.readyState > 1;
+    // A player that seeks has no picture ready for a moment, but still shows the last one: hiding it then would flicker.
+    p.live = !!here && !p.v.error && (p.live || p.v.readyState > 1); const video = p.live;
     if (here && p.v.readyState) { if (Math.abs(p.v.currentTime - t) > (playing ? .15 : exact === undefined ? .01 : .002) && !p.v.seeking) p.v.currentTime = t; follow(p.v, t, c); if (playing && !c.back && p.v.paused) p.v.play().catch(() => {}); }
     if (!(playing && video && !c.back) && !p.v.paused) p.v.pause();
     p.v.hidden = !video;
@@ -87,10 +88,10 @@ window.CleanUI = (() => {
   /** Called for every frame of the preview, after the original has been placed. */
   function tick(c, local, on) {
     if (!c.clean && !parts.has(c)) return;
-    const p = layer(c), s = c.clean, wish_ = comparing(c) && !!s?.on && on, two = wish_ && !!rival(c), old = two ? s.others[rival(c)] : null, half = .5 / (c.fps || 30);
+    const p = layer(c), s = c.clean, made = p.at !== null ? p.kind === model(c) : fits(c), wish_ = made && comparing(c) && !!s?.on && on, two = wish_ && !!rival(c), old = two ? s.others[rival(c)] : null, half = .5 / (c.fps || 30);
     // While paused the clean file goes to the middle of exactly the picture the original shows.
     const exact = wish_ && !playing && p.pair.at !== undefined && Math.abs(p.pair.at - local) < 3 * half && !two ? p.pair.at + half : wish_ && !playing ? (Math.floor(local * (c.fps || 30) + .01) + .5) * 2 * half : undefined;
-    const seen = lay(p, s, c, local, on && s?.on, exact), wipe = seen && comparing(c);
+    const seen = lay(p, s, c, local, on && s?.on, exact), wipe = seen && made && comparing(c); // not for a model that has not cleaned this video yet
     p.under.box.hidden = !(lay(p.under, old, c, local, on, exact) && two);
     const pairs = wipe && p.at === null && !p.v.hidden && p.v.requestVideoFrameCallback && (!two || !p.under.v.hidden);
     if (pairs) p.pair.run(two ? p.under.v : c.v, old?.from ?? 0, p.v, s.from, c.fps); else p.pair.stop();
@@ -104,34 +105,40 @@ window.CleanUI = (() => {
   const picture = c => { const p = parts.get(c); return p && !p.box.hidden && !p.v.hidden && p.v.videoWidth ? p.v : c.v; };
 
   const bare = ({ path, from, to }) => ({ path, from, to });
-  /** Asks after the cleanup: with or without automatic colours? Both play side by side. c.graded = the colours from before, to go back to. */
-  const COLORS = ['br', 'ct', 'sat', 'temp'], colors = c => Object.fromEntries(COLORS.map(k => [k, c[k]])), blank = { br: 100, ct: 100, sat: 100, temp: 0 };
+  /** Asks after the cleanup: which of the LOOKS? All play side by side. c.graded = the colours from before, to go back to. */
+  const colors = c => Object.fromEntries(Object.keys(COLOR).map(k => [k, c[k] ?? COLOR[k]]));
   function paint(c, auto) {
-    if (auto) { const old = c.graded || colors(c); Object.assign(c, auto); c.graded = old; } else if (c.graded) { Object.assign(c, blank, c.graded); delete c.graded; }
+    if (auto) { const old = c.graded || colors(c); Object.assign(c, auto); c.graded = old; } else if (c.graded) { Object.assign(c, COLOR, c.graded); delete c.graded; }
     applyGrade(c); cards(); timeline(); Panes.refresh();
   }
-  const measure = async c => autoGrade(await ipc.invoke('cleanup-colors', c.clean.path, c.clean.to - c.clean.from));
-  async function colorize(c) { try { const auto = await measure(c); if (clips.includes(c)) { paint(c, auto); say('Automatic colors are on.'); } } catch (e) { say(`${c.name}: ${fail(e)}`, true); } }
+  const LOOKS = ['Without color grading', 'With color grading', 'With color grading and exposure'], lookOf = c => !c.graded ? 0 : c.high > 0 ? 2 : 1, asked = new WeakMap();
+  /** The colours for each of the LOOKS, and where in the video they differ most. */
+  const measure = async c => { const rgb = await ipc.invoke('cleanup-colors', c.clean.path, c.clean.to - c.clean.from); const looks = [null, autoGrade(rgb, false), autoGrade(rgb)]; return { looks, at: SPOTS[clearest(rgb, [c.graded || colors(c), looks[1], looks[2]])] * (c.clean.to - c.clean.from) }; };
+  async function colorize(c, n) {
+    const turn = {}; asked.set(c, turn); // a later choice wins over one that is still being measured
+    try { const look = n ? (await measure(c)).looks[n] : null; if (clips.includes(c) && asked.get(c) === turn) { paint(c, look); say(LOOKS[n]); } } catch (e) { say(`${c.name}: ${fail(e)}`, true); Panes.refresh(); }
+  }
   async function choose(c) {
-    if (!c.clean || busy || document.querySelector('dialog[open]')) return; playing = false; const s = c.clean; let auto;
-    try { auto = await measure(c); } catch (e) { return say(`${c.name}: ${fail(e)}`, true); }
+    if (!c.clean || busy || document.querySelector('dialog[open]')) return; playing = false; const s = c.clean; let looks, at;
+    try { ({ looks, at } = await measure(c)); } catch (e) { return say(`${c.name}: ${fail(e)}`, true); }
     if (c.clean !== s || !clips.includes(c) || document.querySelector('dialog[open]')) return;
-    const d = el('dialog', { className: 'colorask' }), sides = [[c.graded || colors(c), 'Without automatic colors', null], [auto, 'With automatic colors', auto]].map(([look, text, value], i) => {
-      const v = el('canvas', { width: 640, height: 480 }), shown = { ...PICTURE, v, ...look }; // applyGrade puts the colours on this canvas
-      applyGrade(shown); return { v, shown, box: el('button', { ariaPressed: String(!!c.graded === !!i), onclick: () => { d.close(); paint(c, value); } }, v, el('b', { textContent: text })) };
+    const d = el('dialog', { className: 'colorask' }), sides = looks.map((value, i) => {
+      const v = el('canvas', { width: 640, height: 480 }), shown = { ...PICTURE, v, ...(value || c.graded || colors(c)) }; // applyGrade puts the colours on this canvas
+      applyGrade(shown); return { v, shown, box: el('button', { ariaPressed: String(lookOf(c) === i), onclick: () => { d.close(); asked.delete(c); paint(c, value); } }, v, el('b', { textContent: LOOKS[i] })) };
     });
-    // One player for both sides, so they always show the same picture.
+    // One player for all sides, so they always show the same picture.
     const film = el('video', { muted: true, loop: true, preload: 'auto', playsInline: true, src: pathToFileURL(s.path).href }); film.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;pointer-events:none';
     const both_ = () => { for (const { v } of sides) { if (v.width !== film.videoWidth) { v.width = film.videoWidth; v.height = film.videoHeight; } v.getContext('2d').drawImage(film, 0, 0); } };
     const each = () => { if (!film.isConnected) return; both_(); film.requestVideoFrameCallback(each); }; film.requestVideoFrameCallback?.(each); film.onseeked = both_;
     const seek = el('input', { type: 'range', min: 0, max: s.to - s.from, step: .01, value: 0, ariaLabel: 'Position', oninput: () => { film.currentTime = +seek.value; } });
-    const play = el('button', { textContent: 'Pause', onclick: () => { const go = film.paused; play.textContent = go ? 'Pause' : 'Play'; go ? film.play().catch(() => {}) : film.pause(); } });
+    const play = el('button', { textContent: 'Play', onclick: () => { const go = film.paused; play.textContent = go ? 'Pause' : 'Play'; go ? film.play().catch(() => {}) : film.pause(); } });
     film.ontimeupdate = () => { seek.value = film.currentTime; };
     d.append(film);
     d.append(el('h2', { textContent: 'Which colors do you like better?' }), el('div', { className: 'pair' }, ...sides.map(x => x.box)), el('div', { className: 'line2' }, play, seek),
       el('p', { className: 'hint', textContent: 'Click the picture you like better. You can change this later: right-click the video.' }));
     d.onclose = () => { film.pause(); film.removeAttribute('src'); film.load(); for (const { shown } of sides) document.getElementById(shown.gid)?.parentNode.remove(); Motion.leave(d); };
-    document.body.append(d); d.showModal(); sides[+!!c.graded].box.focus(); film.play().catch(() => {});
+    document.body.append(d); d.showModal(); sides[lookOf(c)].box.focus();
+    film.play().catch(() => {}).finally(() => { film.pause(); film.currentTime = at; }); // it stands still where the difference is clearest; phones only draw a picture after play()
   }
   async function create(c, a = c.in, b = c.out, large = true, kind = model(c)) {
     if (jobs.has(c)) return;
@@ -162,6 +169,7 @@ window.CleanUI = (() => {
       if (ai) await draw(p.under, 'lux');
       await draw(p, kind);
       for (const q of ai ? [p.under, p] : [p]) { q.at = at; q.still.hidden = false; }
+      p.kind = kind;
       if (!ai) { p.under.at = null; p.under.still.hidden = true; }
       compare = true;
     } catch (e) { say(`${c.name}: ${fail(e)}`, true); }
@@ -176,7 +184,8 @@ window.CleanUI = (() => {
     const job = jobs.get(c);
     if (job) { const bar = el('div', { className: 'pill cleaning' }, el('i'), el('b')), note = bar.note = el('p', { className: 'hint' }); out.push(bar, note, el('button', { textContent: 'Cancel', onclick: () => ipc.invoke('cleanup-cancel', job.id) })); show(bar, job); return out; }
     if (c.h > 1200) out.push(el('p', { className: 'hint', textContent: 'This video is sharper than the cleanup can draw, so it would lose detail.' }));
-    if (c.clean) out.push(tick_('Use the clean video', c.clean.on, on => { c.clean = { ...c.clean, on }; }), tick_('Compare before and after', compare, on => compare = on), tick_('Automatic colors', !!c.graded, on => on ? colorize(c) : paint(c)), el('button', { textContent: 'Compare automatic colors…', onclick: () => choose(c) }));
+    if (c.clean) out.push(tick_('Use the clean video', c.clean.on, on => { c.clean = { ...c.clean, on }; }), tick_('Compare before and after', compare, on => compare = on), el('b', { textContent: 'Automatic colors' }),
+      el('select', { ariaLabel: 'Automatic colors', onchange: e => colorize(c, +e.target.value) }, ...LOOKS.map((text, i) => new Option(text, i, false, i === lookOf(c)))), el('button', { textContent: 'Compare automatic colors…', onclick: () => choose(c) }));
     const now = model(c), change = m => {
       const s = c.clean; wish.delete(c);
       if (s?.others[m]) { const { [m]: file, ...rest } = s.others; c.clean = { ...file, on: s.on, model: m, others: { ...rest, [s.model]: bare(s) } }; } else if ((s?.model ?? 'lux') !== m) wish.set(c, m);
@@ -184,7 +193,7 @@ window.CleanUI = (() => {
     };
     const ids = Object.keys(MODELS);
     out.push(el('div', { className: 'strength' }, el('b', { textContent: 'Model selection' }), el('input', { type: 'range', min: 0, max: 2, step: 1, value: ids.indexOf(now), ariaLabel: 'Model selection', ariaValueText: MODELS[now], onchange: e => change(ids[e.target.value]) }),
-      ...ids.map(m => el('button', { textContent: MODELS[m], ariaPressed: String(m === now), onclick: () => m === now || change(m) }))),
+      ...ids.map(m => el('button', { ariaPressed: String(m === now), onclick: () => m === now || change(m) }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
       now === 'lux' ? el('p', { className: 'hint', textContent: 'Keeps the picture natural, but black and white specks can stay.' })
         : el('div', { className: 'ailook', role: 'note' }, el('i', { textContent: '⚠', ariaHidden: 'true' }), el('b', { textContent: 'AI model' }), el('span', { textContent: AI })));
     if (now === 'soren') out.push(el('p', { className: 'hint', textContent: 'The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.' }),
@@ -212,5 +221,5 @@ window.CleanUI = (() => {
   }
   const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) ipc.invoke('cleanup-cancel', j.id); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
-  return { tick, picture, pane, ready, choose, colorize, paint, shown: c => parts.get(c)?.pair.shown };
+  return { tick, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
 })();
