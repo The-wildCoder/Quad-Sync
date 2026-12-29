@@ -57,7 +57,7 @@ input[type=text]{font:inherit;height:32px;width:100%;min-width:0;background:var(
 #spGuides{position:absolute;inset:0;pointer-events:none;z-index:51}
 #spGuides.grid{background-image:linear-gradient(to right,#ffffff24 1px,transparent 1px),linear-gradient(to bottom,#ffffff24 1px,transparent 1px)}
 #spGuides div{position:absolute}.safe{border:1px dashed #ffffff80}.gx{top:0;bottom:0;width:1px;background:#4fd8ff}.gy{left:0;right:0;height:1px;background:#4fd8ff}
-.sp{position:absolute;z-index:60;cursor:move;touch-action:none}.sp:hover{outline:1px solid var(--hot)}.sp.on{outline:2px solid var(--hot)}.sp.ghost{outline-style:dashed}.sp.clash{outline-color:var(--bad)}
+.sp{position:absolute;z-index:60;cursor:move;touch-action:none}@media(hover:hover){.sp:hover{outline:1px solid var(--hot)}}.sp.on{outline:2px solid var(--hot)}.sp.ghost{outline-style:dashed}.sp.clash{outline-color:var(--bad)}
 .sp.ghost::after{content:attr(data-note);position:absolute;left:0;top:100%;margin-top:6px;font-size:11px;white-space:nowrap;background:#000c;padding:1px 6px;border-radius:3px}
 .sp i{display:none;position:absolute;width:11px;height:11px;background:var(--hot);border:1px solid #000;border-radius:2px}.sp.on i{display:block}
 .sp .nw{left:-6px;top:-6px;cursor:nwse-resize}.sp .ne{right:-6px;top:-6px;cursor:nesw-resize}.sp .sw{left:-6px;bottom:-6px;cursor:nesw-resize}.sp .se{right:-6px;bottom:-6px;cursor:nwse-resize}
@@ -224,7 +224,7 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscreen #stage{width:min(100cqw,177.7778cqh);box-shadow:none}main:fullscreen #stage.tall{width:min(100cqw,56.25cqh)}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=a42efdbd"></script>
+<script src="settings.js?v=91ede1f8"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button>
 <button id="auto">Sync videos</button>
@@ -253,16 +253,16 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 <label class="line"><span>Data rate (Mbps)</span><input id="mbps" type="number" value="20" min="1" max="200"></label>
 <label class="line"><span>Compression</span><select id="codec"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (smaller file)</option></select></label></details>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=a42efdbd"></script>
-<script src="web.js?v=a42efdbd"></script>
-<script src="web-media.js?v=a42efdbd"></script>
-<script src="web-export.js?v=a42efdbd"></script>
-<script src="edit.js?v=a42efdbd"></script>
-<script src="core.js?v=a42efdbd"></script>
-<script src="motion.js?v=a42efdbd"></script>
-<script src="sync.js?v=a42efdbd"></script>
-<script src="sponsor.js?v=a42efdbd"></script>
-<script src="sticks.js?v=a42efdbd"></script>
+<script src="mp4audio.js?v=91ede1f8"></script>
+<script src="web.js?v=91ede1f8"></script>
+<script src="web-media.js?v=91ede1f8"></script>
+<script src="web-export.js?v=91ede1f8"></script>
+<script src="edit.js?v=91ede1f8"></script>
+<script src="core.js?v=91ede1f8"></script>
+<script src="motion.js?v=91ede1f8"></script>
+<script src="sync.js?v=91ede1f8"></script>
+<script src="sponsor.js?v=91ede1f8"></script>
+<script src="sticks.js?v=91ede1f8"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -774,20 +774,20 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=a42efdbd"></script>
-<script src="cleanup-ui.js?v=a42efdbd"></script>
-<script src="sponsor-ui.js?v=a42efdbd"></script>
-<script src="music.js?v=a42efdbd"></script>
-<script src="timeline.js?v=a42efdbd"></script>
-<script src="menu.js?v=a42efdbd"></script>
-<script src="finder.js?v=a42efdbd"></script>
-<script src="info.js?v=a42efdbd"></script>
-<script src="presets.js?v=a42efdbd"></script>
-<script src="layout-menu.js?v=a42efdbd"></script>
-<script src="layout-editor.js?v=a42efdbd"></script>
-<script src="editor.js?v=a42efdbd"></script>
-<script src="projects.js?v=a42efdbd"></script>
+<script src="sticks-ui.js?v=91ede1f8"></script>
+<script src="cleanup-ui.js?v=91ede1f8"></script>
+<script src="sponsor-ui.js?v=91ede1f8"></script>
+<script src="music.js?v=91ede1f8"></script>
+<script src="timeline.js?v=91ede1f8"></script>
+<script src="menu.js?v=91ede1f8"></script>
+<script src="finder.js?v=91ede1f8"></script>
+<script src="info.js?v=91ede1f8"></script>
+<script src="presets.js?v=91ede1f8"></script>
+<script src="layout-menu.js?v=91ede1f8"></script>
+<script src="layout-editor.js?v=91ede1f8"></script>
+<script src="editor.js?v=91ede1f8"></script>
+<script src="projects.js?v=91ede1f8"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=a42efdbd"></script>
+<script src="i18n.js?v=91ede1f8"></script>

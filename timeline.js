@@ -412,7 +412,7 @@ const Panes = (() => {
     if (name === 'music') Music.reload();
     if ((name === 'logos' || name === 'images') && $('#lib').hidden) $('#spToggle').click(); pane.classList.remove('come'); void pane.offsetWidth; pane.classList.add('come');
   }
-  document.querySelectorAll('#rail button').forEach(b => b.onclick = () => open(b.dataset.pane));
+  document.querySelectorAll('#rail button').forEach(b => b.onclick = () => { if (SponsorUI.item()) SponsorUI.deselect(); open(b.dataset.pane); });
   return { open, refresh, setTr, now: () => open_, mine: () => { own = true; open('layout'); } };
 })();
 let stopHere = null; // a transition or animation is shown once, then playback stops

@@ -184,7 +184,7 @@ async function add(logo, at = {}) {
 function remove(id) {
   const i = items.findIndex(x => x.id === id);
   if (i < 0) return;
-  items.splice(i, 1); boxes.get(id)?.remove(); boxes.delete(id);
+  items.splice(i, 1);
   if (cur === id) deselect(); else { timeline(); sync(); }
 }
 function duplicate() {
@@ -369,10 +369,10 @@ function preview(side) {
 
 /* ---------- preview ---------- */
 function hitBox(it) {
-  if (boxes.has(it.id)) return boxes.get(it.id);
+  if (boxes.has(it)) return boxes.get(it);
   const box = h('div', { className: 'sp' }, ...['nw', 'ne', 'sw', 'se', 'rot'].map(c => h('i', { className: c })));
   box.onpointerdown = e => press(e, it); box.ondblclick = () => it.text && write();
-  stage.append(box); boxes.set(it.id, box);
+  stage.append(box); boxes.set(it, box);
   return box;
 }
 function press(e, it) {
@@ -441,6 +441,8 @@ function frame() {
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) Object.assign(canvas, { width: Math.round(W * dpr), height: Math.round(H * dpr) });
   const x = canvas.getContext('2d');
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, canvas.width, canvas.height); x.scale(canvas.width / W, canvas.height / H);
+  // Projects, presets and undo replace the items; frames of items that are gone go with them.
+  for (const [it, box] of boxes) if (!items.includes(it)) { box.remove(); boxes.delete(it); }
   for (const it of items) {
     const rec = images.get(it.logo), p = S.pose(it, t, W, H, len), selected = it.id === cur, box = hitBox(it);
     const editable = !playing && (p || selected), ghost = editable && selected && !p;
@@ -530,7 +532,7 @@ const face = e => e.text ? typeset({ ...PLAIN, ...e.text }) : images.get(e.logo)
 function dress(list = []) {
   const old = items.filter(i => i.layout), [W, H] = exportSize(), k = Math.min(W, H), none = { type: 'none', dur: .5, delay: 0, ease: 'smooth' };
   if (!old.length && !list.length) return;
-  for (const i of old) { items.splice(items.indexOf(i), 1); boxes.get(i.id)?.remove(); boxes.delete(i.id); if (cur === i.id) cur = null; }
+  for (const i of old) { items.splice(items.indexOf(i), 1); if (cur === i.id) cur = null; }
   for (const e of list) {
     const img = face(e); if (!img) continue;
     items.push(S.create(e.logo || '', { name: e.name || 'Text', layout: true, ...(e.kind === 'image' && { photo: true }), ...(e.text && { text: { ...PLAIN, ...e.text, shape: [img.width, img.height] } }),
