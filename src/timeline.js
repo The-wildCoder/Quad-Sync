@@ -401,15 +401,16 @@ const Panes = (() => {
     music() { return Music.pane(); },
     cleanup() { return CleanUI.pane(); },
     sticks() { return StickUI.pane(); },
-    logos() { return [$('#lib')]; }
+    logos() { SponsorUI.shelf('logos'); return [$('#lib')]; },
+    images() { SponsorUI.shelf('images'); return [$('#lib')]; }
   };
   const store = $('#parts');
-  function refresh() { if (open_ === 'logos' || pane.contains(document.activeElement) && document.activeElement.type === 'text') return; for (const id of ['add', 'toMatch', 'lib']) store.append($('#' + id)); const y = pane.scrollTop; pane.replaceChildren(...draw[open_]()); pane.scrollTop = y; }
+  function refresh() { if (open_ === 'logos' || open_ === 'images' || pane.contains(document.activeElement) && document.activeElement.type === 'text') return; for (const id of ['add', 'toMatch', 'lib']) store.append($('#' + id)); const y = pane.scrollTop; pane.replaceChildren(...draw[open_]()); pane.scrollTop = y; }
   function open(name) {
     open_ = name; document.querySelectorAll('#rail button').forEach(b => b.setAttribute('aria-pressed', b.dataset.pane === name));
     for (const id of ['add', 'toMatch', 'lib']) store.append($('#' + id)); pane.replaceChildren(...draw[name]()); pane.dataset.pane = name;
     if (name === 'music') Music.reload();
-    if (name === 'logos' && $('#lib').hidden) $('#spToggle').click(); pane.classList.remove('come'); void pane.offsetWidth; pane.classList.add('come');
+    if ((name === 'logos' || name === 'images') && $('#lib').hidden) $('#spToggle').click(); pane.classList.remove('come'); void pane.offsetWidth; pane.classList.add('come');
   }
   document.querySelectorAll('#rail button').forEach(b => b.onclick = () => open(b.dataset.pane));
   return { open, refresh, setTr, now: () => open_, mine: () => { own = true; open('layout'); } };

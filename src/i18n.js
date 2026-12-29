@@ -483,6 +483,27 @@ Update available|Update verfügbar|Actualización disponible|Mise à jour dispon
 Update now|Jetzt aktualisieren|Actualizar ahora|Mettre à jour
 Later|Später|Más tarde|Plus tard
 The update could not be loaded.|Das Update konnte nicht geladen werden.|No se pudo descargar la actualización.|Impossible de télécharger la mise à jour.
+Images|Bilder|Imágenes|Images
+Image|Bild|Imagen|Image
+All images|Alle Bilder|Todas las imágenes|Toutes les images
+Add images|Bilder hinzufügen|Añadir imágenes|Ajouter des images
+Add images…|Bilder hinzufügen…|Añadir imágenes…|Ajouter des images…
+Add logos…|Logos hinzufügen…|Añadir logos…|Ajouter des logos…
+Add image…|Bild hinzufügen…|Añadir imagen…|Ajouter une image…
+Open image folder|Bilderordner öffnen|Abrir carpeta de imágenes|Ouvrir le dossier d’images
+Photos and pictures to lay over your video: PNG, JPG, WebP or SVG.|Fotos und Bilder, die über deinem Video liegen: PNG, JPG, WebP oder SVG.|Fotos e imágenes para poner sobre tu vídeo: PNG, JPG, WebP o SVG.|Photos et images à poser sur ta vidéo : PNG, JPG, WebP ou SVG.
+No images in this folder.|Keine Bilder in diesem Ordner.|No hay imágenes en esta carpeta.|Aucune image dans ce dossier.
+Import an image, or drop JPG files onto the window.|Importiere ein Bild oder ziehe JPG-Dateien ins Fenster.|Importa una imagen o arrastra archivos JPG a la ventana.|Importe une image ou dépose des fichiers JPG dans la fenêtre.
+Files you put into this folder appear here|Dateien in diesem Ordner erscheinen hier|Los archivos de esta carpeta aparecen aquí|Les fichiers de ce dossier apparaissent ici
+Images move to Unsorted|Bilder kommen nach „Unsortiert“|Las imágenes pasan a «Sin ordenar»|Les images passent dans « Non triés »
+Imported {} image(s).|{} Bild(er) importiert.|{} imagen(es) importada(s).|{} image(s) importée(s).
+Restore image shape|Bildform wiederherstellen|Restaurar forma de la imagen|Rétablir la forme de l’image
+Texts, logos and images appear here|Texte, Logos und Bilder erscheinen hier|Aquí aparecen textos, logos e imágenes|Les textes, logos et images apparaissent ici
+Text, logo and image|Text, Logo und Bild|Texto, logo e imagen|Texte, logo et image
+Remove|Entfernen|Quitar|Retirer
++ Logo|+ Logo|+ Logo|+ Logo
++ Image|+ Bild|+ Imagen|+ Image
++ Text|+ Text|+ Texto|+ Texte
 Same as device|Wie das Gerät|Igual que el dispositivo|Comme l’appareil
 Appearance|Aussehen|Apariencia|Apparence
 Theme|Design|Tema|Thème

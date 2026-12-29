@@ -4,7 +4,7 @@ const { spawn, execFile } = require('child_process');
 const v8 = require('v8'), path = require('path'), fs = require('fs'), os = require('os');
 const { Worker } = require('worker_threads');
 const { exportArgs } = require('./core');
-const { library, TYPES } = require('./library');
+const { library, TYPES, PICTURES } = require('./library');
 const { projects } = require('./projects-main'), { covers } = require('./finder'), { loudness } = require('./edit');
 // Keep the data folder from before the rename, so the sponsor library is still there.
 app.setPath('userData', path.join(app.getPath('appData'), 'fpv-multicam'));
@@ -69,6 +69,13 @@ ipcMain.handle('open-logo-folder', () => { sponsors().list(); return shell.openP
 ipcMain.handle('sponsors', (_, action, ...a) => sponsors()[action](...a));
 ipcMain.handle('open-logos', async () => (await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'],
   filters: [{ name: 'Logo (PNG, SVG, WebP)', extensions: TYPES.map(t => t.slice(1)) }] })).filePaths);
+
+// Images work like logos, but have their own folder and may be photos.
+const imageDir = path.join(app.getPath('userData'), 'images'), pictures = () => library(imageDir, null, PICTURES);
+ipcMain.handle('open-image-folder', () => { pictures().list(); return shell.openPath(imageDir); });
+ipcMain.handle('images', (_, action, ...a) => pictures()[action](...a));
+ipcMain.handle('open-images', async () => (await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'],
+  filters: [{ name: 'Image (PNG, JPG, WebP, SVG)', extensions: PICTURES.map(t => t.slice(1)) }] })).filePaths);
 
 ipcMain.handle('open', async () => (await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'],
   filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'avi', 'mkv', 'm4v', 'webm', 'ts'] }] })).filePaths);
