@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.4
+## 2.4.0
 
 - Cleanup shows the estimated time for the current video and the chosen model. The first time for each model, a few pictures are cleaned to measure it.
 - Web and Safari: cleanup is faster with all three models. The whole network runs on the graphics chip, and pictures are read and saved while it works. The models are the same.
@@ -10,9 +10,6 @@
 - Syncing and Match clips measure once whether the graphics card or the processor reads large videos faster on this computer, and use the faster one.
 - Cleanup on Windows: if the graphics card has too little memory for three parts at once, the video is cleaned in one part as before.
 - Cleanup: the time left is no longer far too high in the first seconds.
-
-## 2.3.3
-
 - Match clips is much faster: videos on a hard disk are read one after the other instead of all at once, processor and graphics card decode together, the small copies of GoPro (LRV) and DJI (LRF) cameras are used where they exist, and the likeliest clips come first.
 - Match clips: the time left is shown during the search, and a sound tells when it is done.
 - Match clips: choose for all clips at once whether they are DVR, action cam or stick cam, or let the app detect it. Detecting is much more reliable and takes seconds.
