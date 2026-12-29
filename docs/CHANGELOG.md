@@ -2,6 +2,11 @@
 
 ## 2.2.0
 
+- **Images** are their own tool: lay photos and pictures (PNG, JPG, WebP, SVG) over the video, like logos.
+- **New layout** also takes logos, images and texts. They are saved with the layout.
+- Cleanup preview: before and after always show exactly the same picture.
+- Export: a video with many cuts lost one picture per cut, so the picture ran ahead of the sound. Fast scenes showed doubled pictures. Both are fixed.
+- **Web and Android** have the new sync, the editing tools, cleanup and sticks too. Cleanup there needs a device whose browser can use the graphics chip (WebGPU).
 - After every cleanup the app shows the video with and without automatic colors side by side. Click the one you like.
 - Right-click a video to add, compare or remove the automatic colors later.
 - Cleanup: a clear warning that High clean can look AI-generated.
