@@ -218,7 +218,8 @@ const WebMedia = (() => {
     // Recording time by the camera's own clock; goggle recorders have none and write 1979.
     const made = await mp4Created(e.file).catch(() => null), saved = e.file.lastModified - dur * 1e3;
     const start = made > Date.UTC(2010, 0) ? made : saved < Date.UTC(2010, 0) ? null : saved - new Date(saved).getTimezoneOffset() * 6e4;
-    return { start, dur, w: v.videoWidth || track.displayWidth, h: v.videoHeight || track.displayHeight, fps: fps || 30, audio };
+    const w = v.videoWidth || track.displayWidth, h = v.videoHeight || track.displayHeight, cam = [e.file.name.replace(/\d.*$/, ''), track?.codec, w, h].join('|'); // the same for all recordings of one camera
+    return { cam, start, dur, w, h, fps: fps || 30, audio };
   }
   async function picture(p, at, height) {
     const [w, h] = await size(p), H = Math.min(height, h), W = Math.round(w * H / h / 2) * 2;
@@ -242,11 +243,34 @@ const WebMedia = (() => {
   }
 
   /* ---------- synchronization: the same steps as sync-worker.js ---------- */
-  const LIMIT = 1800;
-  let halted = false, S = null;
+  const LIMIT = 1800, cores = navigator.hardwareConcurrency || 4, phone = /Android|iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 2 && /Mac/.test(navigator.platform);
+  let halted = false, S = null, V = null;
   // A copy of its own: other scripts of the page use some of the same names (grab in timeline.js).
-  const begin = async () => { halted = false; S ||= await Web.cjs('sync.js'); };
+  const begin = async () => { halted = false; [S, V] = await Promise.all([S || Web.cjs('sync.js'), V || Web.cjs('web-watch.js')]); };
   const grey = (g, w, h) => { const d = g.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h); for (let i = 0; i < out.length; i++) out[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114; return out; };
+  /** At most n at once; the others wait in line. */
+  const gate = n => { const line = []; return async (job, first) => { if (n) n--; else await new Promise(ok => first ? line.unshift(ok) : line.push(ok)); try { return await job(); } finally { if (line.length) line.shift()(); else n++; } }; };
+  // Phones have few decoders and little memory. A sound is unpacked as a whole, so only few of them at a time.
+  const LANES = phone ? 2 : Math.max(2, Math.min(4, cores >> 1)), watching = gate(LANES), listening = gate(phone ? 1 : 2), thinking = gate(phone ? 1 : 2);
+  /** One job for web-watch.js in a worker of its own. of: the clip it is for. */
+  const threads = new Set();
+  const thread = (job, tell, of) => new Promise((ok, no) => {
+    const w = new Worker('web-watch.js'), sleeps = Web.sleeps();
+    const again = () => { if (!document.hidden) Web.visible().then(() => w.postMessage('again')); }, end = (f, v) => { removeEventListener('visibilitychange', again); w.terminate(); threads.delete(t); f(v); }, t = { of, stop: () => end(no, new Error('Stopped.')) };
+    threads.add(t); addEventListener('visibilitychange', again); let tries = 0;
+    w.onmessage = ({ data: d }) => {
+      if (d.progress !== undefined) { tries = 0; tell?.(d.progress); }
+      else if (d.lost !== undefined) { if (sleeps === Web.sleeps() && !document.hidden || ++tries > 3) end(no, new Error(d.lost)); else Web.visible().then(() => w.postMessage('again')); }
+      else if (d.error !== undefined) end(no, new Error(d.error)); else end(ok, d.answer);
+    };
+    w.onerror = e => { e.preventDefault(); end(no, new Error(e.message || 'A part of Quad Sync could not be loaded.')); };
+    w.postMessage(job);
+  });
+  /** In a worker, or on the page where that does not work (Safari before 16.4). */
+  const beside = async (line, job, here, tell, of, first) => line(async () => {
+    if (halted) throw new Error('Stopped.');
+    try { return await thread(job, tell, of); } catch (e) { if (halted || e.message === 'Stopped.') throw e; console.warn(e); return here(); }
+  }, first);
   async function soundOf(p) {
     const pcm = (await mono(p, S.RATE)).subarray(0, LIMIT * S.RATE);
     let sum = 0, power = 0;
@@ -255,53 +279,39 @@ const WebMedia = (() => {
     return Math.sqrt(Math.max(0, power / pcm.length - (sum / pcm.length) ** 2)) > 3 ? pcm : null;
   }
   // What was seen is kept for a while: a search that iOS broke off does not start from zero.
-  async function movement(p, dur, tell) {
+  async function movement(p, dur, tell, of, first) {
     const key = `seen-move2/${p}`, known = await Web.recall(key); // the number changes with what watch() answers
     if (known) { tell(1); return known; }
-    const seen = await watch(p, dur, tell);
+    const { blob } = await Web.load(p), times = Array.from({ length: Math.floor(Math.min(dur, LIMIT) * S.FPS) }, (_, i) => i / S.FPS);
+    const seen = await beside(watching, { blob, times }, () => watch(p, times, tell), tell, of, first);
     Web.remember(key, seen);
     return seen;
   }
-  async function watch(p, dur, tell) {
-    const W = 96, H = 72, w = 48, h = 27, mover = S.motionTracker(W, H), small = [];
-    const times = Array.from({ length: Math.floor(Math.min(dur, LIMIT) * S.FPS) }, (_, i) => i / S.FPS);
-    const [vw, vh] = await size(p), bh = Math.round(vh * 192 / vw / 2) * 2;
-    const a = canvas(W, H).getContext('2d', { willReadFrequently: true }), b = canvas(W, h).getContext('2d', { willReadFrequently: true });
-    let n = 0;
-    for await (const c of frames((await Web.load(p)).blob, times, { width: 192, height: bh, fit: 'fill' })) {
+  async function watch(p, times, tell) {
+    const eye = V.watcher(S, canvas, ...await size(p));
+    for await (const c of frames((await Web.load(p)).blob, times, eye.size)) {
       if (halted) throw new Error('Stopped.');
-      // A missing picture repeats the last one, so the count stays in step with the time.
-      if (c) { a.drawImage(c, 19, bh * .1, 154, bh * .8, 0, 0, W, H); b.drawImage(c, 0, 0, w, h); }
-      mover.push(grey(a, W, H)); small.push(grey(b, w, h));
-      if (++n % 60 === 0) tell(n / times.length);
+      eye.see(c); if (eye.n % 60 === 0) tell(eye.n / times.length);
     }
-    const move = mover.done(), speed = move[0].map((v, i) => Math.hypot(v, move[1][i], move[2][i])).sort();
-    // Handcams over the radio stay below .003, drones on the bench and in the air above .03. A worn camera also gets carried around
-    // before and after the flight; it differs from a drone waiting on the ground by never being perfectly still.
-    const part = q => speed[Math.floor(n * q)], quiet = n > 60 && (part(.9) < .012 || part(.9) < .03 && part(.75) < .008 && part(.5) > .001), all = new Uint8Array(quiet ? n * w * h : 0);
-    if (quiet) small.forEach((s, i) => all.set(s, i * w * h));
-    // A camera on the chest or head sways a little with the arms, which helps the hands.
-    return { still: quiet, turns: quiet ? null : S.turns(move), hands: quiet ? [...S.hands(all, w * h), ...S.turns(move)] : null, start: quiet ? S.grab(all, w * h) : S.takeoff(move) };
+    return eye.done();
   }
-  async function read(c, tell, quick) {
-    const pcm = c.audio ? await soundOf(c.path).catch(() => null) : null;
-    const seen = quick ? { still: false, turns: null, hands: null } : { ...await movement(c.path, c.dur, tell) };
-    if (seen.still) seen.start = (pcm && S.motorStart(pcm)) ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
-    return { dur: c.dur, loose: c.role === 'DVR' && !seen.still, pcm, sound: pcm && S.spectrum(pcm), gaps: c.silent && !quick ? await jumps(c.path).catch(() => []) : [], ...seen };
+  async function listen(c) {
+    const pcm = c.audio ? await listening(() => soundOf(c.path)).catch(() => null) : null;
+    return { pcm, ...pcm && await beside(thinking, { pcm }, () => V.hear(S, pcm)) };
+  }
+  /** heard: what listen() answered before. */
+  async function read(c, tell, quick, heard, of, first) {
+    const { pcm, sound, start } = heard || await listen(c);
+    const seen = quick ? { still: false, turns: null, hands: null } : { ...await movement(c.path, c.dur, tell, of, first) };
+    if (seen.still) seen.start = start ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
+    return { dur: c.dur, loose: c.role === 'DVR' && !seen.still, pcm, sound: sound ?? null, gaps: c.silent && !quick ? await jumps(c.path).catch(() => []) : [], ...seen };
   }
   const pause = () => new Promise(r => setTimeout(r, 30)); // lets the screen follow between heavy steps
-  async function relate(found) {
-    const pairs = async f => { const out = []; for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) { await pause(); out.push({ a, b, ...S.match(f[a], f[b]) }); } return out; };
-    let edges = await pairs(found);
-    // A recording whose clock jumped is used without the jump everywhere, not only where that was noticed.
-    const cut = found.map((_, i) => edges.some(e => e.cut?.[i === e.a ? 0 : i === e.b ? 1 : 2]));
-    if (cut.includes(true) && found.length > 2) edges = await pairs(found.map((c, i) => cut[i] ? S.whole(c) : { ...c, gaps: null }));
-    return { still: found.map(c => c.still), edges, cut };
-  }
+  const relate = found => beside(thinking, { found }, () => V.relate(S, found, pause));
   async function sync(list) {
     await begin();
-    const tell = text => Web.handlers['sync-progress']?.(null, text), found = [];
-    for (const [i, c] of list.entries()) found[i] = await read({ ...c, silent: !c.audio }, p => tell(`Analyzing sound and movement: ${Math.round((i + p) / list.length * 100)}%`)).catch(() => ({ dur: c.dur })); // an unreadable video must not stop the others
+    const tell = text => Web.handlers['sync-progress']?.(null, text), share = list.map(() => 0);
+    const found = await Promise.all(list.map((c, i) => read({ ...c, silent: !c.audio }, p => { share[i] = p; tell(`Analyzing sound and movement: ${Math.round(share.reduce((a, v) => a + v, 0) / list.length * 100)}%`); }).catch(() => ({ dur: c.dur })))); // an unreadable video must not stop the others
     tell('Matching the recordings…');
     return relate(found);
   }
@@ -309,29 +319,35 @@ const WebMedia = (() => {
   /* ---------- Match clips: the same order of work as in main.js ---------- */
   async function find(ref, list) {
     await begin();
-    const answers = list.map(() => ({})), tell = (i, value) => Web.handlers['find-progress']?.(null, i, value);
+    const answers = list.map(() => ({})), open = list.map((c, i) => i), tell = (i, value) => Web.handlers['find-progress']?.(null, i, value);
     const model = c => [c.role, c.name.replace(/\d.*/, ''), c.w, c.h, Math.round(c.fps)].join();
-    const get = (c, i, quick) => read({ ...c, silent: !c.audio, audio: c.audio && c.role !== 'DVR' && ref.role !== 'DVR' }, p => tell(i, p), quick);
-    const each = async (todo, job) => { for (const i of todo) { if (halted) break; await job(i).catch(() => {}); } }; // unreadable or stopped: counts as not checked
-    const all = list.map((c, i) => i);
-    // Sound alone takes seconds. Often it already names the clip, and only that one has to be watched too.
-    const ears = ref.audio && ref.role !== 'DVR' ? await get(ref, -1, true).catch(() => null) : null;
-    if (ears?.pcm) await each(all, async i => {
-      if (!list[i].audio || list[i].role === 'DVR') return;
-      const m = await relate([ears, await get(list[i], i, true)]);
-      if (m.edges[0].ok) answers[i] = { still: false, edge: m.edges[0], cut: m.cut };
-    });
-    const drone = await get(ref, -1).catch(e => { if (halted) return null; throw e; }), heard = new Set(all.filter(i => answers[i].edge));
-    let done = null;
-    const watch = async i => {
-      if (done === model(list[i]) && !heard.has(i)) { answers[i] = { skipped: true }; return tell(i, 1); }
-      const c = await get(list[i], i);
-      tell(i, null);
-      const m = await relate([drone, c]);
-      answers[i] = { still: m.still[1], cut: m.cut, edge: m.edges[0].ok || !heard.has(i) ? m.edges[0] : answers[i].edge };
-      if ((m.still[1] || list[i].role === 'DVR') && (Finder.covers(ref, { ...list[i], ...answers[i] }) || heard.has(i) && answers[i].edge.strength >= 3)) done = model(list[i]);
+    const loud = c => c.audio && c.role !== 'DVR' && ref.role !== 'DVR', of = c => ({ ...c, silent: !c.audio, audio: loud(c) });
+    // done, hits: see main.js
+    const done = new Map(), hits = new Map(), over = i => { const m = model(list[i]), h = hits.get(m); return done.get(m) || !!h && h.i !== i && !Finder.canShare(ref, h, list[i]); };
+    const drop = i => { answers[i] = { skipped: true }; tell(i, 1); };
+    // Sound alone takes seconds. Often it already names the clip.
+    const ear = loud(ref) ? await listen(of(ref)) : { pcm: null }, ears = ear.pcm && await read(of(ref), null, true, ear);
+    const drone = read(of(ref), p => tell(-1, p), false, ear, -1, true).catch(e => { if (halted) return null; throw e; }); drone.catch(() => {});
+    const look = async i => {
+      const c = list[i], camera = model(c); let sure = null, heard = { pcm: null };
+      if (over(i)) return drop(i);
+      if (ears && loud(c)) {
+        heard = await listen(of(c)); if (heard.pcm) { const m = await relate([ears, await read(of(c), null, true, heard)]); if (m.edges[0].ok) answers[i] = sure = { still: false, edge: m.edges[0], cut: m.cut }; }
+      }
+      if (!sure && done.has(camera) || over(i)) return drop(i);
+      const seen = await read(of(c), p => tell(i, p), false, heard, i, !!sure); tell(i, null); // what was heard is watched before the others
+      const flown = await drone; if (!flown) return;
+      const m = await relate([flown, seen]);
+      answers[i] = { still: m.still[1], cut: m.cut, edge: m.edges[0].ok || !sure ? m.edges[0] : sure.edge };
+      if (!m.still[1] && c.role !== 'DVR') return;
+      const { edge } = answers[i]; if (!edge.ok || edge.strength < 2) return;
+      if (Finder.covers(ref, { ...c, edge })) done.set(camera, true); else if (sure && edge.strength >= 3 && !done.has(camera)) done.set(camera, false);
+      if (edge.strength > (hits.get(camera)?.edge.strength ?? 0)) hits.set(camera, { ...c, edge, i });
+      for (const t of [...threads]) if (t.of >= 0 && t.of !== i && over(t.of)) t.stop();
     };
-    if (drone) { await each([...heard], watch); await each(all.filter(i => !heard.has(i)), watch); }
+    // One more than can be watched: it listens and compares meanwhile.
+    await Promise.all(Array.from({ length: LANES + 1 }, async () => { for (let i; !halted && (i = open.shift()) !== undefined;) await look(i).catch(() => { if (!halted && over(i)) drop(i); }); })); // unreadable or stopped: counts as not checked
+    await drone;
     return answers;
   }
 
@@ -368,9 +384,8 @@ const WebMedia = (() => {
       shots.push(rgb);
     }
     if (shots.length < 6) return null;
-    const chance = C.predict(weights, C.features(shots.slice(0, shots.length & ~1), w, h)), i = chance.indexOf(Math.max(...chance));
-    return { name: C.KINDS[i], sure: chance[i] };
+    return [...C.predict(weights, C.features(shots.slice(0, shots.length & ~1), w, h))];
   }
 
-  return { script, bunny, inputOf, frames, collect, isAvi, aviOf, stamps, repair, decode, aac, h264, probe, proxy, still, strip, wave, ear, loudness, sync, find, stickSync, kind, stop: () => halted = true };
+  return { script, bunny, inputOf, frames, collect, isAvi, aviOf, stamps, repair, decode, aac, h264, probe, proxy, still, strip, wave, ear, loudness, sync, find, stickSync, kind, stop: () => { halted = true; for (const t of [...threads]) t.stop(); } };
 })();

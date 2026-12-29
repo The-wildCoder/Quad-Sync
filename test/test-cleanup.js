@@ -1,7 +1,7 @@
 // Cleanup: the export takes the picture from the clean file where there is one, and the sound always from the original.
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
 const { exportArgs } = require('../src/core'), ff = require('ffmpeg-static'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-clean-')), at = f => path.join(dir, f), x = (...a) => execFileSync(ff, ['-v', 'error', ...a], { maxBuffer: 1e9 });
-try {
+(async () => { try {
   x('-f', 'lavfi', '-i', 'color=0x404040:s=160x90:r=30:d=6', '-f', 'lavfi', '-i', 'sine=d=6', '-shortest', at('a.mp4'));
   // Clean from 2 s to 4 s: gets brighter after one second, so a wrong time shows.
   x('-f', 'lavfi', '-i', 'color=0x909090:s=160x90:r=30:d=1', '-f', 'lavfi', '-i', 'color=0xe0e0e0:s=160x90:r=30:d=1', '-filter_complex', 'concat=n=2', at('c.mp4'));
@@ -42,5 +42,11 @@ try {
     const mid = w * w * 6, end = w * w * 9, { clean } = await (await open('repair.onnx')).run({ was: t(5, (_, i) => i >= mid && i < end ? 0 : 150), now: t(5, (_, i) => i >= mid && i < end ? 0 : 150), dead: new ort.Tensor('uint8', Uint8Array.of(0, 0, 1, 0, 0), [5]) });
     assert.deepStrictEqual([...clean.dims], [w * 2, w * 2, 3]); assert(clean.data.every(v => Math.abs(v - 150) < 3), 'repair');
   };
-  soren().then(() => console.log('cleanup ok'), e => { console.error(e); process.exitCode = 1; });
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // The parts of a cleaned video, put together: every picture is there, in order and on time.
+  [0x40, 0x90, 0xe0].forEach((c, k) => x('-f', 'lavfi', '-i', `color=0x${(c * 0x10101).toString(16)}:s=160x90:r=60000/1001:d=1`, '-frames:v', String(50 + k), '-bf', '0', '-g', '30', '-f', 'h264', at(`p${k}.h264`)));
+  await require('../src/cleanup-main').join([0, 1, 2].map(k => at(`p${k}.h264`)), [60000, 1001], at('j.mp4'));
+  const log = x('-i', at('j.mp4'), '-vf', 'format=gray,scale=1:1', '-f', 'framecrc', '-').toString(), lines = log.split('\n').filter(l => /^0,/.test(l)); assert.strictEqual(lines.length, 153);
+  const px = x('-i', at('j.mp4'), '-vf', 'format=gray,scale=1:1', '-f', 'rawvideo', '-'); near(px[49], low, 'first part'); near(px[50], mid, 'second part'); near(px[101], high, 'third part');
+  assert(Math.abs(+execFileSync(require('ffprobe-static').path, ['-v', 'error', '-show_entries', 'stream=duration', '-of', 'csv=p=0', at('j.mp4')]) - 153 * 1001 / 60000) < .002, 'length');
+  await soren(); console.log('cleanup ok');
+} finally { fs.rmSync(dir, { recursive: true, force: true }); } })();

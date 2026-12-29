@@ -1,7 +1,7 @@
 // Web and Android: the cleanup and the stick overlay, the jobs of cleanup-main.js and flight-main.js. Loaded when first needed.
 // The page decodes and encodes; the network (web-clean-worker.js) and the analysis (flight/host.js) run in workers beside it.
 const WebClean = (() => {
-  const H = 480, REACH = 4;
+  const H = 480, REACH = 4, AHEAD = 3;
   const dropped = new Set(), active = new Map(); let idle = 0;
   const gone = () => new Error('Cancelled.');
   /** One after the other. fn gets the job; job.stop is called when it is cancelled. */
@@ -20,13 +20,13 @@ const WebClean = (() => {
   const work = queue();
   function cancel(id) { const job = active.get(id); if (!job) dropped.add(id); else { job.off = true; job.stop?.(); } }
 
-  /** A worker that answers every message once. */
+  /** A worker that answers every message once, in the order they were sent. */
   function helper(src) {
-    const w = new Worker(src, { type: 'module' }); let open = null;
-    const settle = (k, v) => { const o = open; open = null; o?.[k](v); };
-    w.onmessage = ({ data }) => data.error ? settle('no', new Error(data.error)) : settle('ok', data.answer);
-    w.onerror = e => { e.preventDefault(); settle('no', new Error(e.message || 'A part of Quad Sync could not be loaded.')); };
-    return { ask: (m, give = []) => new Promise((ok, no) => { open = { ok, no }; w.postMessage(m, give); }), end() { w.terminate(); settle('no', new Error('Stopped.')); } };
+    const w = new Worker(src, { type: 'module' }), open = [];
+    const settle = (k, v) => open.shift()?.[k](v), fail = e => { while (open.length) settle('no', e); };
+    w.onmessage = ({ data }) => data.error ? fail(new Error(data.error)) : settle('ok', data.answer);
+    w.onerror = e => { e.preventDefault(); fail(new Error(e.message || 'A part of Quad Sync could not be loaded.')); };
+    return { ask: (m, give = []) => new Promise((ok, no) => { open.push({ ok, no }); w.postMessage(m, give); }), end() { w.terminate(); fail(new Error('Stopped.')); } };
   }
 
   /* ---------- pictures of a video ---------- */
@@ -58,22 +58,32 @@ const WebClean = (() => {
   /* ---------- cleanup ---------- */
   let net = null, key = ''; // the worker with its network stays for a minute, in case more is to do
   const rest = () => { net?.end(); net = null; key = ''; };
+  // How fast each model runs on this device: { [model]: { start: seconds until the first picture, each: seconds per picture and pixel of its width } }.
+  const paces = () => { try { return JSON.parse(localStorage.cleanupSpeed) || {}; } catch { return {}; } };
+  const learn = (model, pace) => { try { localStorage.cleanupSpeed = JSON.stringify({ ...paces(), [model]: pace }); } catch {} };
   /** Clean pictures number from … to - 1. yuv: { w, matrix } answers I420, otherwise RGB. */
   async function* clean(job, i, from, to, model, yuv) {
     clearTimeout(idle); job.stop = rest;
+    const begun = performance.now(), warm = key === `${i.W} ${model}`, sleeps = Web.sleeps(); let first = 0, n = 0;
+    const seen = () => { if (!n++) first = performance.now(); };
     try { for (let k = from, tries = 0, slow = false; k < to;) try {
       const first = Math.max(0, k - REACH), last = Math.min(i.count, to + REACH), kind = `${i.W} ${model}`;
       if (key !== kind || slow) { rest(); net = helper('web-clean-worker.js'); key = kind; }
       const how = await net.ask({ start: { W: i.W, first, from: k, to, ...yuv, slow, runtime: `vendor/ort.bin?v=${Web.build}`, build: Web.build, model } });
       if (how === 'wasm') say('This device cannot use its graphics chip here, so the cleanup takes very long.', true);
-      const give = async f => { const got = await Web.alive(net.ask({ picture: f }, f ? [f] : [])); if (job.off) throw gone(); if (got) { k++; tries = 0; } return got; };
-      for await (const f of pictures(i, numbered(first, last, i.fps))) { const got = await give(f); if (got) yield got; }
-      while (k < to) { const got = await give(); if (!got) throw new Error('This video cannot be read.'); yield got; }
+      // Some pictures are always under way, so the graphics chip has no pause while others are read, converted and saved.
+      const open = [], give = f => { const a = net.ask({ picture: f }, f ? [f] : []); a.catch(() => {}); open.push(a); };
+      const take = async () => { const got = await Web.alive(open.shift()); if (job.off) throw gone(); if (got) { k++; tries = 0; } return got; };
+      for await (const f of pictures(i, numbered(first, last, i.fps))) { give(f); if (open.length > AHEAD) { const got = await take(); if (got) { seen(); yield got; } } }
+      for (let n = REACH + AHEAD; k < to;) { while (n && open.length <= AHEAD) { n--; give(); } if (!open.length) throw new Error('This video cannot be read.'); const got = await take(); if (got) { seen(); yield got; } }
     } catch (e) {
       // The graphics chip may have been taken away in the background or be out of memory: go on from here with a new worker, at last without it.
       rest(); if (job.off || ++tries > 2) throw e;
       console.warn(e); slow = tries > 1; await Web.visible();
-    } } finally { idle = setTimeout(rest, 6e4); }
+    } } finally {
+      idle = setTimeout(rest, 6e4);
+      if (n > 5 && sleeps === Web.sleeps()) learn(model, { start: warm ? paces()[model]?.start ?? 5 : (first - begun) / 1e3, each: (performance.now() - first) / 1e3 / (n - 1) / i.W });
+    }
   }
   async function format(w, h, fps) {
     if (!window.VideoEncoder) throw new Error('The cleanup needs a newer system (iOS 17 or Android 10).');
@@ -110,6 +120,20 @@ const WebClean = (() => {
       }
     }
   });
+  /** Seconds the cleanup of from … to will take. The first time, a few pictures are cleaned to find out. */
+  async function time(id, p, from, to, model) {
+    const i = await look(p); let pace = paces()[model];
+    if (!pace) {
+      const test = model === 'soren' ? 'lux' : model; // shortcut: Soren takes 2.3 times as long as Lux (RTX 3080), measuring it would load 110 MB unasked; its first real run corrects this
+      if (!paces()[test]) await work(id, async job => {
+        const a = Math.floor(from * i.fps), until = Math.min(i.count, a + 12); let begun = 0;
+        for await (const _ of clean(job, i, a, until, test, { w: Math.round(i.w * H * 2 / i.h / 2) * 2, matrix: i.matrix })) { begun ||= performance.now(); if (performance.now() - begun > 2e4) break; }
+      });
+      const known = paces()[test]; if (!known) return 0;
+      pace = test === model ? known : { start: known.start * 1.5, each: known.each * 2.3 };
+    }
+    return pace.start + pace.each * i.W * (to - from) * i.fps;
+  }
   const still = (id, p, at, model) => work(id, async job => {
     const i = await look(p), k = Math.max(0, Math.min(i.count - 1, Math.round(at * i.fps)));
     for await (const { data } of clean(job, i, k, k + 1, model)) return { w: i.W * 2, h: H * 2, data };
@@ -160,5 +184,5 @@ const WebClean = (() => {
       } finally { w.terminate(); source?.list.return(); }
     });
   }
-  return { run, still, colors, sticks, cancel };
+  return { run, time, still, colors, sticks, cancel };
 })();

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.3.4
+
+- Cleanup shows the estimated time for the current video and the chosen model. The first time for each model, a few pictures are cleaned to measure it.
+- Web and Safari: cleanup is faster with all three models. The whole network runs on the graphics chip, and pictures are read and saved while it works. The models are the same.
+- Web and Safari: syncing and Match clips watch several videos at once, beside the page, which stays responsive. Clips that cannot belong to the flight are skipped, as in the desktop app.
+- Mac with Apple silicon: the cleanup tries once which way of computing is the fastest on this Mac (Core ML, its newer format, or Metal) and how many parts of a video it can clean side by side. A way that draws a different picture is not used.
+- Mac: Match clips reads videos ahead from the drive, and external drives side by side.
+- Syncing and Match clips measure once whether the graphics card or the processor reads large videos faster on this computer, and use the faster one.
+- Cleanup on Windows: if the graphics card has too little memory for three parts at once, the video is cleaned in one part as before.
+- Cleanup: the time left is no longer far too high in the first seconds.
+
+## 2.3.3
+
+- Match clips is much faster: videos on a hard disk are read one after the other instead of all at once, processor and graphics card decode together, the small copies of GoPro (LRV) and DJI (LRF) cameras are used where they exist, and the likeliest clips come first.
+- Match clips: the time left is shown during the search, and a sound tells when it is done.
+- Match clips: choose for all clips at once whether they are DVR, action cam or stick cam, or let the app detect it. Detecting is much more reliable and takes seconds.
+- Match clips: "Remove all clips" empties the list. The video files stay where they are.
+- Match clips: a weak match from another day is shown as "Not sure" instead of being used. With many clips the cards in the list are no longer squashed.
+- Cleanup on Windows: three parts of a video are cleaned side by side, about twice as fast with Lux and Miko and 1.6 times with Soren. The models are the same.
+- The start screen shows whether you have the newest version, and has a link to GitHub.
+- Cleanup: the AI note for Miko and Soren is gone. Lux is described as the lightest and weakest model.
+
 ## 2.3.2
 
 - New layout Blurred background: the main video is shown whole and sharp, and fills the frame behind it, softly blurred, instead of black bars. For 16:9 and 4:3 videos in portrait, and 4:3 videos in landscape.

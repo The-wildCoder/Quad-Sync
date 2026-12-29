@@ -23,7 +23,7 @@ export function around(k, have, first, end, size) {
   NEAR.forEach((o, n) => input.set(have.get(Math.min(Math.max(k + o, first), end - 1)), n * size));
   return input;
 }
-/** clean(input) and repair({ was, now, dead }) run the two networks. Answers a function for one picture after the other. */
+/** clean(input) and repair({ was, now, dead }) run the two networks. Answers a function for one picture after the other; the next may begin before the last is done. */
 export function soren(w, h, clean, repair) {
   const size = w * h * 3, done = new Map();
   return async (k, have, first, end) => {
@@ -31,9 +31,10 @@ export function soren(w, h, clean, repair) {
     for (const p of done.keys()) if (p < near[0]) done.delete(p);
     for (const p of near) if (!done.has(p)) {
       const was = have.get(p), dead = isStatic(was, w, h); // a short dropout is filled from its neighbours; a longer one stays as it is
-      done.set(p, { was, dead, now: dead ? was : await clean(around(p, have, first, end, size)) });
+      const now = dead ? was : clean(around(p, have, first, end, size)); if (!dead) now.catch(() => {}); // told by whoever needs it
+      done.set(p, { was, dead, now });
     }
-    const all = near.map(p => done.get(p)), row = key => { const o = new Uint8Array(size * 5); all.forEach((x, n) => o.set(x[key], n * size)); return o; };
+    const all = await Promise.all(near.map(p => done.get(p)).map(async x => ({ ...x, now: await x.now }))), row = key => { const o = new Uint8Array(size * 5); all.forEach((x, n) => o.set(x[key], n * size)); return o; };
     return repair({ was: row('was'), now: row('now'), dead: Uint8Array.from(all, x => +x.dead) });
   };
 }

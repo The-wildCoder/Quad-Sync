@@ -5,7 +5,7 @@ const v8 = require('v8'), path = require('path'), fs = require('fs'), os = requi
 const { Worker } = require('worker_threads');
 const { exportArgs } = require('./core');
 const { library, TYPES, PICTURES } = require('./library');
-const { projects } = require('./projects-main'), { covers } = require('./finder'), { loudness } = require('./edit');
+const { projects } = require('./projects-main'), { covers, canShare } = require('./finder'), { loudness } = require('./edit');
 // Keep the data folder from before the rename, so the sponsor library is still there.
 app.setPath('userData', path.join(app.getPath('appData'), 'fpv-multicam'));
 app.setAppUserModelId('Quad Sync');
@@ -21,6 +21,8 @@ app.whenReady().then(() => {
   const win = new BrowserWindow({ width: 1440, height: 900, backgroundColor: '#1b1e23', title: 'Quad Sync', icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { nodeIntegration: true, contextIsolation: false, webSecurity: false } });
   win.setMenuBarVisibility(false);
+  // Links leave the app: only our GitHub page, in the browser.
+  win.webContents.setWindowOpenHandler(({ url }) => { if (url === `https://github.com/${REPO}`) shell.openExternal(url); return { action: 'deny' }; });
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
@@ -57,7 +59,13 @@ async function checkUpdate(tell) {
 }
 app.whenReady().then(() => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (app.isPackaged) win.webContents.once('did-finish-load', () => checkUpdate(v => win.isDestroyed() || win.webContents.send('update-ready', v)).catch(() => {}));
+  if (!app.isPackaged) return;
+  const send = (...a) => win.isDestroyed() || win.webContents.send(...a);
+  win.webContents.once('did-finish-load', async () => {
+    let found = ''; send('update-state', 'Looking for updates…');
+    try { await checkUpdate(v => { found = v; send('update-ready', v); }); send('update-state', found ? `Version ${found} is available` : 'You have the newest version', !found); }
+    catch { send('update-state', 'Could not look for updates'); }
+  });
 });
 ipcMain.handle('update-install', ev => update?.(ev));
 ipcMain.handle('update-cancel', () => stopUpdate?.cancel());
@@ -88,23 +96,38 @@ ipcMain.handle('probe', async (_, p) => {
   const made = Date.parse(j.format.tags?.creation_time), saved = fs.statSync(p).mtimeMs - j.format.duration * 1e3;
   // Goggle recorders have no clock and write 1979.
   const start = made > Date.UTC(2010, 0) ? made : saved < Date.UTC(2010, 0) ? null : saved - new Date(saved).getTimezoneOffset() * 6e4;
-  return { start, dur: +j.format.duration, w: v.width, h: v.height, fps: n / d || 30, audio: j.streams.some(s => s.codec_type === 'audio') };
+  // cam: the same for all recordings of one camera with one setting
+  const tags = j.format.tags || {}, cam = [tags.firmware || tags['com.apple.quicktime.model'] || tags.encoder || '', v.tags?.encoder || '', path.basename(p).replace(/\d.*$/, ''), v.codec_name, v.width, v.height].join('|');
+  return { cam, codec: v.codec_name, start, dur: +j.format.duration, w: v.width, h: v.height, fps: n / d || 30, audio: j.streams.some(s => s.codec_type === 'audio') };
 });
 // Synchronization is heavy, so every video gets its own thread; the comparison runs in one more.
 const syncJobs = new Set();
 const thread = (data, tell) => new Promise((ok, no) => {
   const w = new Worker(path.join(__dirname, 'sync-worker.js'), { workerData: { ...data, ffmpeg: FF } });
+  w.job = data.job; w.of = data.of;
   syncJobs.add(w);
   w.on('message', m => m.progress === undefined ? ok(m) : tell(m.progress));
   w.on('error', no); w.on('exit', () => { syncJobs.delete(w); no(new Error('Synchronization stopped.')); });
 });
 app.on('will-quit', () => syncJobs.forEach(w => w.postMessage('stop')));
-// list = [{ path, name, dur, audio, role }]. Returns what the pictures are (still) and all pair results.
+// Which one decodes big videos faster differs from computer to computer. Both read ten seconds, once for each kind of video.
+// shortcut: remembered for good, delete decode-speed.json after changing the graphics card
+const decodeFile = path.join(app.getPath('userData'), 'decode-speed.json'), decoders = new Map();
+let decodeSaved = {}; try { decodeSaved = JSON.parse(fs.readFileSync(decodeFile, 'utf8')); } catch {}
+function gpuFaster({ path: p, codec, w, h }) {
+  const key = `${codec || ''} ${w}x${h}`; if (key in decodeSaved) return Promise.resolve(decodeSaved[key]);
+  if (!decoders.has(key)) decoders.set(key, (async () => {
+    const time = async (...how) => { const t = performance.now(); await run(FF, ['-v', 'error', ...how, '-i', p, '-t', '10', '-an', '-vf', 'fps=30,scale=192:-2:flags=fast_bilinear,format=gray', '-f', 'null', '-']); return performance.now() - t; };
+    try { const cpu = await time(), faster = await time('-hwaccel', 'auto', '-threads', '1') < cpu; decodeSaved[key] = faster; fs.writeFileSync(decodeFile, JSON.stringify(decodeSaved)); return faster; } catch { return false; } finally { decoders.delete(key); }
+  })());
+  return decoders.get(key);
+}
+// list = [{ path, name, dur, audio, role, w, h, codec }]. Returns what the pictures are (still) and all pair results.
 ipcMain.handle('sync', async (ev, list) => {
   const found = [], open = list.map((c, i) => i), share = list.map(() => 0);
   const tell = text => ev.sender.isDestroyed() || ev.sender.send('sync-progress', text);
   const next = async () => {
-    for (let i; (i = open.shift()) !== undefined;) found[i] = await thread({ job: 'read', clip: { ...list[i], silent: !list[i].audio } }, p => {
+    for (let i; (i = open.shift()) !== undefined;) found[i] = await thread({ job: 'read', clip: { ...list[i], silent: !list[i].audio }, hw: list[i].w * list[i].h > 2e6 && await gpuFaster(list[i]) }, p => {
       share[i] = p; tell(`Analyzing sound and movement: ${Math.round(share.reduce((a, v) => a + v, 0) / list.length * 100)}%`);
     }).catch(() => ({ dur: list[i].dur })); // an unreadable video must not stop the others
   };
@@ -112,46 +135,106 @@ ipcMain.handle('sync', async (ev, list) => {
   tell('Matching the recordings…');
   return thread({ job: 'match', found }, tell);
 });
+// A hard disk reads one file after the other eight times as fast as several at once. So every video is read once from start to end, one at
+// a time per drive; FFmpeg then gets it from the memory of Windows and the processor has something to do.
+const queues = new Map(), driveOf = p => /^\/Volumes\/[^/]+/.exec(p)?.[0] || path.parse(path.resolve(p)).root.toUpperCase();
+const inTurn = (drive, job) => { const mine = (queues.get(drive) || Promise.resolve()).then(job); queues.set(drive, mine.catch(() => {})); return mine; };
+async function readAhead(p, my, tell) {
+  // A bigger one would push the others out of the memory again. macOS counts memory that only holds old files as used.
+  if (fs.statSync(p).size > (process.platform === 'darwin' ? os.totalmem() / 2 : os.freemem()) / 3) return;
+  const f = await fs.promises.open(p), block = Buffer.allocUnsafe(8 << 20);
+  try { for (let t = performance.now(), n; !my.stop && (n = (await f.read(block, 0, block.length, null)).bytesRead); t = performance.now()) tell(n, (performance.now() - t) / 1e3); } finally { await f.close(); }
+}
+/** GoPro and DJI write a small copy next to each video, with the same length and sound. It shows the movement just as well. */
+function smallCopy(p) {
+  const { dir, name } = path.parse(p);
+  return [`${name}.LRV`, `${name.replace(/^G[XH]/i, 'GL')}.LRV`, `${name}.LRF`].map(n => path.join(dir, n)).find(f => fs.existsSync(f));
+}
+const sameLength = async (p, dur) => { try { return Math.abs(+await run(FP, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'format=duration', '-of', 'csv=p=0', p]) - dur) < .15; } catch { return false; } };
+const { pace } = require('./pace'), paceFile = path.join(app.getPath('userData'), 'pace.json');
+const halt = w => w.job === 'match' ? w.terminate() : w.postMessage('stop'); // comparing listens to nothing until it is done
 // Compares many recordings with one drone video, the most likely ones by their clock first. Answers { still, edge } per recording.
 let seeking = null;
-ipcMain.handle('find-stop', () => { if (seeking) seeking.stop = true; syncJobs.forEach(w => w.postMessage('stop')); });
+ipcMain.handle('find-stop', () => { if (seeking) seeking.stop = true; syncJobs.forEach(halt); });
 ipcMain.handle('find', async (ev, ref, list) => {
-  const my = seeking = { stop: false }, answers = list.map(() => ({})), open = list.map((c, i) => i);
+  const my = seeking = { stop: false }, answers = list.map(() => ({})), open = list.map((c, i) => i), clip = i => i < 0 ? ref : list[i];
   const tell = (i, value) => ev.sender.isDestroyed() || ev.sender.send('find-progress', i, value);
   const model = c => [c.role, c.name.replace(/\d.*/, ''), c.w, c.h, Math.round(c.fps)].join(); // the same camera names and films alike
+  const mute = c => c.role === 'DVR' || ref.role === 'DVR', cores = os.cpus().length, LANES = Math.max(3, Math.ceil(cores / 2));
+  const store = c => { const s = fs.statSync(c.path); return path.join(signals, createHash('sha1').update(`2|${path.resolve(c.path)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16)); };
+  // The time left, from what has to be read and decoded.
+  let saved = {}; try { saved = JSON.parse(fs.readFileSync(paceFile)); } catch {}
+  const clock = pace(saved, { read: 1.5e8, work: 6e7 * cores });
+  const listen = i => ref.audio && !mute(clip(i)) && clip(i).audio; // its sound can be compared
+  const plan = (i, quick) => { try {
+    const c = clip(i), file = smallCopy(c.path) || c.path, bytes = fs.statSync(file).size;
+    if (mute(c) && fs.existsSync(store(c))) return;
+    clock.add(`${i}${quick ? 's' : ''}`, driveOf(file), !quick && listen(i) ? 0 : bytes, quick ? 0 : Math.min(c.dur, 1800) * c.fps * (file === c.path ? c.w * c.h : 640 * 480));
+  } catch {} };
+  for (const i of [-1, ...open]) { if (listen(i)) plan(i, true); plan(i); }
+  const ticking = setInterval(() => ev.sender.isDestroyed() || ev.sender.send('find-left', clock.left()), 1000);
+  // Few videos are decoded at once, with many threads each: just as fast altogether, but the likeliest ones are done much sooner and often end the
+  // search. The graphics card takes three big ones (more do not make it faster), the processor the rest; three small videos count as one.
+  // Where the processor is faster, it comes first and the graphics card only helps out.
+  let gpu = 3, cpu = Math.max(1, Math.round(cores / 6)), urgent = 0; const waiting = [];
+  const next = () => { for (let k = 0; k < waiting.length; k++) {
+    const j = waiting[k], hw = j.big && gpu > 0 && (j.fast || cpu < .01); if (urgent && !j.first || !hw && cpu < .01) continue;
+    waiting.splice(k--, 1); const cost = j.big ? 1 : 1 / 3; if (hw) gpu--; else cpu -= cost;
+    j.go({ hw, threads: j.big ? j.fast ? Math.max(2, Math.ceil(cores / 3)) : cores : 2, free: () => { if (hw) gpu++; else cpu += cost; next(); } });
+  } };
+  const slot = (big, first, fast) => new Promise(go => { waiting.push({ big, first, fast, go }); waiting.sort((a, b) => !!b.first - !!a.first); next(); });
   // Goggle recordings have no useful sound, so only their picture counts. What was seen is kept: the next search is much faster.
-  const read = async (clip, i, quick) => {
-    if (clip.role !== 'DVR' && ref.role !== 'DVR') return thread({ job: 'read', clip: { ...clip, silent: !clip.audio }, quick }, p => tell(i, p));
-    const s = fs.statSync(clip.path), file = path.join(signals, createHash('sha1').update(`2|${path.resolve(clip.path)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16));
-    try { const c = v8.deserialize(fs.readFileSync(file)); const t = new Date(); fs.utimesSync(file, t, t); return { ...c, loose: clip.role === 'DVR' && !c.still }; } catch {}
-    const c = await thread({ job: 'read', clip: { ...clip, audio: false, silent: !clip.audio } }, p => tell(i, p));
-    fs.mkdirSync(signals, { recursive: true }); fs.writeFileSync(`${file}.part`, v8.serialize(c)); fs.renameSync(`${file}.part`, file);
-    return c;
+  const watchFile = async (i, data) => {
+    const c = data.clip, id = `${i}${data.quick ? 's' : ''}`, copy = smallCopy(c.path), file = copy && await sameLength(copy, c.dur) ? copy : c.path;
+    try {
+      if (data.quick || !listen(i)) await inTurn(driveOf(file), () => my.stop || readAhead(file, my, (n, s) => clock.read(id, n, s))).catch(() => {}); // after listening it is in memory already
+      if (my.stop) throw new Error('Synchronization stopped.');
+      const big = c.w * c.h > 2e6 && file === c.path, mine = data.quick ? { free() {} } : await slot(big, i < 0 || data.first, big && await gpuFaster(c));
+      try {
+        if (my.stop || i >= 0 && over(i)) throw new Error('Not needed any more.');
+        clock.start(id);
+        return await thread({ ...data, clip: { ...c, file }, of: i, hw: mine.hw, threads: mine.threads }, p => { clock.seen(id, p); tell(i, p); });
+      } finally { mine.free(); }
+    } finally { clock.end(id); }
   };
-  const check = async (a, b) => (await thread({ job: 'match', found: [a, b] }, () => {}));
-  const lanes = Array.from({ length: Math.max(2, Math.min(8, Math.floor(os.cpus().length / 3))) });
-  const each = async job => { const todo = [...open]; await Promise.all(lanes.map(async () => { for (let i; !my.stop && (i = todo.shift()) !== undefined;) await job(i).catch(() => {}); })); }; // unreadable or stopped: counts as not checked
-  const watching = read(ref, -1).catch(e => { if (my.stop) return null; throw e; });
-  watching.catch(() => {});
-  // Sound alone takes seconds. Often it already names the clip, and only that one has to be watched too.
-  const ear = ref.audio && ref.role !== 'DVR' ? await read(ref, -1, true).catch(() => null) : null;
-  if (ear?.pcm) await each(async i => {
-    if (!list[i].audio || list[i].role === 'DVR') return;
-    const m = await check(ear, await read(list[i], i, true));
-    if (m.edges[0].ok) answers[i] = { still: false, edge: m.edges[0], cut: m.cut };
-  });
-  const drone = await watching, heard = new Set(open.filter(i => answers[i].edge)); // full: camera that needs no more watching, because its clip covers the whole drone video or its sound clearly works
-  let full = null;
-  const watch = async i => {
-    if (full === model(list[i]) && !heard.has(i)) { answers[i] = { skipped: true }; return tell(i, 1); }
-    const c = await read(list[i], i);
-    tell(i, null);
-    const m = await check(drone, c);
-    answers[i] = { still: m.still[1], cut: m.cut, edge: m.edges[0].ok || !heard.has(i) ? m.edges[0] : answers[i].edge };
-    if ((m.still[1] || list[i].role === 'DVR') && (covers(ref, { ...list[i], ...answers[i] }) || heard.has(i) && answers[i].edge.strength >= 3)) full = model(list[i]);
+  const done = new Map(), hits = new Map(), over = i => { const m = model(list[i]), h = hits.get(m); return done.get(m) || !!h && h.i !== i && !canShare(ref, h, list[i]); };
+  const read = async (i, quick, first) => {
+    const c = clip(i);
+    if (!mute(c)) return watchFile(i, { job: 'read', clip: { ...c, silent: !c.audio }, quick, first });
+    const file = store(c);
+    try { const seen = v8.deserialize(fs.readFileSync(file)); const t = new Date(); fs.utimesSync(file, t, t); return { ...seen, loose: c.role === 'DVR' && !seen.still }; } catch {}
+    const seen = await watchFile(i, { job: 'read', clip: { ...c, audio: false, silent: !c.audio } });
+    fs.mkdirSync(signals, { recursive: true }); fs.writeFileSync(`${file}.part`, v8.serialize(seen)); fs.renameSync(`${file}.part`, file);
+    return seen;
   };
-  if (drone) { const rest = open.filter(i => !heard.has(i)); open.splice(0, open.length, ...heard); await each(watch); open.splice(0, open.length, ...rest); await each(watch); }
-  if (seeking === my) seeking = null;
+  const check = (a, b, of) => thread({ job: 'match', found: [a, b], of }, () => {});
+  try {
+    const hearing = listen(-1) ? read(-1, true).catch(() => null) : null, watching = (async () => { await hearing; return read(-1); })().catch(e => { if (my.stop) return null; throw e; });
+    watching.catch(() => {});
+    const ear = await hearing;
+    // done: cameras that need no more watching: true if their clip covers the whole drone video, so they need no listening either; false if its sound clearly works.
+    // hits: their best clip, whose clock rules out others.
+    const drop = i => { answers[i] = { skipped: true }; clock.end(`${i}s`); clock.end(`${i}`); tell(i, 1); };
+    const look = async i => {
+      const c = list[i], camera = model(c); let sure = null;
+      if (over(i)) return drop(i);
+      if (ear?.pcm && listen(i)) {
+        const m = await check(ear, await read(i, true), i); if (m.edges[0].ok) answers[i] = sure = { still: false, edge: m.edges[0], cut: m.cut };
+      }
+      if (!sure && done.has(camera)) return drop(i);
+      const drone = await watching; if (!drone) return;
+      let m; if (sure) urgent++; // what was heard is watched before all others
+      try { const seen = await read(i, false, !!sure); tell(i, null); m = await check(drone, seen, i); } finally { if (sure) { urgent--; next(); } }
+      answers[i] = { still: m.still[1], cut: m.cut, edge: m.edges[0].ok || !sure ? m.edges[0] : sure.edge };
+      if (!m.still[1] && c.role !== 'DVR') return;
+      const { edge } = answers[i]; if (!edge.ok || edge.strength < 2) return;
+      if (covers(ref, { ...c, edge })) done.set(camera, true); else if (sure && edge.strength >= 3 && !done.has(camera)) done.set(camera, false);
+      if (edge.strength > (hits.get(camera)?.edge.strength ?? 0)) hits.set(camera, { ...c, edge, i });
+      syncJobs.forEach(w => w.of >= 0 && w.of !== i && over(w.of) && halt(w)); next();
+    };
+    await Promise.all(Array.from({ length: LANES }, async () => { for (let i; !my.stop && (i = open.shift()) !== undefined;) await look(i).catch(() => { if (!my.stop && over(i)) drop(i); }).finally(() => { clock.end(`${i}s`); clock.end(`${i}`); }); })); // unreadable or stopped: counts as not checked
+    await watching;
+  } finally { clearInterval(ticking); if (seeking === my) seeking = null; try { fs.writeFileSync(paceFile, JSON.stringify(clock.rates())); } catch {} }
   return answers;
 });
 // Some goggle recorders write a gap into their clock that never happened. A copy without it, made in seconds because nothing is encoded again.
@@ -212,11 +295,11 @@ async function preview(p, dur, out) {
 // Which camera filmed this? A small network looks at a few moments (classify.js).
 const classify = require('./classify'), net = require('./classify.json');
 ipcMain.handle('kind', async (_, p, dur, w, h) => {
-  const size = classify.W * classify.H * 3, shots = await Promise.all(classify.moments(dur).map(t => run(FF, ['-v', 'error', '-ss', String(t), '-i', p, '-frames:v', '2', '-an', '-vf', `fps=5,scale=${classify.W}:${classify.H}:flags=area,format=rgb24`, '-f', 'rawvideo', '-']).catch(() => null)));
+  // Pictures right at the key frames: going to an exact second would mean decoding everything since the last key frame.
+  const size = classify.W * classify.H * 3, shots = await Promise.all(classify.moments(dur).map(t => run(FF, ['-v', 'error', '-threads', '1', '-noaccurate_seek', '-ss', String(t), '-i', p, '-map', '0:v:0', '-frames:v', '2', '-vf', `select=not(mod(n\\,3)),scale=${classify.W}:${classify.H}:flags=area,format=rgb24`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-']).catch(() => null)));
   const frames = shots.filter(b => b?.length === size * 2).flatMap(b => [b.subarray(0, size), b.subarray(size)]);
   if (frames.length < 6) return null;
-  const chance = classify.predict(net, classify.features(frames, w, h)), i = chance.indexOf(Math.max(...chance));
-  return { name: classify.KINDS[i], sure: chance[i] };
+  return classify.predict(net, classify.features(frames, w, h));
 });
 // Small pictures along the timeline.
 ipcMain.handle('strip', async (_, p, dur) => {

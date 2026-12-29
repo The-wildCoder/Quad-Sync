@@ -11,12 +11,15 @@ const Finder = (() => {
   /** Shared seconds of a found recording and the drone video, on the clock of the drone video. */
   const shared = (ref, c) => Math.min(ref.dur, c.edge.offset + c.edge.rate * c.dur) - Math.max(0, c.edge.offset);
   const covers = (ref, c) => !!c.edge?.ok && c.edge.strength >= 2 && shared(ref, c) >= ref.dur * .9;
+  /** hit: a clip that clearly matched. Its clock shows where the other clips c of that camera lie; two minutes are left for clocks set by hand meanwhile. */
+  const canShare = (ref, hit, c) => { if (!hit.start || !c.start) return true; const at = hit.edge.offset + (c.start - hit.start) / 1e3; return at < ref.dur + 120 && at + c.dur > -120; };
   /** Splits checked recordings into take, unsure and no. One camera cannot film twice at the same time: the stronger match wins. */
   function choose(ref, list) {
     const take = [], unsure = [], no = [];
     for (const c of [...list].sort((a, b) => (b.edge?.strength || 0) - (a.edge?.strength || 0))) {
       if (!c.edge?.ok) (c.edge && (c.edge.conflict || c.edge.guess !== undefined) ? unsure : no).push(c);
       else if (shared(ref, c) <= 0) no.push(c);
+      else if (ref.start && c.start && apart(ref, c) > 12 * HOUR && c.edge.strength < 1.5) unsure.push(c); // filmed on another day: among a hundred clips one fits a little by chance
       else if (take.some(o => o.role === c.role && Math.min(o.edge.offset + o.dur, c.edge.offset + c.dur) - Math.max(o.edge.offset, c.edge.offset) > 1)) unsure.push(c);
       else take.push(c);
     }
@@ -25,37 +28,67 @@ const Finder = (() => {
 
   /** Places everything on the clock of the main video, whichever side was searched from. list = [{ offset, rate }] on the clock of the reference. */
   const onClockOf = (main, list) => list.map(p => ({ offset: (p.offset - main.offset) / main.rate, rate: p.rate / main.rate }));
-  if (typeof document === 'undefined') return { apart, order, choose, covers, onClockOf };
+  /**
+   * Which camera filmed each clip? Recordings of one camera (same cam) decide together, so a clip that shows something odd is not
+   * taken for another camera. Clips without a chance of their own follow the rest of their camera. Returns names from NAMES or ''.
+   */
+  const NAMES = ['DVR', 'Action cam', 'Handcam'], best = p => p.indexOf(Math.max(...p));
+  function decide(list) {
+    const seen = new Map(); for (const c of list) if (c.chance) seen.set(c.cam, [...seen.get(c.cam) || [], c.chance]);
+    return list.map(c => {
+      const all = seen.get(c.cam); if (!all) return '';
+      const usual = NAMES.map((_, k) => all.reduce((a, p) => a + p[k], 0) / all.length);
+      return NAMES[best(c.chance ? c.chance.map((v, k) => v * (all.length > 2 ? (usual[k] + .02) ** 2 : 1)) : usual)];
+    });
+  }
+  /** Clips to look at first, up to six of each camera, spread over the day. If they agree, the others need no look. */
+  function samples(list) {
+    const by = new Map(); for (const c of list) by.set(c.cam, [...by.get(c.cam) || [], c]);
+    return [...by.values()].flatMap(g => g.length <= 6 ? g : Array.from({ length: 6 }, (_, i) => g[Math.floor((i + .5) * g.length / 6)]));
+  }
+  /** Clips still worth a look: those of cameras whose samples disagree or are unsure. */
+  const doubtful = list => { const bad = new Set(); for (const c of list) if (c.chance && (Math.max(...c.chance) < .6 || list.some(o => o.cam === c.cam && o.chance && best(o.chance) !== best(c.chance)))) bad.add(c.cam); return list.filter(c => !c.chance && bad.has(c.cam)); };
+  if (typeof document === 'undefined') return { apart, order, choose, covers, canShare, onClockOf, decide, samples, doubtful };
 
   const KINDS = { DVR: 'DVR', 'Action cam': 'Action cam', Handcam: 'Stick cam' }, items = [];
+  let all = ''; // the kind chosen for all clips to search, '' = recognize them
   const clock = c => c.start ? new Date(c.start).toLocaleString([], { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   const long = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')} min`;
   const pool = (list, n, fn) => { const todo = [...list]; return Promise.all(Array.from({ length: n }, async () => { for (let x; (x = todo.shift());) await fn(x); })); };
   const wait = ms => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
-  let chosen = null, searching = false, stopped = false, d = null, live = [], share = [];
+  let chosen = null, searching = false, stopped = false, d = null, live = [];
   const $d = q => d.querySelector(q);
   ipc.on('find-progress', (_, i, value) => {
     if (!searching) return;
-    if (i >= 0) { share[i] = Math.max(share[i], value === null ? .95 : value * .9); mark(live[i], 'busy', value === null ? 'Comparing…' : `${Math.round(value * 100)}%`); if (value === 1) share[i] = 1; }
-    else share.ref = Math.max(share.ref, value);
-    bar();
+    if (i >= 0) mark(live[i], 'busy', value === null ? 'Comparing…' : `${Math.round(value * 100)}%`);
+    if (window.webVersion) { share[i] = Math.max(share[i] || 0, value === null ? .95 : value === 1 ? 1 : value * .9); bar(Math.min(.99, Object.values(share).reduce((a, v) => a + v, 0) / (live.length + 1))); } // it tells no time left
   });
-  function bar(to) { const p = to ?? Math.min(.99, (share.ref + share.reduce((a, v) => a + v, 0)) / (live.length + 1)); if (p < +$d('.go').dataset.p) return; $d('.go').dataset.p = p; $d('.go').style.setProperty('--p', p); $d('.percent').textContent = `${Math.round(p * 100)}%`; }
+  // The time left jumps about while it is measured, so the shown one follows calmly.
+  let left = null, begun = 0, share = {};
+  ipc.on('find-left', (_, s) => {
+    if (!searching || stopped) return;
+    const gone = (Date.now() - begun) / 1e3; left = left === null || gone < 6 ? s : (left - 1) * .75 + s * .25;
+    bar(Math.min(.99, gone / (gone + left)));
+    if (gone > 3) $d('.time').textContent = left < 8 ? 'Almost done' : left < 90 ? `${Math.ceil(left / 10) * 10} s left at most` : `${Math.round(left / 60)} min left at most`;
+  });
+  function bar(p) { if (p < +$d('.go').dataset.p) return; $d('.go').dataset.p = p; $d('.go').style.setProperty('--p', p); $d('.percent').textContent = `${Math.round(p * 100)}%`; }
 
   function build() {
     d = document.createElement('dialog'); d.id = 'match';
     d.innerHTML = `<div class="top"><h1 tabindex="-1" autofocus style="outline:0">Match clips</h1><i class="gap"></i><button data-a="back">Back</button></div>
       <div class="flow"><section class="one" data-zone="one"><header><b>1</b><h2>Your clip</h2></header><div class="list"></div><button class="hint" data-add="one"><span>Drop one clip here</span><small>or click to choose</small></button></section>
       <div class="link" aria-hidden="true"><i></i><i></i><i></i></div>
-      <section class="many" data-zone="many"><header><b>2</b><h2>Clips to search</h2><small></small></header><div class="list"></div><button class="hint" data-add="many"><span>Drop all the clips that could match</span><small>or click to choose</small></button></section></div>
-      <div class="bottom"><div class="state" role="status"></div><button class="go" data-a="go" data-p="0"><span class="label">Match</span><span class="percent"></span></button><button data-a="stop" hidden>Cancel</button></div>`;
+      <section class="many" data-zone="many"><header><b>2</b><h2>Clips to search</h2><small></small><i class="gap"></i><select class="all" aria-label="What are these clips?"><option value="">Detect automatically</option><option value="DVR">All are DVR</option><option value="Action cam">All are action cam</option><option value="Handcam">All are stick cam</option></select></header><div class="list"></div><button class="hint" data-add="many"><span>Drop all the clips that could match</span><small>or click to choose</small></button></section></div>
+      <div class="bottom"><div class="state" role="status"></div><div class="time"></div><button class="go" data-a="go" data-p="0"><span class="label">Match</span><span class="percent"></span></button><button data-a="stop" hidden>Cancel</button><button data-a="clear" title="Empties the list only. Your video files stay where they are.">Remove all clips</button></div>`;
     $d('.bottom').insertAdjacentHTML('beforebegin', workNote());
+    $d('.all').onchange = e => { all = e.target.value; for (const c of items) if (c !== chosen) { c.own = false; c.role = ''; } reset(); guard(recognize); };
     d.oncancel = e => { if (searching) e.preventDefault(); };
     d.onclick = e => {
       const hit = e.target.closest('[data-a],[data-add]'), { a, add: zone } = hit?.dataset || {};
       if (a === 'back' && !searching) d.close();
       if (a === 'stop') { stopped = true; hit.disabled = true; ipc.invoke('find-stop'); }
       if (a === 'go' && !searching) guard(search);
+      if (a === 'clear' && !searching) clear();
       if (zone && !searching) ipc.invoke('open').then(p => take(p, zone));
     };
     for (const col of d.querySelectorAll('section')) {
@@ -75,6 +108,7 @@ const Finder = (() => {
     if (!chosen) one.querySelector('.list').replaceChildren();
     for (const c of rest) if (c.el.parentNode !== many.querySelector('.list')) many.querySelector('.list').append(c.el);
     one.classList.toggle('has', !!chosen); many.classList.toggle('has', !!rest.length); many.querySelector('small').textContent = rest.length || '';
+    $d('.all').disabled = searching; $d('[data-a=clear]').hidden = searching || !items.length;
     for (const c of items) { c.el.inert = searching; c.el.classList.toggle('same', !!chosen && c !== chosen && c.role === chosen.role); }
     const n = chosen ? rivals().length : 0, busy_ = items.some(c => !c.role);
     $d('[data-a=go]').disabled = !searching && (!n || busy_); $d('[data-a=back]').disabled = searching; d.classList.toggle('searching', searching);
@@ -87,13 +121,27 @@ const Finder = (() => {
     el.querySelector('select').onchange = e => { if (!e.target.value) return; c.role = e.target.value; c.own = true; reset(); draw(); };
     el.querySelector('.x').onclick = () => { items.splice(items.indexOf(c), 1); if (chosen === c) chosen = null; el.remove(); draw(); };
   }
+  /** Empties the whole selection for a new search. The files stay untouched. */
+  function clear() { looks++; items.forEach(c => c.el.remove()); items.length = 0; chosen = null; all = $d('.all').value = ''; draw(); }
   function reset() { for (const o of items) { o.edge = undefined; mark(o, '', ''); o.el.querySelector('.use')?.remove(); } }
-  /** The network looks at the clip and says which camera filmed it. The user can always correct it. */
-  async function recognize(c) {
-    let kind = null; try { kind = await ipc.invoke('kind', c.path, c.dur, c.w, c.h); } catch {}
-    if (c.own) return;
-    const guess = role(c.name, c); c.role = kind && kind.sure > .6 ? kind.name : KINDS[guess] ? guess : 'Action cam';
-    const s = c.el.querySelector('select'); s.value = c.role; s.classList.add('known'); draw();
+  function assign(c, name) {
+    c.role = name; const s = c.el.querySelector('select'); if (s.value !== name) { s.classList.remove('known'); void s.offsetWidth; } s.value = name; if (name) s.classList.add('known');
+  }
+  /** Says for every clip which camera filmed it. The user can always correct it, for one clip or for all. */
+  let looks = 0;
+  async function recognize() {
+    const run = ++looks, open = items.filter(c => !c.own && !(c !== chosen && all));
+    for (const c of items) if (c !== chosen && all && !c.own) assign(c, all);
+    const show = last => { const names = decide(open); open.forEach((c, i) => { if (!c.own && items.includes(c) && (names[i] && (last || c.chance) || last)) assign(c, names[i] || (KINDS[role(c.name, c)] ? role(c.name, c) : 'Action cam')); }); draw(); };
+    const look = list => pool(list.filter(c => !c.chance), 6, async c => {
+      if (run !== looks) return;
+      // Only goggle recorders write MJPEG.
+      try { c.chance = c.codec === 'mjpeg' ? [1, 0, 0] : await ipc.invoke('kind', c.path, c.dur, c.w, c.h); } catch {}
+      if (run === looks) show(false);
+    });
+    show(false);
+    await look(samples(open)); await look(doubtful(open));
+    if (run === looks) show(true);
   }
   async function take(paths, zone = chosen ? 'many' : 'one') {
     const fresh = [...new Set(paths)].filter(p => !items.some(c => c.path === p));
@@ -106,7 +154,8 @@ const Finder = (() => {
     for (const c of found) { card(c); items.push(c); }
     if (zone === 'one' && found.length) { if (chosen) { const old = chosen; items.splice(items.indexOf(old), 1); old.el.remove(); } chosen = found[0]; reset(); }
     draw();
-    await pool(found, 4, async c => { await Promise.all([recognize(c), ipc.invoke('still', c.path).then(p => { c.el.querySelector('img').src = p; }, () => {})]); });
+    await recognize(); // first, the pictures would only slow it down
+    await pool(found, 4, c => ipc.invoke('still', c.path).then(p => { c.el.querySelector('img').src = p; }, () => {}));
     if (bad) tell(bad === 1 ? '1 file cannot be read.' : `${bad} files cannot be read.`);
   }
   async function open(paths = [], zone) {
@@ -123,14 +172,14 @@ const Finder = (() => {
 
   async function search() {
     const ref = chosen, list = order(ref, rivals()), stop = $d('[data-a=stop]'), go = $d('.go');
-    reset(); searching = true; stopped = false; live = list; share = list.map(() => 0); share.ref = 0; go.dataset.p = 0; bar(0); draw(); stop.hidden = false; stop.disabled = false;
+    reset(); searching = true; stopped = false; left = null; share = {}; begun = Date.now(); live = list; go.dataset.p = 0; bar(0); draw(); stop.hidden = false; stop.disabled = false;
     list.forEach(c => mark(c, 'wait', '')); tell(`Looking for matches to ${ref.name}`);
     const plain = ({ path, name, dur, audio, role, w, h, fps, start }) => ({ path, name, dur, audio, role, w, h, fps, start });
     let answers = [], error = '';
     try { answers = await ipc.invoke('find', plain(ref), list.map(plain)); } catch (e) { error = e.message.replace(/^.*?Error: /, ''); }
-    list.forEach((c, i) => Object.assign(c, answers[i])); stop.hidden = true;
+    list.forEach((c, i) => Object.assign(c, answers[i])); stop.hidden = true; $d('.time').textContent = '';
     const { take: fits, unsure, no } = choose(ref, list);
-    if (!stopped && !error) bar(1);
+    if (!stopped && !error) { bar(1); new Audio('done.ogg').play().catch(() => {}); } // a search can take minutes, so it rings when it is done
     fits.forEach(c => mark(c, 'ok', 'Fits')); unsure.forEach(c => mark(c, 'warn', 'Not sure'));
     no.forEach(c => mark(c, 'no', c.skipped ? 'Not needed' : c.edge ? 'Does not fit' : 'Not checked'));
     if (fits.length && !stopped) {

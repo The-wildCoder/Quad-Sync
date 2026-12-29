@@ -266,6 +266,7 @@ if (!window.require) (() => {
     'find-stop': async () => WebMedia.stop(),
     repair: async p => job(() => WebMedia.repair(p)),
     cleanup: async (...a) => job(async () => (await clean()).run(...a)),
+    'cleanup-time': async (...a) => (await clean()).time(...a),
     'cleanup-still': async (...a) => job(async () => (await clean()).still(...a)),
     'cleanup-colors': async (...a) => (await clean()).colors(...a),
     'cleanup-exists': async p => load(p).then(() => true, () => false),

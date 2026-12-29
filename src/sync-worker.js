@@ -7,7 +7,7 @@ parentPort.on('message', () => { running.forEach(p => p.kill()); process.exit();
 
 function read(args, onData) {
   return new Promise((ok, no) => {
-    const p = spawn(d.ffmpeg, ['-v', 'error', ...args, '-']); let log = '';
+    const p = spawn(d.ffmpeg, ['-v', 'error', ...args, '-'], { windowsHide: true }); let log = '';
     running.add(p);
     p.stdout.on('data', onData); p.stderr.on('data', e => log = (log + e).slice(-600));
     p.on('error', no); p.on('close', code => { running.delete(p); code ? no(new Error(log || `FFmpeg ${code}`)) : ok(); });
@@ -24,10 +24,11 @@ async function sound(path) {
   // Goggle recorders without a microphone write a constant.
   return Math.sqrt(Math.max(0, power / pcm.length - (sum / pcm.length) ** 2)) > 3 ? pcm : null;
 }
-async function picture(path, dur, tell) {
+// hw: let the graphics card decode (the pictures are the same); without a usable one FFmpeg takes the processor by itself.
+async function picture(path, dur, tell, hw) {
   const mover = S.motionTracker(W, H), small = [];
   let rest = Buffer.alloc(0), n = 0;
-  await read(['-i', path, '-t', String(LIMIT), '-an', '-vf',
+  await read([...hw ? ['-hwaccel', 'auto', '-threads', '1'] : d.threads ? ['-threads', String(d.threads)] : [], '-i', path, '-t', String(LIMIT), '-an', '-vf',
     `fps=${S.FPS},scale=192:-2:flags=fast_bilinear,format=gray,split[x][y];[x]crop=iw*0.8:ih*0.8,scale=${W}:${H}:flags=area[a];[y]scale=${w}:${h}:flags=area,pad=${W}:${h}[b];[a][b]vstack`, '-f', 'rawvideo'], c => {
     rest = Buffer.concat([rest, c]);
     let o = 0;
@@ -60,8 +61,8 @@ const loose = c => c.role === 'DVR';
 
 (async () => {
   if (d.job === 'read') {
-    const c = d.clip, pcm = c.audio ? await sound(c.path).catch(() => null) : null;
-    const seen = d.quick ? { still: false, turns: null, hands: null } : await picture(c.path, c.dur, p => parentPort.postMessage({ progress: p }));
+    const c = d.clip, file = c.file || c.path, pcm = c.audio ? await sound(file).catch(() => null) : null, tell = p => parentPort.postMessage({ progress: p });
+    const seen = d.quick ? { still: false, turns: null, hands: null } : await picture(file, c.dur, tell, d.hw).catch(e => { if (d.hw) return picture(file, c.dur, tell); throw e; });
     if (seen.still) seen.start = (pcm && S.motorStart(pcm)) ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
     parentPort.postMessage({ dur: c.dur, loose: loose(c) && !seen.still, pcm, sound: pcm && S.spectrum(pcm), gaps: c.silent && !d.quick ? await jumps(c.path).catch(() => []) : [], ...seen });
   } else if (d.job === 'match') {

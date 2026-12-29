@@ -1,11 +1,11 @@
 {
   "name": "quad-sync",
   "productName": "Quad Sync",
-  "version": "2.3.2",
+  "version": "2.3.4",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-sticks.js && node test/test-cleanup.js && node test/test-projects.js && node test/test-tidy.js && node test/test.js && node test/test-mp4audio.js && node test/test-web-media.js && node test/test-web-export.js && node test/test-export-clock.js",
+    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-pace.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-sticks.js && node test/test-cleanup.js && node test/test-cleanup-speed.js && node test/test-projects.js && node test/test-tidy.js && node test/test.js && node test/test-mp4audio.js && node test/test-web-media.js && node test/test-web-export.js && node test/test-export-clock.js",
     "dist": "electron-builder --win",
     "web": "node scripts/build-web.js"
   },
