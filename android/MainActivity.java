@@ -1,10 +1,8 @@
 package at.quadsync.app;
 
 import android.app.Activity;
-import android.app.PendingIntent;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -13,7 +11,6 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.*;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.util.Scanner;
@@ -102,7 +99,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /* Updates from the GitHub releases. Android itself checks that they carry the same signature. */
+    /* Updates from the GitHub releases. */
     @JavascriptInterface public void checkUpdate() {
         new Thread(() -> {
             try (Scanner in = new Scanner(new URL("https://api.github.com/repos/The-wildCoder/Quad-Sync/releases/latest").openStream(), "utf-8").useDelimiter("\\A")) {
@@ -126,29 +123,9 @@ public class MainActivity extends Activity {
         return false;
     }
     private void tell(String script) { runOnUiThread(() -> page.evaluateJavascript(script, null)); }
+    // The browser downloads it and Android installs it. An app that installs packages by itself is blocked by Play Protect.
     @JavascriptInterface public void installUpdate() {
-        new Thread(() -> {
-            PackageInstaller installer = getPackageManager().getPackageInstaller();
-            try {
-                int id = installer.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
-                try (PackageInstaller.Session session = installer.openSession(id)) {
-                    try (InputStream in = new URL(updateUrl).openStream(); OutputStream to = session.openWrite("app", 0, -1)) {
-                        byte[] part = new byte[65536];
-                        for (int n; (n = in.read(part)) > 0;) to.write(part, 0, n);
-                        session.fsync(to);
-                    }
-                    Intent back = new Intent(this, MainActivity.class).setAction("installed");
-                    session.commit(PendingIntent.getActivity(this, 0, back, Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
-                }
-            } catch (Exception e) { tell("say('The update could not be loaded.',true)"); }
-        }).start();
-    }
-    // The installer answers: usually Android wants to ask the user first.
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if (!"installed".equals(intent.getAction())) return;
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) == PackageInstaller.STATUS_PENDING_USER_ACTION) startActivity((Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT));
-        else tell("say('The update could not be loaded.',true)");
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl))); } catch (Exception e) { tell("say('The update could not be loaded.',true)"); }
     }
 
     /* The page hands over the finished video in pieces. */
