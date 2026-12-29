@@ -21,6 +21,7 @@ main{display:grid;place-items:center;container-type:size;min-height:0;min-width:
 #stage{position:relative;width:min(96cqw,170cqh);aspect-ratio:16/9;background:#000;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 12px 32px #0007}
 #stage.tall{width:min(96cqw,54cqh);aspect-ratio:9/16}
 .box{position:absolute;cursor:move}.box video{width:100%;height:100%;pointer-events:none}
+#backdrop{position:absolute;inset:0;overflow:hidden;pointer-events:none}#backdrop canvas{position:absolute}
 .box:hover{outline:2px solid var(--hot)}.grip{position:absolute;right:0;bottom:0;width:14px;height:14px;background:var(--hot);cursor:nwse-resize;opacity:0;transition:opacity var(--fast) var(--hover-ease)}.box:hover .grip{opacity:1}
 aside{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-left:1px solid var(--line)}
 .strip,.view{overflow:clip}.strip{border-bottom:1px solid var(--line);flex:none}.view{flex:1;min-height:0}
@@ -228,7 +229,7 @@ main{display:grid;place-items:stretch;grid-template-rows:auto minmax(0,1fr) auto
 main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscreen #stage{width:min(100cqw,177.7778cqh);box-shadow:none}main:fullscreen #stage.tall{width:min(100cqw,56.25cqh)}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=751e97f8"></script>
+<script src="settings.js?v=962b86d5"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button>
 <button id="auto">Sync videos</button>
@@ -259,16 +260,16 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 <p id="reelNote" class="hint" hidden>Full HD, 30 frames per second, H.264. When the video is ready, one tap hands it to Instagram, and you post it there.</p>
 <p id="reelWide" class="hint" hidden>Reels are portrait. Your video is landscape; switch to 9:16 above the preview to fill the screen.</p>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=751e97f8"></script>
-<script src="web.js?v=751e97f8"></script>
-<script src="web-media.js?v=751e97f8"></script>
-<script src="web-export.js?v=751e97f8"></script>
-<script src="edit.js?v=751e97f8"></script>
-<script src="core.js?v=751e97f8"></script>
-<script src="motion.js?v=751e97f8"></script>
-<script src="sync.js?v=751e97f8"></script>
-<script src="sponsor.js?v=751e97f8"></script>
-<script src="sticks.js?v=751e97f8"></script>
+<script src="mp4audio.js?v=962b86d5"></script>
+<script src="web.js?v=962b86d5"></script>
+<script src="web-media.js?v=962b86d5"></script>
+<script src="web-export.js?v=962b86d5"></script>
+<script src="edit.js?v=962b86d5"></script>
+<script src="core.js?v=962b86d5"></script>
+<script src="motion.js?v=962b86d5"></script>
+<script src="sync.js?v=962b86d5"></script>
+<script src="sponsor.js?v=962b86d5"></script>
+<script src="sticks.js?v=962b86d5"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -294,7 +295,8 @@ const total = () => Edit.long(scenes()); // see timeline.js
 for (const [v, n] of Object.entries(LAYOUTS)) $('#mode').add(new Option(n, v));
 
 const rank = c => ({ 'Action cam': 0, DVR: 2 })[c.role] ?? 1;
-const defaults = c => { c.fit = c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain'; c.mute = c.role === 'DVR'; if ($('#mode').value === 'stack') c.fit = 'cover';
+const usualFit = c => c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain';
+const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.mute = c.role === 'DVR'; if ($('#mode').value === 'stack') c.fit = 'cover';
   const { x, y, w, h, ...look } = preset?.roles[c.role] || {};
   Object.assign(c, look);
   if (c.v) applyGrade(c); };
@@ -351,13 +353,19 @@ function soundTools(out) {
 }
 let grades = 0;
 const groups = { move: true, sound: true, tone: false, pace: false, time: false, crop: false, color: false }; // which parts of the panel are open
+/** Where a cropped video leaves room in its box, the browser would show what was cut away there. */
+function trimView(c) {
+  const v = c.v, w = v.videoWidth * (1 - (c.cropL + c.cropR) / 100), h = v.videoHeight * (1 - (c.cropT + c.cropB) / 100); let clip = '';
+  if (w > 0 && c.w && cropped(c) && c.fit === 'contain' && CSS.supports('object-view-box', 'none')) { const k = w / h / (c.w / c.h * (tall() ? 9 / 16 : 16 / 9)); clip = `inset(${Math.max(0, 1 - 1 / k) * 50}% ${Math.max(0, 1 - k) * 50}%)`; }
+  v.style.clipPath = clip;
+}
 function applyGrade(c) {
   const g = grade(c);
   c.gid ||= `grade${++grades}`;
   document.getElementById(c.gid)?.parentNode.remove();
   // Blur is a share of the height of the finished picture, so it looks the same at every size.
   const k = sharpOf(c) / 4; c.v.style.filter = `${g || k ? `url(#${c.gid})` : ''}${c.blur ? ` blur(${(blurOf(c) * 100).toFixed(3)}cqh)` : ''}`;
-  c.v.style.objectViewBox = cropped(c) ? `inset(${c.cropT}% ${c.cropR}% ${c.cropB}% ${c.cropL}%)` : '';
+  c.v.style.objectViewBox = cropped(c) ? `inset(${c.cropT}% ${c.cropR}% ${c.cropB}% ${c.cropL}%)` : ''; trimView(c);
   if (!g && !k) return;
   const color = () => {
   const table = i => Array.from({ length: 256 }, (_, v) => Math.min(1, curve(g, i, v / 255)).toFixed(4)).join(' ');
@@ -381,7 +389,7 @@ function mount(c) {
     try { v.src = pathToFileURL(await ipc.invoke('proxy', c.path, c.dur)).href; }
     catch (e) { say(e.message); c.el.classList.remove('loading'); }
   };
-  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || proxy(); v.onloadeddata = () => { c.el.classList.remove('loading'); window.changed?.(); };
+  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || proxy(); v.onloadeddata = () => { trimView(c); c.el.classList.remove('loading'); window.changed?.(); };
   v.src = pathToFileURL(c.path).href;
   c.el.onpointerdown = e => {
     SponsorUI.deselect(); select(c);
@@ -420,7 +428,9 @@ function arrange() {
   window.syncLayoutLabel?.();
   if (clips.length && !clips.some(c => c.main))
     (clips.find(c => c.role === 'Action cam') || clips[0]).main = true;
-  fit(); layout(clips, $('#mode').value, tall());
+  const was = clips.filter(c => c.behind), mode = $('#mode').value; fit(); layout(clips, mode, tall());
+  // In front of its own blurred picture a video is shown whole; afterwards it fills its box again as usual.
+  for (const c of clips) if (!!c.behind !== was.includes(c)) { if (c.behind) c.fit = 'contain'; else if (mode !== 'stack' && !MINE[mode]) c.fit = usualFit(c); }
   // Box positions saved in the preset win over the standard layout.
   if (preset?.mode === $('#mode').value) for (const c of clips) {
     const p = preset.roles[c.role];
@@ -441,7 +451,7 @@ function arrange() {
   }, { passive: false });
 }
 function place() {
-  for (const c of clips) Object.assign(c.el.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%', zIndex: c.z }), c.v.style.objectFit = c.fit;
+  for (const c of clips) Object.assign(c.el.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%', zIndex: c.z }), c.v.style.objectFit = c.fit, trimView(c);
 }
 function cards() {
   if (!clips.includes(sel)) sel = clips.find(c => c.main) || clips[0];
@@ -574,7 +584,7 @@ function tick(now) {
     follow(a, t, c);
     if (playing && sound) { if (a.paused) a.play().catch(() => {}); } else if (!a.paused) a.pause();
   }
-  ready = Scene.show(list, n); Move.tick(); Music.tick(playing && ready); SponsorUI.frame();
+  Backdrop.tick(now); ready = Scene.show(list, n); Move.tick(); Music.tick(playing && ready); SponsorUI.frame();
   $('#seek').max = SponsorUI.length(); $('#seek').value = T; $('#time').textContent = `${clock(T)} / ${clock(end)}`;
   $('#play').textContent = playing ? 'Pause' : 'Play'; if ($('#shape').dataset.now !== $('#format').value) { const now = $('#shape').dataset.now = $('#format').value; document.querySelectorAll('[data-shape]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shape === now)); }
   const h = $('#head'); if (h) { const x = T / SponsorUI.length() * $('#tlin').clientWidth, sc = $('#scroll'); h.style.transform = `translateX(${x}px)`; if (playing && (x > sc.scrollLeft + sc.clientWidth - 40 || x < sc.scrollLeft)) sc.scrollLeft = x - 60; }
@@ -781,20 +791,20 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=751e97f8"></script>
-<script src="cleanup-ui.js?v=751e97f8"></script>
-<script src="sponsor-ui.js?v=751e97f8"></script>
-<script src="music.js?v=751e97f8"></script>
-<script src="timeline.js?v=751e97f8"></script>
-<script src="menu.js?v=751e97f8"></script>
-<script src="finder.js?v=751e97f8"></script>
-<script src="info.js?v=751e97f8"></script>
-<script src="presets.js?v=751e97f8"></script>
-<script src="layout-menu.js?v=751e97f8"></script>
-<script src="layout-editor.js?v=751e97f8"></script>
-<script src="editor.js?v=751e97f8"></script>
-<script src="projects.js?v=751e97f8"></script>
+<script src="sticks-ui.js?v=962b86d5"></script>
+<script src="cleanup-ui.js?v=962b86d5"></script>
+<script src="sponsor-ui.js?v=962b86d5"></script>
+<script src="music.js?v=962b86d5"></script>
+<script src="timeline.js?v=962b86d5"></script>
+<script src="menu.js?v=962b86d5"></script>
+<script src="finder.js?v=962b86d5"></script>
+<script src="info.js?v=962b86d5"></script>
+<script src="presets.js?v=962b86d5"></script>
+<script src="layout-menu.js?v=962b86d5"></script>
+<script src="layout-editor.js?v=962b86d5"></script>
+<script src="editor.js?v=962b86d5"></script>
+<script src="projects.js?v=962b86d5"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=751e97f8"></script>
+<script src="i18n.js?v=962b86d5"></script>

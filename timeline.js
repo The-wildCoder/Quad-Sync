@@ -8,6 +8,36 @@ const localNow = c => Math.max(c.in, Math.min(c.out, toLocal(c, Edit.toShared(sc
 const lanes = () => { const m = new Map(); for (const c of clips) { const k = c.lane || c; m.set(k, [...(m.get(k) || []), c]); } return [...m.values()]; };
 
 /* ---------- preview: movement, cuts and transitions ---------- */
+/** The layout "Blurred background": draws the picture the main video shows right now behind it, so there is no second player. */
+const Backdrop = (() => {
+  const M = 24, box = document.createElement('div'), view = box.appendChild(document.createElement('canvas')); box.id = 'backdrop'; box.hidden = true; $('#scene').prepend(box); // M: border that repeats the edge, or the blur would get dark there
+  let key = '', since = 0;
+  /** The part of v that fills the frame, small and still sharp. */
+  function fill(to, v, c, tall) {
+    const [w, h] = BACK.size(tall), W = w + 2 * M, H = h + 2 * M; if (to.width !== W || to.height !== H) { to.width = W; to.height = H; }
+    const g = to.getContext('2d'), sw = v.videoWidth * (1 - ((c.cropL || 0) + (c.cropR || 0)) / 100), sh = v.videoHeight * (1 - ((c.cropT || 0) + (c.cropB || 0)) / 100), k = Math.max(w / sw, h / sh), a = w / k, b = h / k;
+    g.drawImage(v, v.videoWidth * (c.cropL || 0) / 100 + (sw - a) / 2, v.videoHeight * (c.cropT || 0) / 100 + (sh - b) / 2, a, b, M, M, w, h);
+    g.drawImage(to, M, M, 1, h, 0, M, M, h); g.drawImage(to, M + w - 1, M, 1, h, M + w, M, M, h); g.drawImage(to, 0, M, W, 1, 0, 0, W, M); g.drawImage(to, 0, M + h - 1, W, 1, 0, M + h, W, M);
+  }
+  const colors = c => /url\([^)]*\)/.exec(c.v?.style.filter || '')?.[0] || '';
+  /** Draws it blurred onto another canvas: for transitions and the pictures of the layouts. */
+  function onto(g, W, H, v, c, tall) {
+    let from = document.createElement('canvas'); fill(from, v, c, tall);
+    const k = Math.min(W, H) / BACK.side, w = from.width * k, h = from.height * k; g.save();
+    if ('filter' in g) g.filter = `${colors(c)} blur(${BACK.blur * k}px)`;
+    else { const tiny = document.createElement('canvas'); tiny.width = from.width / 12; tiny.height = from.height / 12; const t = tiny.getContext('2d'); t.imageSmoothingQuality = 'high'; t.drawImage(from, 0, 0, tiny.width, tiny.height); from = tiny; } // Safari has no canvas filters
+    g.drawImage(from, -M * k, -M * k, w, h); g.restore();
+  }
+  function tick(now) {
+    const c = clips.findLast(c => c.behind && c.el.style.visibility === 'visible'), v = c && CleanUI.picture(c); box.hidden = !v?.videoWidth; if (box.hidden) { key = ''; return; }
+    const upright = tall(), is = [c.uid, v.currentSrc, v.currentTime, v.readyState, c.cropL, c.cropR, c.cropT, c.cropB, upright].join(); if (is !== key) { key = is; since = now; }
+    const [w, h] = BACK.size(upright), look = `${colors(c)} blur(${BACK.blur / BACK.side * 100}cqmin)`, style = view.style;
+    if (box.style.opacity !== c.el.style.opacity) box.style.opacity = c.el.style.opacity;
+    if (view.dataset.look !== look + upright) { view.dataset.look = look + upright; style.filter = look; Object.assign(style, { left: `${-M / w * 100}%`, top: `${-M / h * 100}%`, width: `${(1 + 2 * M / w) * 100}%`, height: `${(1 + 2 * M / h) * 100}%` }); }
+    if (now - since < 500 && v.readyState > 1) fill(view, v, c, upright); // a picture that was searched may arrive a little later; one that stands still is not drawn again and again
+  }
+  return { tick, onto };
+})();
 const Scene = (() => {
   const canvas = $('#past'), g = canvas.getContext('2d'), world = $('#scene');
   let last = null, held = 0, shot = -1;
@@ -17,6 +47,7 @@ const Scene = (() => {
     for (const c of [...clips].sort((a, b) => a.z - b.z)) {
       const v = CleanUI.picture(c); if (c.el.style.visibility === 'hidden' || !v.videoWidth) continue;
       const t = toLocal(c, Edit.toShared(scenes(), T)), s = Edit.value(c, 'scale', t), w = c.w * W, h = c.h * H, sx = v.videoWidth * c.cropL / 100, sy = v.videoHeight * c.cropT / 100, sw = v.videoWidth * (1 - (c.cropL + c.cropR) / 100), sh = v.videoHeight * (1 - (c.cropT + c.cropB) / 100), k = (c.fit === 'cover' ? Math.max : Math.min)(w / sw, h / sh), dw = sw * k, dh = sh * k;
+      if (c.behind) { g.save(); g.globalAlpha = Edit.value(c, 'opacity', t); Backdrop.onto(g, W, H, v, c, tall()); g.restore(); }
       g.save(); g.globalAlpha = Edit.value(c, 'opacity', t); g.translate((c.x + c.w / 2 + Edit.value(c, 'x', t)) * W, (c.y + c.h / 2 + Edit.value(c, 'y', t)) * H); g.rotate(Edit.value(c, 'rot', t) * Math.PI / 180); g.scale(s, s);
       g.beginPath(); g.rect(-w / 2, -h / 2, w, h); g.clip(); g.filter = c.v.style.filter.replace(/([\d.]+)cqh/, (_, n) => `${n / 100 * H}px`) || 'none'; g.drawImage(v, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh); g.restore();
     }
@@ -24,6 +55,7 @@ const Scene = (() => {
   function look(type, p) { // p 0..1: how far the new scene is in. The old one is a still picture on top.
     const o = canvas.style, n = world.style; o.cssText = n.cssText = '';
     if (!type) { o.display = 'none'; return; }
+    o.display = 'block';
     if (type === 'hold') return;
     if (type === 'fade') o.opacity = 1 - p;
     if (type === 'fadeblack' || type === 'fadewhite') { const half = p < .5; o.opacity = half ? 1 : 0; o.filter = half ? `brightness(${type === 'fadeblack' ? 1 - 2 * p : 1 + 12 * p})` : ''; n.filter = half ? '' : `brightness(${type === 'fadeblack' ? 2 * p - 1 : 1 + 12 * (1 - p)})`; }

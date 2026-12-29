@@ -80,7 +80,7 @@ window.CleanUI = (() => {
     if (here && p.v.readyState) { if (Math.abs(p.v.currentTime - t) > (playing ? .15 : exact === undefined ? .01 : .002) && !p.v.seeking) p.v.currentTime = t; follow(p.v, t, c); if (playing && !c.back && p.v.paused) p.v.play().catch(() => {}); }
     if (!(playing && video && !c.back) && !p.v.paused) p.v.pause();
     p.v.hidden = !video;
-    for (const e of [p.v, p.still]) { e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
+    for (const e of [p.v, p.still]) { e.style.clipPath = c.v.style.clipPath; e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
     return video || p.at !== null;
   }
   const rivals = c => Object.keys(MODELS).filter(m => m !== model(c) && (c.clean?.on && c.clean.others[m] || m === 'lux' && (parts.get(c)?.under.at ?? null) !== null));
@@ -96,6 +96,7 @@ window.CleanUI = (() => {
     const pairs = wipe && p.at === null && !p.v.hidden && p.v.requestVideoFrameCallback && (!two || !p.under.v.hidden);
     if (pairs) p.pair.run(two ? p.under.v : c.v, old?.from ?? 0, p.v, s.from, c.fps); else p.pair.stop();
     p.both.hidden = !(pairs && p.pair.shown);
+    p.both.style.clipPath = c.v.style.clipPath;
     if (pairs) for (const e of p.pair.sheets) { e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
     p.pair.sheets[1].style.clipPath = `inset(0 0 0 ${split * 100}%)`;
     p.box.hidden = !seen; p.wipe.hidden = !wipe;

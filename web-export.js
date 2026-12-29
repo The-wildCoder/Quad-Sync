@@ -175,10 +175,10 @@ const WebExport = (() => {
     look: `in vec2 v;out vec4 o;uniform sampler2D t;uniform vec3 gain;uniform float lift,sharp,knee,power,pop;uniform mat3 mixer;uniform vec2 px;
       vec3 at(float x,float y){vec4 s=texture(t,v+vec2(x,y)*px);vec3 l=max(s.rgb*gain+lift,0.);if(knee<1.)l=mix(l,1.-(1.-knee)*exp((knee-l)/(1.-knee)),step(knee,l));vec3 c=pow(min(l,1.),vec3(power));return mixer*(c+pop*(c*c*(3.-2.*c)-c))*s.a;}
       void main(){vec3 c=at(0.,0.);if(sharp>0.){vec3 s=c*.140625+(at(-1.2,0.)+at(1.2,0.)+at(0.,-1.2)+at(0.,1.2))*.1171875+(at(-1.2,-1.2)+at(1.2,-1.2)+at(-1.2,1.2)+at(1.2,1.2))*.09765625;c+=sharp*dot(c-s,vec3(.2126,.7152,.0722));}o=vec4(c,1.);}`,
-    blur: `in vec2 v;out vec4 o;uniform sampler2D t;uniform vec2 px;uniform float fall;
-      void main(){vec3 s=texture(t,v).rgb;float w=1.,n=1.;for(int i=1;i<=16;i++){w*=fall;s+=w*(texture(t,v+px*float(i)).rgb+texture(t,v-px*float(i)).rgb);n+=2.*w;}o=vec4(s/n,1.);}`
+    blur: `in vec2 v;out vec4 o;uniform sampler2D t;uniform vec2 px;uniform float fall,bell;
+      void main(){vec3 s=texture(t,v).rgb;float w=1.,n=1.;for(int i=1;i<=16;i++){w=bell>0.?pow(fall,float(i*i)):w*fall;s+=w*(texture(t,v+px*float(i)).rgb+texture(t,v-px*float(i)).rgb);n+=2.*w;}o=vec4(s/n,1.);}`
   };
-  let gl = null;
+  const gls = {};
   function setup() {
     const c = canvas(2, 2), x = c.getContext('webgl2', { premultipliedAlpha: false });
     if (!x) throw new Error('This device cannot draw colors, blur or sharpness.');
@@ -189,9 +189,9 @@ const WebExport = (() => {
     const sheet = small => { const t = x.createTexture(); x.bindTexture(x.TEXTURE_2D, t); for (const [k, v] of [[x.TEXTURE_WRAP_S, x.CLAMP_TO_EDGE], [x.TEXTURE_WRAP_T, x.CLAMP_TO_EDGE], [x.TEXTURE_MIN_FILTER, small]]) x.texParameteri(x.TEXTURE_2D, k, v); return t; };
     return { c, x, look: program('look'), blur: program('blur'), image: sheet(x.LINEAR), full: sheet(x.LINEAR_MIPMAP_LINEAR), low: sheet(x.LINEAR), frame: x.createFramebuffer() };
   }
-  /** g: grade() or null, sharp: as FFmpeg counts it, sigma: blur in pixels. */
-  function treated(image, { g, sharp, sigma }) {
-    const { c, x, look, blur, ...own } = gl ||= setup(), { width: w, height: h } = image;
+  /** g: grade() or null, sharp: as FFmpeg counts it, sigma: blur in pixels, bell: even blur like gblur with many steps. The answer is overwritten by the next call with the same slot. */
+  function treated(image, { g, sharp, sigma, bell }, slot = 'front') {
+    const { c, x, look, blur, ...own } = gls[slot] ||= setup(), { width: w, height: h } = image;
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     // Draws into a texture of that size, or onto the canvas.
     const draw = (to, tw, th, use) => {
@@ -208,7 +208,7 @@ const WebExport = (() => {
     if (!sigma) return c;
     // A wide blur works on a smaller copy. One pass of gblur falls off evenly to both sides, unlike a bell curve.
     const [sw, sh] = [w, h].map(v => Math.ceil(v / Math.max(1, sigma / 3)));
-    const pass = (from, flip, px, py, s) => () => { const l = s * s / 2; blur(); x.bindTexture(x.TEXTURE_2D, from); x.uniform1f(blur('flip'), flip); x.uniform2f(blur('px'), px, py); x.uniform1f(blur('fall'), (1 + 2 * l - Math.sqrt(1 + 4 * l)) / (2 * l)); };
+    const pass = (from, flip, px, py, s) => () => { const l = s * s / 2; blur(); x.bindTexture(x.TEXTURE_2D, from); x.uniform1f(blur('flip'), flip); x.uniform2f(blur('px'), px, py); x.uniform1f(blur('bell'), bell ? 1 : 0); x.uniform1f(blur('fall'), bell ? Math.exp(-1 / (2 * s * s)) : (1 + 2 * l - Math.sqrt(1 + 4 * l)) / (2 * l)); };
     x.bindTexture(x.TEXTURE_2D, own.full); x.generateMipmap(x.TEXTURE_2D);
     draw(own.low, sw, sh, pass(own.full, 1, 1 / sw, 0, sigma * sw / w));
     draw(null, w, h, pass(own.low, -1, 0, 1 / sh, sigma * sh / h));
@@ -254,9 +254,11 @@ const WebExport = (() => {
   }
   async function open(l) {
     const { c, w, h } = l, { blob } = await Web.load(c.file || c.path), options = { width: w, height: h, fit: c.fit === 'cover' ? 'cover' : 'contain', alpha: !!l.look.g };
-    if (cropped(c)) {
+    if (cropped(c) || c.behind) {
       const t = await (await WebMedia.inputOf(blob)).getPrimaryVideoTrack(), part = (size, a, b) => [Math.round(size * a / 100), Math.max(2, Math.round(size * (1 - (a + b) / 100)))];
-      const [left, width] = part(t.displayWidth, c.cropL, c.cropR), [top, height] = part(t.displayHeight, c.cropT, c.cropB); options.crop = { left, top, width, height };
+      const [left, width] = part(t.displayWidth, c.cropL, c.cropR), [top, height] = part(t.displayHeight, c.cropT, c.cropB); if (cropped(c)) options.crop = { left, top, width, height };
+      // The whole picture without borders: the blurred one behind it is made of the same.
+      if (c.behind) { const k = Math[c.fit === 'cover' ? 'max' : 'min'](w / width, h / height); Object.assign(options, { width: even(width * k), height: even(height * k), fit: 'fill' }); l.whole = [options.width, options.height]; }
     }
     return [blob, options];
   }
@@ -274,6 +276,7 @@ const WebExport = (() => {
         return { c, from: first + a, to: first + b, times, shots, rev: scene.rev, w: even(c.w * W), h: even(c.h * H), look: { on: g || sharp || sigma, g, sharp, sigma }, frames: null };
       });
     });
+    const small = canvas(...BACK.size(o.tall)), sg = small.getContext('2d');
     const stage = canvas(W, H), out = stage.getContext('2d'), sides = [canvas(W, H), canvas(W, H)];
     async function paint(target, n, k) {
       const g = target.getContext('2d');
@@ -287,9 +290,15 @@ const WebExport = (() => {
         const first = 8 - (c.z - 1) * 4 % 8, at = k / fps % 12;
         if (!image || c.cut && !(at >= first && at <= first + 3.9)) continue;
         const value = prop => Edit.value(c, prop, l.times[k - l.from]), s = value('scale');
+        const [iw, ih] = l.whole || [w, h];
+        if (c.behind) {
+          const k = Math.max(small.width / iw, small.height / ih), bw = iw * k, bh = ih * k; sg.drawImage(image, (small.width - bw) / 2, (small.height - bh) / 2, bw, bh);
+          g.save(); g.globalAlpha = Math.max(0, Math.min(1, value('opacity'))); g.imageSmoothingQuality = 'high'; g.drawImage(treated(small, { g: l.look.g, sharp: 0, sigma: BACK.blur, bell: true }, 'back'), 0, 0, W, H); g.restore();
+        }
         const x = Math.round(c.x * W) + value('x') * W + w / 2, y = Math.round(c.y * H) + value('y') * H + h / 2;
         g.save(); g.globalAlpha = Math.max(0, Math.min(1, value('opacity'))); g.translate(x, y); g.rotate(value('rot') * Math.PI / 180); g.scale(s, s);
-        g.drawImage(l.look.on ? treated(image, l.look) : image, -w / 2, -h / 2, w, h);
+        if (l.whole) { g.beginPath(); g.rect(-w / 2, -h / 2, w, h); g.clip(); }
+        g.drawImage(l.look.on ? treated(image, l.look) : image, -iw / 2, -ih / 2, iw, ih);
         g.restore();
       }
     }
