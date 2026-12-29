@@ -505,6 +505,8 @@ Remove|Entfernen|Quitar|Retirer
 + Image|+ Bild|+ Imagen|+ Image
 + Text|+ Text|+ Texto|+ Texte
 Cleanup does not run on Macs with an Intel chip.|Cleanup läuft nicht auf Macs mit Intel-Chip.|La limpieza no funciona en Mac con chip Intel.|Le nettoyage ne fonctionne pas sur les Mac à puce Intel.
+Download from GitHub|Von GitHub herunterladen|Descargar de GitHub|Télécharger depuis GitHub
+The app for Windows, macOS, Linux and Android|Die App für Windows, macOS, Linux und Android|La app para Windows, macOS, Linux y Android|L’app pour Windows, macOS, Linux et Android
 Same as device|Wie das Gerät|Igual que el dispositivo|Comme l’appareil
 Appearance|Aussehen|Apariencia|Apparence
 Theme|Design|Tema|Thème

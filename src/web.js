@@ -2,6 +2,7 @@
 // Everything runs and is stored on the visitor's device, nothing is uploaded.
 if (!window.require) (() => {
   window.webVersion = true;
+  if (!window.Android) document.querySelector('#download').hidden = false; // the website also leads to the apps
   const handlers = {};
 
   /* ---------- storage on the device ---------- */
