@@ -401,6 +401,8 @@ Preset: {}|Vorlage: {}|Plantilla: {}|Préréglage : {}
 Big + small|Groß + klein|Grande + pequeño|Grand + petit
 Picture in picture|Bild im Bild|Imagen en imagen|Image dans l’image
 Split screen|Geteilter Bildschirm|Pantalla dividida|Écran partagé
+Blurred background|Unscharfer Hintergrund|Fondo desenfocado|Arrière-plan flou
+Blurred background ▾|Unscharfer Hintergrund ▾|Fondo desenfocado ▾|Arrière-plan flou ▾
 Full screen + short cuts|Vollbild + kurze Schnitte|Pantalla completa + cortes|Plein écran + coupes
 + short cuts to the other videos|+ kurze Schnitte zu den anderen Videos|+ cortes a los otros vídeos|+ coupes vers les autres vidéos
 Big + small ▾|Groß + klein ▾|Grande + pequeño ▾|Grand + petit ▾

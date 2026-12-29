@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.2
+
+- New layout Blurred background: the main video is shown whole and sharp, and fills the frame behind it, softly blurred, instead of black bars. For 16:9 and 4:3 videos in portrait, and 4:3 videos in landscape.
+- Preview: cropped edges no longer stay visible when a video does not fill its box, and transitions show the old scene instead of black.
+
 ## 2.3.1
 
 - Cleanup: the model selection shows how strong each model is: Lux is Low, Miko is Medium, Soren is Super.

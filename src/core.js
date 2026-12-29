@@ -1,5 +1,8 @@
 // Pure logic: layouts, stick tracking, FFmpeg export graph. Synchronization is in sync.js.
-const LAYOUTS = { side: 'Big + small', pip: 'Picture in picture', split: 'Split screen', cut: 'Full screen + short cuts', stack: 'Gfil Profile' };
+const LAYOUTS = { side: 'Big + small', pip: 'Picture in picture', split: 'Split screen', cut: 'Full screen + short cuts', stack: 'Gfil Profile', blur: 'Blurred background' };
+// Blurred background: the main video (behind: true) also fills the frame behind itself. That picture is blurred at one small size everywhere (short side and
+// blur in pixels), so preview, FFmpeg export and web export look the same.
+const BACK = { side: 270, blur: 6.75, size: tall => tall ? [270, 480] : [480, 270] };
 
 if (typeof require === 'function' && typeof Edit === 'undefined') globalThis.Edit = require('./edit');
 // Layouts the user made: id -> { name, tall, boxes: { role: { x, y, w, h, z, fit } } }. A camera without a box is not shown, but still heard.
@@ -11,12 +14,12 @@ function layout(clips, mode, tall) {
   const extra = clips.filter(c => c.lane && first.get(c.lane) !== c);
   if (extra.length) {
     layout(clips.filter(c => !extra.includes(c)), mode, tall);
-    for (const c of extra) { const { x, y, w, h, z, cut } = first.get(c.lane); Object.assign(c, { x, y, w, h, z, cut, hide: first.get(c.lane).hide }); }
+    for (const c of extra) { const { x, y, w, h, z, cut, behind } = first.get(c.lane); Object.assign(c, { x, y, w, h, z, cut, behind, hide: first.get(c.lane).hide }); }
     return;
   }
   const own = MINE[mode]?.boxes;
   if (own && clips.some(c => own[c.role])) {
-    for (const c of clips) { const b = own[c.role]; Object.assign(c, b ? { x: b.x, y: b.y, w: b.w, h: b.h, z: b.z } : { x: 0, y: 0, w: 1, h: 1, z: 0 }, { cut: false, hide: !b }); }
+    for (const c of clips) { const b = own[c.role]; Object.assign(c, b ? { x: b.x, y: b.y, w: b.w, h: b.h, z: b.z } : { x: 0, y: 0, w: 1, h: 1, z: 0 }, { cut: false, behind: false, hide: !b }); }
     return;
   }
   const order = [...clips].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
@@ -24,7 +27,7 @@ function layout(clips, mode, tall) {
   order.forEach((c, i) => {
     let b = [0, 0, 1, 1];
     if (mode === 'side' && n > 1) b = i ? [2 / 3, (i - 1) / (n - 1), 1 / 3, 1 / (n - 1)] : [0, 0, 2 / 3, 1];
-    if (mode === 'pip' && i) b = tall ? [.56, .76 - (i - 1) * .24, .42, .22] : [.73, .73 - (i - 1) * .27, .25, .25];
+    if ((mode === 'pip' || mode === 'blur') && i) b = tall ? [.56, .76 - (i - 1) * .24, .42, .22] : [.73, .73 - (i - 1) * .27, .25, .25];
     if (mode === 'split' && n > 1) {
       const rows = Math.ceil(n / 2);
       b = n === 2 ? [i / 2, 0, .5, 1] : [(i % 2) / 2, Math.floor(i / 2) / rows, .5, 1 / rows];
@@ -37,7 +40,7 @@ function layout(clips, mode, tall) {
       const extra = order.filter(o => o !== hand && o !== top).indexOf(c);
       b = c === top ? [0, .055, 1, .485] : c === hand ? [0, .54, 1, .46] : [.56, .555 + extra * .187, .42, .177]; // the goggle recording lies on the stick cam, in its own 4:3 shape
     }
-    Object.assign(c, { x: b[0], y: b[1], w: b[2], h: b[3], z: mode === 'stack' && b[2] < 1 ? n + i : i, cut: mode === 'cut' && i > 0, hide: false });
+    Object.assign(c, { x: b[0], y: b[1], w: b[2], h: b[3], z: mode === 'stack' && b[2] < 1 ? n + i : i, cut: mode === 'cut' && i > 0, behind: mode === 'blur' && !i, hide: false });
   });
 }
 
@@ -239,23 +242,24 @@ function exportArgs(clips, o) {
     let last = `${S}v0`, shown = 0;
     layers.forEach((c, i) => {
       const [s, e] = span(c).map(v => v - scene.a), w = even(c.w * W), h = even(c.h * H), id = `${S}c${i}`, base = c.base || 0, [at, skip] = open(c.file || c.path, c.in - base), from = c.in - base - skip, to = c.out - base - skip;
-      const fit = (cropped(c) ? `crop=w=iw*${(1 - (c.cropL + c.cropR) / 100).toFixed(4)}:h=ih*${(1 - (c.cropT + c.cropB) / 100).toFixed(4)}:x=iw*${c.cropL / 100}:y=ih*${c.cropT / 100},` : '') + (c.fit === 'cover'
+      const clip = cropped(c) ? `crop=w=iw*${(1 - (c.cropL + c.cropR) / 100).toFixed(4)}:h=ih*${(1 - (c.cropT + c.cropB) / 100).toFixed(4)}:x=iw*${c.cropL / 100}:y=ih*${c.cropT / 100},` : '';
+      const over = c.behind && c.fit !== 'cover', fit = (c.fit === 'cover'
         ? `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`
-        : `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1`)
-        + (c.sharp ? `,unsharp=5:5:${sharpOf(c).toFixed(3)}:5:5:0` : '') + (c.blur ? `,gblur=sigma=${(blurOf(c) * H).toFixed(2)}` : '');
+        : `scale=${w}:${h}:force_original_aspect_ratio=decrease${over ? ':force_divisible_by=2' : `,pad=${w}:${h}:-1:-1`}`)
+        + (c.sharp ? `,unsharp=5:5:${sharpOf(c).toFixed(3)}:5:5:0` : '') + (c.blur ? `,gblur=sigma=${(blurOf(c) * H).toFixed(2)}` : '') + (over ? `,format=yuva420p,pad=${w}:${h}:-1:-1:color=black@0` : ''); // see-through instead of black
       const when = t => toTime(c, t) - scene.a, X = Math.round(c.x * W), Y = Math.round(c.y * H);
-      let extra = '', x = String(X), y = String(Y);
+      let extra = '', x = String(X), y = String(Y), dim = () => '';
       if (Edit.changed(c)) {
         const see = Edit.expression(c, 'opacity', when), size = Edit.expression(c, 'scale', when), turn = Edit.expression(c, 'rot', when), flat = !/t/.test(see);
         if (!flat || +see < 1) {
-          extra += ',format=yuva420p';
-          if (flat) extra += `,colorchannelmixer=aa=${see}`;
-          else { // opacity changes frame by frame
-            const steps = [];
+          dim = id => {
+            if (flat) return `,format=yuva420p,colorchannelmixer=aa=${see}`;
+            const steps = []; // opacity changes frame by frame
             let was = null;
             for (let k = Math.floor(s * fps); k <= e * fps; k++) { const v = Edit.value(c, 'opacity', toLocal(c, k / fps + scene.a)).toFixed(3); if (v !== was) steps.push(`${((k - .5) / fps).toFixed(4)} colorchannelmixer@${id} aa ${v}`); was = v; }
-            extra += `,sendcmd=c='${steps.join(';').replace(/^-[\d.]+/, '0')}',colorchannelmixer@${id}=aa=${Edit.value(c, 'opacity', c.in).toFixed(3)}`;
-          }
+            return `,format=yuva420p,sendcmd=c='${steps.join(';').replace(/^-[\d.]+/, '0')}',colorchannelmixer@${id}=aa=${Edit.value(c, 'opacity', c.in).toFixed(3)}`;
+          };
+          extra += dim(id);
         }
         let fw = w, fh = h;
         if (turn !== '0') { fw = fh = even(Math.hypot(w, h) + 2); extra += `${flat && +see === 1 ? ',format=yuva420p' : ''},rotate=a='(${turn})*PI/180':c=black@0:ow=${fw}:oh=${fh}`; }
@@ -263,9 +267,15 @@ function exportArgs(clips, o) {
         x = `${X}+(${Edit.expression(c, 'x', when)})*${W}+(${w}-overlay_w)/2`; y = `${Y}+(${Edit.expression(c, 'y', when)})*${H}+(${h}-overlay_h)/2`;
       }
       // Frames keep their own time: moving the first one to the cut would shift the picture by up to a frame.
-      if (!c.hide) f.push(`[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${fps}:start_time=${s},${gradeFilter(c)}${fit},setsar=1${extra}[${id}]`);
+      const film = `[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${fps}:start_time=${s},${gradeFilter(c)}${clip}`, seen = `enable='between(t,${s},${e})`;
+      if (!c.hide && c.behind) { // read once, used twice
+        const [bw, bh] = BACK.size(o.tall);
+        f.push(`${film}split[${id}f][${id}g]`, `[${id}g]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},setsar=1,format=yuv444p,gblur=sigma=${BACK.blur}:steps=6,scale=${W}:${H},format=yuv420p${dim(`${id}b`)}[${id}b]`,
+          `[${last}][${id}b]overlay=eof_action=pass:${seen}'[${id}v]`); last = `${id}v`;
+      }
+      if (!c.hide) f.push(`${c.behind ? `[${id}f]` : film}${fit},setsar=1${extra}[${id}]`);
       const cut = `between(mod(${rev ? `${scene.at + scene.len}-t/${pace}` : `${scene.at}+t/${pace}`},12),${8 - (c.z - 1) * 4 % 8},${11.9 - (c.z - 1) * 4 % 8})`;
-      if (!c.hide) f.push(`[${last}][${id}]overlay=x='${x}':y='${y}':eof_action=pass:enable='between(t,${s},${e})${c.cut ? `*${cut}` : ''}'[${S}v${++shown}]`);
+      if (!c.hide) f.push(`[${last}][${id}]overlay=x='${x}':y='${y}':eof_action=pass:${seen}${c.cut ? `*${cut}` : ''}'[${S}v${++shown}]`);
       if (!c.hide) last = `${S}v${shown}`;
       if (!heard(c)) return;
       // The audio track may be slid against its picture; it is still cut to the same window.
@@ -341,4 +351,4 @@ function exportArgs(clips, o) {
   args.push(o.out);
   return { args, dur };
 }
-if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, silent, MINE, LAYOUTS, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
+if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
