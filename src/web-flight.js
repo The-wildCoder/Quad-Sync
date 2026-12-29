@@ -17,7 +17,8 @@ const listen = f => { hear = f; inbox.splice(0).forEach(f); };
 export const parentPort = { postMessage: m => postMessage(m), on: (_, f) => listen(f) };
 export const workerData = helper ? await new Promise(ok => listen(d => { hear = null; ok(d); })) : undefined; // the first message; the pictures follow
 export class Worker {
-  constructor(url, { workerData }) { this.w = new self.Worker(url, { type: 'module', name: 'flight-helper' }); this.w.postMessage(workerData); }
+  // Android's web view does not serve the app's files to a worker started by a worker, but it does serve what such a worker imports.
+  constructor(url, { workerData }) { this.w = new self.Worker(URL.createObjectURL(new Blob([`import '${url}'`], { type: 'text/javascript' })), { type: 'module', name: 'flight-helper' }); this.w.postMessage(workerData); }
   on(type, f) { this.w.addEventListener(type, e => f(type === 'message' ? e.data : new Error(e.message || 'A part of the analysis stopped.'))); }
   postMessage(m) { this.w.postMessage(m); }
   terminate() { this.w.terminate(); }

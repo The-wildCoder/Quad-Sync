@@ -14,6 +14,7 @@ module.exports = (encoder, tidy) => {
     return mine;
   }
   const work = (id, data, report) => {
+    if (process.platform === 'darwin' && process.arch === 'x64') return Promise.reject(new Error('Cleanup does not run on Macs with an Intel chip.')); // ONNX Runtime has no build for them
     const job = line.then(() => new Promise((ok, no) => {
       if (dropped.delete(id)) return no(new Error('Cancelled.'));
       active = { id, ok, no, report, host: host || start(), end(f, v) { active = null; f(v); } };

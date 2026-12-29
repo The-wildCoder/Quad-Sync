@@ -23,6 +23,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+      ONNXRUNTIME_NODE_INSTALL: skip # the CUDA files are large and not used
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
