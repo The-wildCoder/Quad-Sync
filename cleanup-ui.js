@@ -4,7 +4,7 @@
 window.CleanUI = (() => {
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
   const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = '', split = .5; // against: the model to compare with, or '' for the original
-  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.0' }, LEVEL = { lux: 'Low', miko: 'Medium', soren: 'Super' }, AI = 'Cleans better thanks to AI, but looks a bit AI-generated.';
+  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.0' }, LEVEL = { lux: 'Low', miko: 'Medium', soren: 'Super' };
   const wish = new WeakMap(), model = c => wish.get(c) ?? c.clean?.model ?? 'lux', fits = c => c.clean && c.clean.model === model(c);
   /** Projects from before 2.3 knew two models, by the name of what they do. */
   const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });
@@ -141,15 +141,30 @@ window.CleanUI = (() => {
     document.body.append(d); d.showModal(); sides[lookOf(c)].box.focus();
     film.play().catch(() => {}).finally(() => { film.pause(); film.currentTime = at; }); // it stands still where the difference is clearest; phones only draw a picture after play()
   }
+  /* How long will the chosen model take for this clip? Known at once after the first time; until then a few pictures are cleaned to find out. */
+  let guess = null; const times = new Map();
+  const quit = () => { if (guess) { ipc.invoke('cleanup-cancel', guess.id); guess = null; } };
+  const span = s => s < 55 ? `Estimated time: about ${Math.max(5, Math.ceil(s / 5) * 5)} seconds` : s < 3570 ? `Estimated time: about ${Math.max(1, Math.round(s / 60))} min` : `Estimated time: about ${(s / 3600).toFixed(1)} h`;
+  function time(c) {
+    const kind = model(c), key = [c.uid, kind, c.in.toFixed(2), c.out.toFixed(2)].join(), note = el('p', { className: 'hint' });
+    if (times.has(key)) { const s = times.get(key); note.textContent = s ? span(s) : ''; return note; }
+    if (jobs.size || busy) return note;
+    note.textContent = 'Estimated time: measuring…'; if (guess?.key === key) return note;
+    quit(); const mine = guess = { id: `cleanup-${++count}`, key };
+    ipc.invoke('cleanup-time', mine.id, c.path, c.in, c.out, kind, { fps: c.fps || 30, w: c.w, h: c.h }).catch(e => /Cancelled/.test(e.message) ? undefined : 0)
+      .then(s => { if (s !== undefined) times.set(key, s); if (guess === mine) guess = null; if (Panes.now() === 'cleanup' && !guess) Panes.refresh(); });
+    return note;
+  }
   async function create(c, a = c.in, b = c.out, large = true, kind = model(c)) {
     if (jobs.has(c)) return;
+    quit();
     const job = { id: `cleanup-${++count}`, share: 0, left: Edit.remaining(), box: null }; jobs.set(c, job); playing = false;
     const words = s => s === null ? 'Getting ready…' : s < 60 ? `About ${Math.ceil(s / 5) * 5} seconds left` : `About ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} min left`;
-    job.step = v => { job.share = v; job.note = words(job.left(v, performance.now())); job.box?.step(v, job.note); const bar = $('#pane .cleaning'); if (bar && current() === c) show(bar, job); };
+    job.step = v => { job.share = v; job.note = words(v ? job.left(v, performance.now()) : null); job.box?.step(v, job.note); const bar = $('#pane .cleaning'); if (bar && current() === c) show(bar, job); };
     if (large) job.box = bigProgress('Cleaning up the video', [c], { 'Continue in the background': () => { job.box.close(); job.box = null; Panes.refresh(); }, Cancel: () => ipc.invoke('cleanup-cancel', job.id) });
     Panes.refresh();
     try {
-      const made = await ipc.invoke('cleanup', job.id, c.path, a, b, kind); checked.add(made.path); jobs.delete(c);
+      const made = await ipc.invoke('cleanup', job.id, c.path, a, b, kind); checked.add(made.path); jobs.delete(c); times.clear();
       if (clips.includes(c)) {
         const s = c.clean, { [kind]: _, ...others } = s ? { ...s.others, [s.model]: bare(s) } : {};
         c.clean = { ...bare(made), on: true, model: kind, others }; wish.delete(c); compare = true; if (parts.has(c)) parts.get(c).src = parts.get(c).under.src = null; timeline();
@@ -160,6 +175,7 @@ window.CleanUI = (() => {
     Panes.refresh();
   }
   async function test(c, button) {
+    quit();
     playing = false; const at = localNow(c), shown = Math.floor(at * (c.fps || 30) + .01) / (c.fps || 30); button.disabled = true; button.textContent = 'Cleaning…';
     try {
       const p = layer(c), draw = async (q, kind) => {
@@ -190,18 +206,17 @@ window.CleanUI = (() => {
     const now = model(c), change = m => {
       const s = c.clean; wish.delete(c);
       if (s?.others[m]) { const { [m]: file, ...rest } = s.others; c.clean = { ...file, on: s.on, model: m, others: { ...rest, [s.model]: bare(s) } }; } else if ((s?.model ?? 'lux') !== m) wish.set(c, m);
-      Panes.refresh(); if (m !== 'lux') { document.querySelector('#pane .ailook')?.classList.add('pop'); say(AI, true); }
+      Panes.refresh();
     };
     const ids = Object.keys(MODELS);
     out.push(el('div', { className: 'strength' }, el('b', { textContent: 'Model selection' }), el('input', { type: 'range', min: 0, max: 2, step: 1, value: ids.indexOf(now), ariaLabel: 'Model selection', ariaValueText: MODELS[now], onchange: e => change(ids[e.target.value]) }),
       ...ids.map(m => el('button', { ariaPressed: String(m === now), onclick: () => m === now || change(m) }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
-      now === 'lux' ? el('p', { className: 'hint', textContent: 'Keeps the picture natural, but black and white specks can stay.' })
-        : el('div', { className: 'ailook', role: 'note' }, el('i', { textContent: '⚠', ariaHidden: 'true' }), el('b', { textContent: 'AI model' }), el('span', { textContent: AI })));
+      ...(now === 'lux' ? [el('p', { className: 'hint', textContent: 'The lightest and weakest model. It keeps the picture natural, but black and white specks can stay.' })] : []));
     if (now === 'soren') out.push(el('p', { className: 'hint', textContent: 'The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.' }),
       ...(window.webVersion && !window.Android ? [el('p', { className: 'hint', textContent: 'The first time, the browser downloads the model (110 MB). Better use Wi-Fi.' })] : []));
     if (compare && rivals(c).length) out.push(el('select', { ariaLabel: 'Compare with', onchange: e => { against = e.target.value; Panes.refresh(); } }, new Option('Compare with the original', '', false, !rival(c)), ...rivals(c).map(m => new Option(`Compare with ${MODELS[m]}`, m, false, m === rival(c)))));
     if (c.clean && fits(c) && !covers(c)) out.push(el('p', { className: 'hint', textContent: 'A part of this video is not cleaned yet.' }));
-    if (!covers(c) || !fits(c)) out.push(el('button', { className: 'primary', textContent: 'Clean up video', onclick: () => create(c) }));
+    if (!covers(c) || !fits(c)) out.push(time(c), el('button', { className: 'primary', textContent: 'Clean up video', onclick: () => create(c) }));
     if (!fits(c)) { const b = el('button', { textContent: 'Try it on this picture', onclick: () => test(c, b) }); out.push(b); }
     return out;
   }

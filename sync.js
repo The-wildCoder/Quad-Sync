@@ -3,6 +3,12 @@
 // (standard deviations over all positions) and the same for the best other position.
 const FPS = 30, HOP = .04, RATE = 16000, BINS = 240, LOW = 16;
 
+// The angles of a transform of n values, kept because the same sizes come again and again.
+const circles = new Map();
+function circle(n) {
+  if (!circles.has(n)) circles.set(n, { c: Float64Array.from({ length: n >> 1 }, (_, k) => Math.cos(2 * Math.PI * k / n)), s: Float64Array.from({ length: n >> 1 }, (_, k) => -Math.sin(2 * Math.PI * k / n)) });
+  return circles.get(n);
+}
 function transform(re, im) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
@@ -11,28 +17,22 @@ function transform(re, im) {
     j ^= bit;
     if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
   }
-  for (let len = 2; len <= n; len *= 2) {
-    const ang = -2 * Math.PI / len, half = len / 2, stepR = Math.cos(ang), stepI = Math.sin(ang);
-    for (let i = 0; i < n; i += len) {
-      let c = 1, s = 0;
-      for (let k = 0; k < half; k++) {
-        // Fresh angle now and then: the recurrence alone would drift on long recordings.
-        if ((k & 63) === 0) { c = Math.cos(ang * k); s = Math.sin(ang * k); }
-        const p = i + k, q = p + half, x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c;
-        re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y;
-        const t = c * stepR - s * stepI; s = c * stepI + s * stepR; c = t;
-      }
+  const { c: C, s: D } = circle(n);
+  for (let len = 2, step = n >> 1; len <= n; len *= 2, step >>= 1) {
+    const half = len >> 1;
+    for (let i = 0; i < n; i += len) for (let k = 0, w = 0; k < half; k++, w += step) {
+      const c = C[w], s = D[w], p = i + k, q = p + half, x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c;
+      re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y;
     }
   }
 }
 const pow2 = n => { let s = 1; while (s < n) s *= 2; return s; };
 /** sum over t of a(t + lag) * b(t) for pairs of real signals, added into (re, im); result() turns it into lags. */
 function correlator(na, nb) {
-  const size = pow2(na + nb), re = new Float64Array(size), im = new Float64Array(size);
+  const size = pow2(na + nb), re = new Float64Array(size), im = new Float64Array(size), x = new Float64Array(size), y = new Float64Array(size);
   return {
     add(a, b) {
-      const x = new Float64Array(size), y = new Float64Array(size);
-      x.set(a); y.set(b); transform(x, y); // two real signals in one transform
+      x.fill(0); y.fill(0); x.set(a); y.set(b); transform(x, y); // two real signals in one transform
       for (let i = 0; i < size; i++) {
         const j = (size - i) & (size - 1), ar = (x[i] + x[j]) / 2, ai = (y[i] - y[j]) / 2, br = (y[i] + y[j]) / 2, bi = (x[j] - x[i]) / 2;
         re[i] += ar * br + ai * bi; im[i] += ai * br - ar * bi;
@@ -82,13 +82,14 @@ function spectrum(pcm, hop = HOP) {
     col.sort(); const mid = col[col.length >> 1] || 0;
     for (let t = 0; t < n; t++) raw[t * BINS + k] -= mid;
   }
+  const c = new Float64Array(BINS + 1);
   for (let t = 0; t < n; t++) {
-    const row = t * BINS, c = running(raw.subarray(row, row + BINS));
+    const row = t * BINS; for (let k = 0; k < BINS; k++) c[k + 1] = c[k] + raw[row + k];
     for (let k = 0; k < BINS; k++) { const a = Math.max(0, k - 12), b = Math.min(BINS, k + 13); out[row + k] = Math.max(-3, Math.min(3, raw[row + k] - (c[b] - c[a]) / (b - a))); }
   }
   return { n, out };
 }
-const energy = s => { const e = new Float64Array(s.n + 1); for (let t = 0; t < s.n; t++) { let v = 0; for (let i = t * BINS; i < (t + 1) * BINS; i++) v += s.out[i] ** 2; e[t + 1] = e[t] + v; } return e; };
+const energy = s => { const e = new Float64Array(s.n + 1); for (let t = 0; t < s.n; t++) { let v = 0; for (let i = t * BINS; i < (t + 1) * BINS; i++) v += s.out[i] * s.out[i]; e[t + 1] = e[t] + v; } return e; };
 function matchAudio(a, b) {
   const min = Math.min(250, a.n >> 1, b.n >> 1);
   if (min < 50) return NONE;
@@ -242,21 +243,26 @@ function compare(a, b, near) {
   if (min < 90) return { ...NONE, fit: [] };
   const cross = a.map(y => b.map(x => { const c = correlator(na, nb); c.add(y, x); return c.result(); }));
   const own = b.map((x, i) => b.slice(0, i + 1).map(z => running(x.map((v, t) => v * z[t])))), power = a.map(y => running(y.map(v => v * v)));
-  const first = min - nb, scores = new Float64Array(na - min - first + 1), M = new Float64Array(K * K);
+  // This runs for every possible offset, so the three axes share one Cholesky factor (own is symmetric and has 80 added to its diagonal).
+  const first = min - nb, scores = new Float64Array(na - min - first + 1), F = new Float64Array(K * K), y = new Float64Array(K);
   const weigh = (l, fit) => {
-    const p = Math.max(0, l), q = Math.min(na, nb + l);
-    for (let i = 0; i < K; i++) for (let j = 0; j <= i; j++) M[i * K + j] = M[j * K + i] = own[i][j][q - l] - own[i][j][p - l] + (i === j ? 80 : 0);
+    const p = Math.max(0, l) - l, q = Math.min(na, nb + l) - l;
+    for (let i = 0; i < K; i++) for (let j = 0; j <= i; j++) {
+      let v = own[i][j][q] - own[i][j][p] + (i === j ? 80 : 0);
+      for (let k = 0; k < j; k++) v -= F[i * K + k] * F[j * K + k];
+      F[i * K + j] = i === j ? Math.sqrt(Math.max(v, 1e-9)) : v / F[j * K + j];
+    }
     let sum = 0;
-    a.forEach((_, r) => {
-      const v = cross[r].map(at => at(l)), yy = power[r][q] - power[r][p] + 2;
-      const c = solve(M, v, K); fit?.push(c);
-      const part = Math.max(0, Math.min(.98, c.reduce((e, c, i) => e + c * v[i], 0) / yy));
-      sum -= yy * Math.log(1 - part);
-    });
+    for (let r = 0; r < a.length; r++) {
+      const yy = power[r][q + l] - power[r][p + l] + 2; let good = 0;
+      for (let i = 0; i < K; i++) { let v = cross[r][i](l); for (let k = 0; k < i; k++) v -= F[i * K + k] * y[k]; y[i] = v / F[i * K + i]; good += y[i] * y[i]; }
+      sum -= yy * Math.log(1 - Math.max(0, Math.min(.98, good / yy)));
+      if (fit) { const c = new Array(K); for (let i = K - 1; i >= 0; i--) { let v = y[i]; for (let k = i + 1; k < K; k++) v -= F[k * K + i] * c[k]; c[i] = v / F[i * K + i]; } fit.push(c); }
+    }
     return Math.sqrt(sum);
   };
-  scores.forEach((_, s) => scores[s] = weigh(first + s));
   const p = near ? Math.max(0, Math.min(scores.length - 1, Math.round((near[0] - near[1]) * FPS) - first)) : 0, q = near ? Math.max(p + 1, Math.round((near[0] + near[1]) * FPS) - first) : scores.length;
+  for (let s = p; s < Math.min(q, scores.length); s++) scores[s] = weigh(first + s);
   const hit = pick(scores.subarray(p, q), first + p, 1 / FPS, 1), fit = [];
   weigh(Math.round(hit.offset * FPS), fit);
   return { ...hit, fit };

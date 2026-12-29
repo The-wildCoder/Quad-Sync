@@ -1,8 +1,8 @@
 // Tells goggle recordings, action cams and stick cams apart. A small neural network looks at a few moments of the clip;
-// it was trained on 180 goggle, 15 action cam and 1 stick cam recording (weights in classify.json).
-const KINDS = ['DVR', 'Action cam', 'Handcam'], W = 96, H = 64, POINTS = 6;
+// it was trained on own goggle, action cam and stick cam recordings (training/kinds.mjs, weights in classify.json).
+const KINDS = ['DVR', 'Action cam', 'Handcam'], W = 96, H = 64, POINTS = 5;
 /**
- * frames: RGB pictures W x H, two per moment (0.2 s apart). Returns numbers that describe how the clip behaves:
+ * frames: RGB pictures W x H, two per moment (a tenth of a second apart). Returns numbers that describe how the clip behaves:
  * does the background stay, how much does it move, is there an on-screen display, noise, colour, shape of the picture.
  */
 function features(frames, w, h) {
@@ -34,5 +34,5 @@ function predict(net, x) {
   return e.map(v => v / sum);
 }
 /** Moments spread over the clip, not at the very ends (camera in the hand). */
-const moments = dur => Array.from({ length: POINTS }, (_, i) => Math.max(0, dur * (.12 + .76 * i / (POINTS - 1)) - .1));
+const moments = dur => [.15, .33, .5, .67, .85].map(u => dur * u);
 module.exports = { KINDS, W, H, POINTS, features, predict, moments };

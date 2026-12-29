@@ -266,6 +266,7 @@ if (!window.require) (() => {
     'find-stop': async () => WebMedia.stop(),
     repair: async p => job(() => WebMedia.repair(p)),
     cleanup: async (...a) => job(async () => (await clean()).run(...a)),
+    'cleanup-time': async (...a) => (await clean()).time(...a),
     'cleanup-still': async (...a) => job(async () => (await clean()).still(...a)),
     'cleanup-colors': async (...a) => (await clean()).colors(...a),
     'cleanup-exists': async p => load(p).then(() => true, () => false),
@@ -291,10 +292,10 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.3.2' } // filled in by build-web.js
+    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.0' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '962b86d5', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '04d88cea', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);

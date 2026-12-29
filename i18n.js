@@ -113,6 +113,7 @@ Cleanup|Cleanup|Limpieza|Nettoyage
 Clean up video|Video bereinigen|Limpiar vídeo|Nettoyer la vidéo
 Try it on this picture|An diesem Bild testen|Probar en esta imagen|Tester sur cette image
 Cleaning…|Wird bereinigt…|Limpiando…|Nettoyage…
+Continue in the background|Im Hintergrund weitermachen|Continuar en segundo plano|Continuer en arrière-plan
 Cleaning up the video|Video wird bereinigt|Limpiando el vídeo|Nettoyage de la vidéo
 Your video is clean!|Dein Video ist sauber!|¡Tu vídeo está limpio!|Ta vidéo est propre !
 Before|Vorher|Antes|Avant
@@ -124,12 +125,10 @@ Medium|Mittel|Medio|Moyen
 Super|Super|Súper|Super
 Model selection|Modellauswahl|Selección de modelo|Choix du modèle
 Compare with {}|Mit {} vergleichen|Comparar con {}|Comparer avec {}
-AI model|KI-Modell|Modelo de IA|Modèle d’IA
-Cleans better thanks to AI, but looks a bit AI-generated.|Reinigt dank KI besser, sieht aber etwas nach KI aus.|Limpia mejor gracias a la IA, pero parece un poco generado por IA.|Nettoie mieux grâce à l’IA, mais a un peu l’air généré par IA.
 The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.|Das neueste und beste Modell. Es repariert auch stark gestörte Stellen mit den Bildern davor und danach. Es braucht am längsten.|El modelo más nuevo y mejor. También repara zonas muy dañadas con las imágenes de antes y después. Es el que más tarda.|Le modèle le plus récent et le meilleur. Il répare aussi les zones très abîmées avec les images d’avant et d’après. C’est le plus long.
 The first time, the browser downloads the model (110 MB). Better use Wi-Fi.|Beim ersten Mal lädt der Browser das Modell (110 MB). Am besten im WLAN.|La primera vez, el navegador descarga el modelo (110 MB). Mejor con wifi.|La première fois, le navigateur télécharge le modèle (110 Mo). De préférence en Wi-Fi.
 The cleanup model could not be loaded.|Das Modell zum Bereinigen konnte nicht geladen werden.|No se pudo cargar el modelo de limpieza.|Le modèle de nettoyage n’a pas pu être chargé.
-Keeps the picture natural, but black and white specks can stay.|Das Bild bleibt natürlich, schwarze und weiße Flecken können aber bleiben.|La imagen se mantiene natural, pero pueden quedar motas blancas y negras.|L’image reste naturelle, mais des taches noires et blanches peuvent rester.
+The lightest and weakest model. It keeps the picture natural, but black and white specks can stay.|Das leichteste und schwächste Modell. Das Bild bleibt natürlich, schwarze und weiße Flecken können aber bleiben.|El modelo más ligero y más débil. La imagen se mantiene natural, pero pueden quedar motas blancas y negras.|Le modèle le plus léger et le plus faible. L’image reste naturelle, mais des taches noires et blanches peuvent rester.
 Compare with|Vergleichen mit|Comparar con|Comparer avec
 Compare with the original|Mit dem Original vergleichen|Comparar con el original|Comparer avec l’original
 Automatic colors|Automatische Farben|Colores automáticos|Couleurs automatiques
@@ -186,6 +185,10 @@ Preparing texts and logos…|Texte und Logos werden vorbereitet…|Preparando te
 About {} seconds left|Noch etwa {} Sekunden|Quedan unos {} segundos|Encore {} secondes environ
 About {} min left|Noch etwa {} Min.|Quedan unos {} min|Encore {} min environ
 About {} h left|Noch etwa {} Std.|Quedan unas {} h|Encore {} h environ
+Estimated time: measuring…|Geschätzte Zeit: wird gemessen…|Tiempo estimado: midiendo…|Temps estimé : mesure en cours…
+Estimated time: about {} seconds|Geschätzte Zeit: etwa {} Sekunden|Tiempo estimado: unos {} segundos|Temps estimé : environ {} secondes
+Estimated time: about {} min|Geschätzte Zeit: etwa {} Min.|Tiempo estimado: unos {} min|Temps estimé : environ {} min
+Estimated time: about {} h|Geschätzte Zeit: etwa {} Std.|Tiempo estimado: unas {} h|Temps estimé : environ {} h
 Almost done…|Fast fertig…|Casi listo…|Presque fini…
 Finishing the file…|Datei wird fertiggestellt…|Terminando el archivo…|Finalisation du fichier…
 Stopping…|Wird abgebrochen…|Deteniendo…|Arrêt…
@@ -244,6 +247,11 @@ Find matching action footage|Passende Action-Cam finden|Buscar cámara de acció
 Find matching stick cam|Passende Stickcam finden|Buscar stick cam|Trouver la stick cam correspondante
 Find all|Alles finden|Buscar todo|Tout trouver
 Click the clip you want matches for.|Klick den Clip an, zu dem du etwas suchst.|Pulsa el clip para el que buscas pareja.|Clique sur le clip de référence.
+{} s left at most|Noch höchstens {} s|Quedan como mucho {} s|Encore {} s au maximum
+{} min left at most|Noch höchstens {} min|Quedan como mucho {} min|Encore {} min au maximum
+Almost done|Gleich fertig|Casi listo|Presque fini
+Remove all clips|Alle Clips entfernen|Quitar todos los clips|Retirer tous les clips
+Empties the list only. Your video files stay where they are.|Leert nur die Liste. Deine Videodateien bleiben, wo sie sind.|Solo vacía la lista. Tus archivos de vídeo se quedan donde están.|Vide seulement la liste. Tes fichiers vidéo restent en place.
 Looking for matches to {}|Suche passend zu {}|Buscando pareja para {}|Recherche pour {}
 1 file cannot be read.|1 Datei ist nicht lesbar.|1 archivo no se puede leer.|1 fichier est illisible.
 {} files cannot be read.|{} Dateien sind nicht lesbar.|{} archivos no se pueden leer.|{} fichiers sont illisibles.
@@ -317,6 +325,11 @@ Syncing your videos|Deine Videos werden gesynct|Sincronizando tus vídeos|Synchr
 Synced!|Synchron!|¡Sincronizado!|Synchronisé !
 Analyzing sound and movement|Ton und Bewegung werden verglichen|Analizando sonido y movimiento|Analyse du son et du mouvement
 Your clip|Dein Clip|Tu clip|Ton clip
+What are these clips?|Was sind das für Clips?|¿Qué clips son?|Quels sont ces clips ?
+Detect automatically|Automatisch erkennen|Detectar automáticamente|Détecter automatiquement
+All are DVR|Alles DVR|Todo DVR|Tout DVR
+All are action cam|Alles Action-Cam|Todo action cam|Tout action cam
+All are stick cam|Alles Stickcam|Todo stick cam|Tout stick cam
 Clips to search|Clips zum Durchsuchen|Clips donde buscar|Clips à parcourir
 Drop one clip here|Zieh hier einen Clip rein|Suelta aquí un clip|Dépose un clip ici
 Drop all the clips that could match|Zieh alle Clips rein, die passen könnten|Suelta todos los clips que podrían encajar|Dépose tous les clips possibles
@@ -498,6 +511,10 @@ Download opened in your browser|Download im Browser geöffnet|Descarga abierta e
 When it is finished, open the file to install the update.|Öffne die Datei, wenn sie fertig geladen ist, um das Update zu installieren.|Cuando termine, abre el archivo para instalar la actualización.|Une fois terminé, ouvre le fichier pour installer la mise à jour.
 Updated to version {}.|Auf Version {} aktualisiert.|Actualizado a la versión {}.|Mis à jour vers la version {}.
 Try again|Erneut versuchen|Intentar de nuevo|Réessayer
+Looking for updates…|Suche nach Updates…|Buscando actualizaciones…|Recherche de mises à jour…
+You have the newest version|Du bist auf dem neuesten Stand|Tienes la versión más reciente|Vous avez la dernière version
+Version {} is available|Version {} ist verfügbar|La versión {} está disponible|La version {} est disponible
+Could not look for updates|Updates konnten nicht geprüft werden|No se pudieron buscar actualizaciones|Impossible de rechercher des mises à jour
 Update available|Update verfügbar|Actualización disponible|Mise à jour disponible
 Update now|Jetzt aktualisieren|Actualizar ahora|Mettre à jour
 Later|Später|Más tarde|Plus tard

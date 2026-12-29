@@ -76,6 +76,9 @@ document.querySelectorAll('[data-version]').forEach(e => e.textContent = `v${VER
   const last = localStorage.getItem('version'); localStorage.setItem('version', VERSION);
   if (last && last !== VERSION) setTimeout(() => say(`Updated to version ${VERSION}.`), 1200);
 }
+// The start screen tells whether this is the newest version.
+ipc.on('update-state', (_, text, newest) => { const s = $('#updateState'); s.textContent = text; s.classList.toggle('newest', !!newest); });
+if (window.Android) $('#github').remove(); // its window cannot open other pages
 // A newer version was found (main.js, or the Android app). Asked only when nothing else is going on.
 let updateStep = null;
 ipc.on('update-progress', (_, p) => updateStep?.(p));
