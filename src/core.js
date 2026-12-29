@@ -242,7 +242,7 @@ function exportArgs(clips, o) {
       f.push(`${a},adelay=${Math.round((s + (a0 + shift - c.in) * rate(c)) * 1000)}:all=1[${id}a]`); audio.push(`[${id}a]`);
     });
     const bend = v1 - v0, clockOf = normal ? '' : Math.abs(bend) < 1e-6 ? `setpts=PTS/${v0},` : `setpts='(sqrt(${v0 * v0}+${2 * bend / scene.len}*PTS*TB)-${v0})*${scene.len / bend}/TB',`;
-    f.push(`[${last}]${rev ? 'format=yuv420p,reverse,' : ''}${clockOf}fps=${o.fps}${normal && !rev ? '' : `,tpad=stop_mode=clone:stop_duration=1,trim=end=${(scene.len - .2 / o.fps).toFixed(5)}`},format=yuv420p,settb=AVTB[${S}v]`);
+    f.push(`[${last}]${rev ? 'format=yuv420p,reverse,' : ''}${normal ? '' : 'settb=AVTB,'}${clockOf}fps=${o.fps},tpad=stop_mode=clone:stop_duration=1,trim=end=${(scene.len - .2 / o.fps).toFixed(5)},format=yuv420p,settb=AVTB[${S}v]`);
     // Speed of the sound: a filter goes down to half speed, so slow motion takes several. A ramp is followed in small steps.
     const low = Math.min(v0, v1), n = low >= .5 ? 1 : low >= .25 ? 2 : 4, steps = [];
     if (bend) for (let u = 0; u < scene.len; u += .1) for (let i = 0; i < n; i++) steps.push(`${(v0 * u + bend * u * u / 2 / scene.len).toFixed(3)} atempo@${S}${i} tempo ${(Edit.paceAt(scene, Math.min(scene.len, u + .05)) ** (1 / n)).toFixed(4)}`);
@@ -265,12 +265,12 @@ function exportArgs(clips, o) {
   // Music lies on the clock of the finished video, over the sound of the clips.
   const songs = type === 'gif' ? [] : (o.songs || []).filter(s => s.vol > 0 && !silent(s, clips, o.songs) && s.start < dur && s.out - s.in > .05), audible = loud || songs.length > 0;
   if (songs.length) {
-    f.push(loud ? `[${sound}]apad=whole_dur=${dur}[m]` : `anullsrc=r=48000:cl=stereo:d=${dur}[m]`);
+    f.push(loud ? `[${sound}]apad[m]` : `anullsrc=r=48000:cl=stereo[m]`);
     songs.forEach((s, i) => {
       const [at, skip] = open(s.path, s.in), len = Math.min(s.out - s.in, dur - s.start), full = s.out - s.in;
       f.push(`[${at}:a]atrim=${s.in - skip}:${s.in - skip + len},asetpts=PTS-STARTPTS,${s.ear === 'L' || s.ear === 'R' ? BOTH(s.ear) : STEREO},volume=${s.vol / 100}${s.fi > 0 ? `,afade=t=in:d=${s.fi}` : ''}${s.fo > 0 && full - s.fo < len ? `,afade=t=out:st=${Math.max(0, full - s.fo)}:d=${s.fo}` : ''},adelay=${Math.round(s.start * 1000)}:all=1[m${i}]`);
     });
-    f.push(`[m]${songs.map((_, i) => `[m${i}]`).join('')}amix=inputs=${songs.length + 1}:normalize=0:duration=first[mm]`); sound = 'mm';
+    f.push(`[m]${songs.map((_, i) => `[m${i}]`).join('')}amix=inputs=${songs.length + 1}:normalize=0:duration=first,atrim=0:${dur}[mm]`); sound = 'mm';
   }
   // Sponsor layers: transparent frames drawn by the interface, listed in ffconcat files.
   const base = inputs;
