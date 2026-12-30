@@ -9,7 +9,9 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20our%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/kyX6gSB6MU)
 [![Download](https://img.shields.io/badge/Download-Latest%20Release-2ea44f?logoColor=white)](https://github.com/The-wildCoder/Quad-Sync/releases)
-[![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial-blue)](LICENSE)
+[![License](https://img.shields.io/badge/License-Free%20to%20use%2C%20not%20to%20sell-blue)](#license)
+
+Made by [![Rhino_FPV on Instagram](https://img.shields.io/badge/Rhino__FPV-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/rhino_fpv/) and [![Gfil.fpv on Instagram](https://img.shields.io/badge/Gfil.fpv-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/gfil.fpv/)
 
 </div>
 
@@ -111,17 +113,23 @@ The app is in `src`, the tests are in `test`, the build steps in `scripts` and t
 
 ## License
 
-**The software: free to use, not to sell.** QuadSync is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE), with an [additional permission](NOTICE) to run it for any purpose:
+**In short: QuadSync is free for everyone. Your videos belong to you. Nobody may sell QuadSync.**
 
-| | Allowed? |
+| What you want to do | Allowed? |
 |---|---|
-| Use the app, also for videos you are paid for | yes, free of charge |
-| Read and change the code, and share it for free | yes, with the license and the notice |
-| Sell QuadSync, its code or a changed version, or make money with it in another way (paid download, subscription, paid service, advertising, part of a product that is sold) | no, only with written permission |
+| Use QuadSync, privately or as a company | ✅ free of charge |
+| Get paid for videos you made with it (clients, sponsors, YouTube) | ✅ free of charge |
+| Read and change the code | ✅ |
+| Share QuadSync or your changed version for free | ✅ keep the [license](LICENSE) and the [notice](NOTICE) with it |
+| Sell QuadSync, its code or a changed version | ❌ only with written permission |
+| Make money with the software in another way: paid download, subscription, paid service, advertising, part of a product that is sold | ❌ only with written permission |
 
+**The software** is source-available, which means that everyone can read the code, but it is not open source. It is under the [PolyForm Noncommercial License 1.0.0](LICENSE). The [NOTICE](NOTICE) adds the permission to run it for any purpose, paid work included.
 
-**What you create with it: free.** The licensor claims no rights in your videos, sounds, GIFs, pictures and project files. Everything of QuadSync that becomes part of them (the drawing of the stick overlay, text styles, layouts, transitions and animations) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), as far as the licensor holds rights in it. You may use, change and sell your results without naming QuadSync.
+**What you create with it** is yours. We claim no rights in your videos, sounds, GIFs, pictures and project files. Everything of QuadSync that becomes part of them (the drawing of the stick overlay, text styles, layouts, transitions and animations) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), as far as we hold rights in it. You do not have to name QuadSync.
 
-**What comes from others: their terms.** Your recordings, music, logos, images and the fonts of your device keep their own rights. Bundled programs, libraries and data keep their own licenses, see [THIRD-PARTY.md](docs/THIRD-PARTY.md).
+**What comes from others** keeps its own terms: your recordings, music, logos, images and the fonts of your device, and the programs, libraries and data that come with QuadSync, see [THIRD-PARTY.md](docs/THIRD-PARTY.md).
 
-Versions that were already published stay available under the license they were published with.
+**Older versions** stay available under the license they were published with.
+
+This is a summary. The texts in [LICENSE](LICENSE) and [NOTICE](NOTICE) are what counts.
