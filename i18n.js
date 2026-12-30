@@ -113,6 +113,23 @@ Cleanup|Cleanup|Limpieza|Nettoyage
 Clean up video|Video bereinigen|Limpiar vídeo|Nettoyer la vidéo
 Try it on this picture|An diesem Bild testen|Probar en esta imagen|Tester sur cette image
 Cleaning…|Wird bereinigt…|Limpiando…|Nettoyage…
+Clean a DVR folder|DVR-Ordner bereinigen|Limpiar una carpeta DVR|Nettoyer un dossier DVR
+Choose a folder, and all videos in it are cleaned|Ordner wählen, und alle Videos darin werden bereinigt|Elige una carpeta y se limpian todos sus vídeos|Choisis un dossier, et toutes ses vidéos sont nettoyées
+The clean copies go into the folder "Cleaned". Your original files stay as they are.|Die sauberen Kopien kommen in den Ordner „Cleaned“. Deine Originale bleiben, wie sie sind.|Las copias limpias van a la carpeta "Cleaned". Tus archivos originales no cambian.|Les copies propres vont dans le dossier « Cleaned ». Tes fichiers originaux restent intacts.
+Other folder|Anderer Ordner|Otra carpeta|Autre dossier
+No videos in this folder.|Keine Videos in diesem Ordner.|No hay vídeos en esta carpeta.|Aucune vidéo dans ce dossier.
+Clean copy exists|Saubere Kopie vorhanden|Ya hay copia limpia|Copie propre existante
+Cannot be read|Nicht lesbar|No se puede leer|Illisible
+Waiting|Wartet|En espera|En attente
+Clean ✓|Sauber ✓|Limpio ✓|Propre ✓
+Clean 1 video|1 Video bereinigen|Limpiar 1 vídeo|Nettoyer 1 vidéo
+Clean {} videos|{} Videos bereinigen|Limpiar {} vídeos|Nettoyer {} vidéos
+{} of {} videos are clean.|{} von {} Videos sind sauber.|{} de {} vídeos están limpios.|{} vidéos sur {} sont propres.
+Your videos are clean!|Deine Videos sind sauber!|¡Tus vídeos están limpios!|Tes vidéos sont propres !
+Estimated time: about {} s|Geschätzte Zeit: etwa {} s|Tiempo estimado: unos {} s|Temps estimé : environ {} s
+About {} s left|Noch etwa {} s|Quedan unos {} s|Encore {} s environ
+All your videos are muted, so the finished video has no sound.|Alle deine Videos sind stumm, das fertige Video hat also keinen Ton.|Todos tus vídeos están silenciados, así que el vídeo final no tendrá sonido.|Toutes tes vidéos sont muettes, la vidéo finale n’aura donc pas de son.
+Turn the sound on|Ton einschalten|Activar el sonido|Activer le son
 Continue in the background|Im Hintergrund weitermachen|Continuar en segundo plano|Continuer en arrière-plan
 Cleaning up the video|Video wird bereinigt|Limpiando el vídeo|Nettoyage de la vidéo
 Your video is clean!|Dein Video ist sauber!|¡Tu vídeo está limpio!|Ta vidéo est propre !
@@ -159,6 +176,14 @@ Look|Aussehen|Aspecto|Apparence
 Radio|Funke|Emisora|Radio
 Round|Rund|Redondo|Rond
 Square|Eckig|Cuadrado|Carré
+Trail|Schweif|Estela|Traînée
+Trail length|Länge des Schweifs|Duración de la estela|Durée de la traînée
+Trail strength|Stärke des Schweifs|Intensidad de la estela|Intensité de la traînée
+Behind the stick tip|Hinter der Stick-Spitze|Detrás de la punta del stick|Derrière la pointe du stick
+Stick to the center|Stick bis zur Mitte|Stick hasta el centro|Stick jusqu’au centre
+Double-click: usual value|Doppelklick: üblicher Wert|Doble clic: valor habitual|Double-clic : valeur habituelle
+How strongly the way of the sticks stays visible behind them.|Wie stark der Weg der Sticks hinter ihnen sichtbar bleibt.|Con qué fuerza se ve el recorrido detrás de los sticks.|Intensité de la trace laissée derrière les sticks.
+How long the trail stays visible.|Wie lange der Schweif sichtbar bleibt.|Cuánto tiempo se ve la estela.|Durée pendant laquelle la traînée reste visible.
 No background|Ohne Hintergrund|Sin fondo|Sans fond
 Stick mode|Stick-Mode|Modo de sticks|Mode des sticks
 Camera angle|Kamerawinkel|Ángulo de cámara|Angle de caméra
@@ -274,6 +299,10 @@ Bring to front|Nach vorne|Traer al frente|Mettre devant
 Fill the screen|Ganzes Bild|Pantalla completa|Plein écran
 Drag to move, pull the corners to resize. Hold Alt to turn off snapping.|Ziehen verschiebt, die Ecken ändern die Größe. Alt halten schaltet das Einrasten aus.|Arrastra para mover, tira de las esquinas para cambiar el tamaño. Alt desactiva el ajuste.|Glisse pour déplacer, tire les coins pour redimensionner. Alt désactive l’aimant.
 Save layout|Layout speichern|Guardar diseño|Enregistrer
+Save logos and texts in this layout|Logos und Texte in diesem Layout speichern|Guardar logos y textos en este diseño|Enregistrer logos et textes dans cette disposition
+Position, size and animation are saved, too|Position, Größe und Animation werden mitgespeichert|También se guardan la posición, el tamaño y la animación|La position, la taille et l’animation sont aussi enregistrées
+Saved with the layout. It brings them along whenever you choose it.|Im Layout gespeichert. Es bringt sie jedes Mal mit, wenn du es auswählst.|Guardado con el diseño. Aparecerán cada vez que lo elijas.|Enregistré avec la disposition. Ils reviennent chaque fois que tu la choisis.
+The layout has no logos and texts anymore.|Das Layout hat keine Logos und Texte mehr.|El diseño ya no tiene logos ni textos.|La disposition n’a plus de logos ni de textes.
 Layout saved.|Layout gespeichert.|Diseño guardado.|Disposition enregistrée.
 Text|Text|Texto|Texte
 Your text|Dein Text|Tu texto|Ton texte

@@ -184,6 +184,13 @@ function soundFilter(c) {
 }
 /** With a solo anywhere only the clips and songs marked as solo are heard. */
 const silent = (x, clips, songs = []) => !!x.mute || !x.solo && [...clips, ...songs].some(o => o.solo);
+/** Goggles mostly record hiss, so they are muted while another camera is heard, but never the last sound there is. autoMute: the user has not decided. */
+function hush(clips) {
+  const others = clips.some(c => c.audio && c.role !== 'DVR'), one = others ? null : clips.find(c => c.main && c.audio) || clips.find(c => c.audio);
+  for (const c of clips) if (c.autoMute) c.mute = c.role === 'DVR' && c !== one;
+}
+/** Is anything heard in the end? */
+const audible = (clips, songs = []) => [...clips.filter(c => c.audio), ...songs].some(x => !silent(x, clips, songs) && x.vol > 0);
 /** Pieces of a scene that are short enough to be turned round in memory; a normal scene stays in one piece. */
 function portions(s, o) {
   if (!s.rev) return [s];
@@ -351,4 +358,4 @@ function exportArgs(clips, o) {
   args.push(o.out);
   return { args, dur };
 }
-if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
+if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, hush, audible, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };

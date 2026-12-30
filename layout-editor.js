@@ -6,6 +6,21 @@ const MyLayouts = (() => {
   try { Object.assign(MINE, JSON.parse(localStorage.getItem(STORE)) || {}); Object.keys(MINE).forEach(option); } catch {}
   /** A project from another computer brings its layout along. */
   function ensure(id, data) { if (id && data && !MINE[id]) { MINE[id] = data; option(id); keep(); } }
+  // The standard layouts remember logos, images and texts as well, for each video format on its own. Own layouts carry theirs in `extras`.
+  let KEPT = {}; try { KEPT = JSON.parse(localStorage.getItem('layoutLogos')) || {}; } catch {}
+  const slot = (mode, upright) => `${mode}:${upright || mode === 'stack' ? 'tall' : 'wide'}`;
+  /** The logos, images and texts saved with a layout, or undefined. */
+  const logos = (mode = select.value, upright = tall()) => MINE[mode] ? MINE[mode].extras : KEPT[slot(mode, upright)];
+  /** Saves what lies on the video now with the layout that is chosen. */
+  function saveLogos() {
+    const mode = select.value, list = SponsorUI.parts(), extras = list.map(p => p.part);
+    if (MINE[mode]) { if (extras.length) MINE[mode].extras = extras; else delete MINE[mode].extras; keep(); }
+    else { if (extras.length) KEPT[slot(mode, tall())] = extras; else delete KEPT[slot(mode, tall())]; localStorage.setItem('layoutLogos', JSON.stringify(KEPT)); }
+    for (const { it } of list) it.layout = true; // they change with the layout from now on
+    Panes.refresh(); say(extras.length ? 'Saved with the layout. It brings them along whenever you choose it.' : 'The layout has no logos and texts anymore.');
+  }
+  /** The first videos of a project: the chosen layout brings its logos along. */
+  const first = () => { if (!SponsorUI.items.length) SponsorUI.dress(logos()); };
   function use(id) { select.value = id; select.onchange(); Panes.mine(); }
   function remove(id) { const now = select.value === id; delete MINE[id]; [...select.options].find(o => o.value === id)?.remove(); keep(); if (now) { select.value = 'side'; select.onchange(); } Panes.refresh(); }
 
@@ -18,7 +33,9 @@ const MyLayouts = (() => {
     if (!Object.keys(start).length) start['Action cam'] = { x: 0, y: 0, w: 1, h: 1, z: 0, fit: 'cover' };
     // Logos, images and texts of the layout. They always lie on top of the videos, as in the finished video.
     const EXTRA = { logo: 'Logo', image: 'Image', text: 'Text' }, pageShape = () => upright ? 9 / 16 : 16 / 9, ratioOf = b => { const p = SponsorUI.face(b); return p ? (p.naturalWidth || p.width) / (p.naturalHeight || p.height) : 1; };
-    let count = 0; for (const e of old?.extras || []) start[`+${++count}`] = { ...e, ...(e.text && { text: { ...e.text } }), z: 1000 + count };
+    let count = 0; const shown = {};
+    if (!old) for (const { it, part } of clips.length ? SponsorUI.parts() : []) { shown[`+${++count}`] = it; start[`+${count}`] = { ...part, z: 1000 + count }; }
+    for (const e of old?.extras || []) start[`+${++count}`] = { ...e, ...(e.text && { text: { ...e.text } }), z: 1000 + count };
     d.innerHTML = `<h2></h2><div class="work"><div class="hold"><div class="page"></div></div><div class="side"><input type="text" maxlength="40" placeholder="Name of the layout" aria-label="Name of the layout"><select data-f aria-label="Video format"><option value="tall">Portrait 9:16</option><option value="wide">Landscape 16:9</option></select><hr>
       ${Object.entries(ROLES).map(([r, [n]]) => `<label><input type="checkbox" data-r="${r}">${n}</label>`).join('')}<hr><div class="also">${Object.entries(EXTRA).map(([k, n]) => `<button data-x="${k}">+ ${n}</button>`).join('')}</div><div class="about"></div><hr><button data-a="front">Bring to front</button><button data-a="full">Fill the screen</button><label><input type="checkbox" data-a="fit">Fill frame</label><p class="hint">Drag to move, pull the corners to resize. Hold Alt to turn off snapping.</p></div></div>
       <div class="buttons"><button data-a="no">Cancel</button><button data-a="ok" class="primary">Save layout</button></div>`;
@@ -103,12 +120,13 @@ const MyLayouts = (() => {
       if (a === 'no') d.close();
       if (a === 'ok') {
         const key = id || `my:${Math.random().toString(36).slice(2, 9)}`, n = v => +v.toFixed(4); videos().sort((p, q) => start[p].z - start[q].z).forEach((r, i) => start[r].z = i);
-        const extras = Object.values(start).filter(b => b.kind).sort((p, q) => p.z - q.z).map(({ kind, logo, name, text, x, y, w, h }) => ({ kind, logo, name, ...(text && { text }), x: n(x), y: n(y), w: n(w), h: n(h) }));
+        const extras = Object.values(start).filter(b => b.kind).sort((p, q) => p.z - q.z).map(({ kind, logo, name, text, look, x, y, w, h }) => ({ kind, logo, name, ...(text && { text }), ...(look && { look }), x: n(x), y: n(y), w: n(w), h: n(h) }));
         MINE[key] = { name: name.value.trim() || `${window.tr?.('My layout') || 'My layout'} ${Object.keys(MINE).length + (id ? 0 : 1)}`, tall: upright, ...(extras.length && { extras }), boxes: Object.fromEntries(videos().map(r => [r, start[r]]).map(([r, b]) => [r, { x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), z: b.z, fit: b.fit }])) };
+        for (const [k, it] of Object.entries(shown)) if (start[k]) it.layout = true; // the layout brings them now, so they must not lie there twice
         option(key); keep(); d.close(); use(key); say('Layout saved.');
       }
     };
     d.onclose = () => Motion.leave(d); document.body.append(d); d.showModal(); draw();
   }
-  return { edit, remove, ensure, use };
+  return { edit, remove, ensure, use, logos, saveLogos, first };
 })();

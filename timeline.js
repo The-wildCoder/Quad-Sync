@@ -180,7 +180,7 @@ function timeline() {
 function soundHead(name, list) {
   const head = Object.assign(document.createElement('div'), { className: 'head slim', textContent: name }), box = document.createElement('span'), heard = list === songs ? songs : list.filter(o => o.audio);
   for (const [k, text, title] of [['mute', heard.length && heard.every(o => o.mute) ? '🔇' : '🔊', 'Mute'], ['solo', 'S', 'Solo: only hear this track']]) {
-    const on = heard.length > 0 && heard.every(o => o[k]), b = Object.assign(document.createElement('button'), { textContent: text, title, disabled: !heard.length, onclick: () => { heard.forEach(o => o[k] = !on); cards(); timeline(); } }); b.setAttribute('aria-pressed', on); box.append(b);
+    const on = heard.length > 0 && heard.every(o => o[k]), b = Object.assign(document.createElement('button'), { textContent: text, title, disabled: !heard.length, onclick: () => { heard.forEach(o => { o[k] = !on; if (k === 'mute') o.autoMute = false; }); cards(); timeline(); } }); b.setAttribute('aria-pressed', on); box.append(b);
   }
   head.append(box); return head;
 }
@@ -335,7 +335,6 @@ const Volume = (() => {
   function attach(c, box) {
     box.oninput = e => { e.stopPropagation(); if (e.target.dataset.n !== undefined && e.target.value === '') return; set(c, e.target.dataset.v !== undefined ? toVol(+e.target.value) : +e.target.value); show(c, box); };
     box.onchange = e => { e.stopPropagation(); show(c, box); timeline(); };
-    box.ondblclick = e => { if (e.target.dataset.v === undefined) return; set(c, 100); show(c, box); timeline(); };
     box.onclick = e => { if (e.target.dataset.all === undefined) return; e.stopPropagation(); const v = Edit.volume(scene(), c); c.vol = v; sections = sections.map(({ vol, ...x }) => { const { [c.uid]: _, ...rest } = vol || {}; return Object.keys(rest).length ? { ...x, vol: rest } : x; }); show(c, box); timeline(); };
     show(c, box);
   }
@@ -350,7 +349,7 @@ const Volume = (() => {
       const parts = list.map(s => s.gap ? [0, 0] : [Math.max(c.in, toLocal(c, s.a)), Math.min(c.out, toLocal(c, s.b))]), there = parts.map(([a, b]) => b - a > .2), ask = parts.filter((p, i) => there[i]); if (!ask.length) continue;
       const got = await ipc.invoke('loudness', c.path, c.ear ||= await ipc.invoke('ear', c.path), ask); let n = 0, first = null;
       list.forEach((s, i) => { if (!there[i]) return; const v = Edit.mix(use.length > 1 && (c.role === 'Handcam' || !near.includes(c)), got[n++]); if (v === null) return; first ??= v; if (split_) next[s.k].vol[c.uid] = v; else { c.vol = v; if (next) delete next[s.k].vol[c.uid]; } });
-      if (first !== null) { c.mute = false; good++; told.push(`${NAMES[c.role] || c.role} ${first}%`); }
+      if (first !== null) { c.mute = c.autoMute = false; good++; told.push(`${NAMES[c.role] || c.role} ${first}%`); }
     }
     if (good < 2) say('One of the videos has no sound to combine.', true); else say(`Sounds combined: ${told.join(', ')}`);
     if (next) sections = next; cards(); timeline();
@@ -414,13 +413,14 @@ const Panes = (() => {
     },
     layout() {
       const tab = (name, mine) => { const b = el('button', { textContent: name, onclick: () => { own = mine; refresh(); } }); b.setAttribute('aria-pressed', own === mine); return b; };
-      return [el('div', { className: 'seg2' }, tab('Layouts', false), tab('My layouts', true)), ...(own ? [el('button', { className: 'primary', textContent: '+ New layout', onclick: () => MyLayouts.edit() }), window.layoutTiles(true)] : [window.layoutTiles()])];
+      return [el('div', { className: 'seg2' }, tab('Layouts', false), tab('My layouts', true)), ...(own ? [el('button', { className: 'primary', textContent: '+ New layout', onclick: () => MyLayouts.edit() }), window.layoutTiles(true)] : [window.layoutTiles()]),
+        ...(clips.length && (SponsorUI.items.some(i => !i.sticks) || MyLayouts.logos()) ? [el('button', { textContent: 'Save logos and texts in this layout', title: 'Position, size and animation are saved, too', onclick: () => MyLayouts.saveLogos() })] : [])];
     },
-    text() { return [el('button', { className: 'primary', textContent: '+ Add text', onclick: () => SponsorUI.addText() }), el('div', { className: 'tilesx' }, ...SponsorUI.textStyles())]; },
+    text() { return [clips.length ? '' : el('p', { className: 'hint', textContent: 'Add videos first.' }), el('button', { className: 'primary', textContent: '+ Add text', onclick: () => SponsorUI.addText() }), el('div', { className: 'tilesx' }, ...SponsorUI.textStyles())]; },
     transitions() {
       const s = target(), cur = s && sections?.[s.k]?.tr;
       if (cur) trD = cur.d;
-      const d = el('input', { type: 'range', min: .2, max: 2, step: .1, value: trD, oninput: e => { trD = +e.target.value; out.textContent = `${trD.toFixed(1)} s`; const t = target(); if (t && sections[t.k].tr) { sections[t.k] = { ...sections[t.k], tr: { ...sections[t.k].tr, d: trD } }; } }, onchange: () => timeline() }), out = el('output', { textContent: `${trD.toFixed(1)} s` });
+      const d = el('input', { type: 'range', className: 'trd', min: .2, max: 2, step: .1, value: trD, oninput: e => { trD = +e.target.value; out.textContent = `${trD.toFixed(1)} s`; const t = target(); if (t && sections[t.k].tr) { sections[t.k] = { ...sections[t.k], tr: { ...sections[t.k].tr, d: trD } }; } }, onchange: () => timeline() }), out = el('output', { textContent: `${trD.toFixed(1)} s` }); d.dataset.usual = .6;
       return [s ? '' : el('p', { className: 'hint', textContent: 'Split the video first. Transitions go between two scenes.' }), tiles([['none', 'None'], ...Object.entries(Edit.TRANSITIONS)], k => setTr(k === 'none' ? null : k), cur?.type || 'none'),
         el('label', { className: 'ctl' }, 'Length ', out, d), el('button', { textContent: 'Use for all cuts', disabled: !cur, onclick: () => setTr(cur.type, true) })];
     },

@@ -20,10 +20,9 @@ window.StickUI = (() => {
   function live(it, t, list) {
     const c = clipOf(it); if (!c) return null;
     const j = known.get(c.path); if (!j) { load(c).catch(e => say(`${c.name}: ${e.message}`, true)); return null; }
-    const at = fileTime(c, t, list), p = j.data && at > -1e6 && Sticks.at(j.data, at, it.sticks); // far below: a gap
-    return p ? Sticks.place(p, it.sticks.mode) : null;
+    const at = fileTime(c, t, list); return j.data && at > -1e6 ? Sticks.live(j.data, at, it.sticks) : null; // far below: a gap
   }
-  async function add(look) {
+  async function add(style) {
     const list = clips.filter(c => c.role !== 'Handcam'), c = list.find(x => ids(x) === from) || list.find(x => x.role === 'DVR') || list[0];
     if (!c) return say('Add a video from the drone first.');
     if (!known.get(c.path)?.data) {
@@ -32,7 +31,7 @@ window.StickUI = (() => {
       catch (e) { box.close(); return /Cancelled\./.test(e.message) ? undefined : say(`${c.name}: ${e.message}`, true); }
     }
     if (!clips.includes(c)) return;
-    SponsorUI.addSticks({ ...Sticks.PLAIN, look, clip: ids(c) });
+    SponsorUI.addSticks({ ...Sticks.PLAIN, ...style, clip: ids(c) });
     if (note(c)) say(note(c), true);
   }
   const note = c => ({ bild: 'No readable battery voltage in this video, so the throttle is only guessed.' })[known.get(c?.path)?.data?.mode] || '';
@@ -40,7 +39,7 @@ window.StickUI = (() => {
     const list = clips.filter(c => c.role !== 'Handcam'), now = list.find(c => ids(c) === from) || list.find(c => c.role === 'DVR') || list[0];
     const pick = el('select', { ariaLabel: 'Video', onchange: e => from = e.target.value }, ...list.map(c => new Option(c.name, ids(c), false, c === now)));
     return [el('p', { className: 'hint', textContent: 'Shows your stick movements. They are calculated from how the quad turns and how the battery voltage drops.' }), ...(list.length > 1 ? [pick] : []),
-      el('div', { className: 'tilesx' }, ...Object.entries(Sticks.LOOKS).map(([k, n]) => { const c = el('canvas', { width: Sticks.W, height: Sticks.H }), b = el('button', { className: 'fx', disabled: !list.length, onclick: () => add(k) }, c, el('span', { textContent: n })); c.style.width = '100%'; Sticks.draw(c.getContext('2d'), [-.25, .3, .55, .4], { ...Sticks.PLAIN, look: k }); return b; }))];
+      el('div', { className: 'tilesx' }, ...Object.entries(Sticks.LOOKS).map(([look, n]) => { const c = el('canvas', { width: Sticks.W, height: Sticks.H }), b = el('button', { className: 'fx', disabled: !list.length, onclick: () => add({ look }) }, c, el('span', { textContent: n })); c.style.width = '100%'; if (look === 'plain') Object.assign(c.style, { background: '#46525f', borderRadius: '8px' }); Sticks.draw(c.getContext('2d'), [-.25, .3, .55, .4], { ...Sticks.PLAIN, look }); return b; }))];
   }
   /** Export: every overlay needs its data first. */
   const ready = items => Promise.all(items.filter(i => i.sticks && i.visible && clipOf(i)).map(i => load(clipOf(i))));

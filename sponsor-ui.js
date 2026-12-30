@@ -55,6 +55,7 @@ function texts() {
   }
 }
 function addText(style = {}) {
+  if (!clips.length) return say('Add videos first.');
   const end = total(), text = { ...PLAIN, ...style, value: window.tr?.(PLAIN.value) || PLAIN.value }, img = typeset(text), [W, H] = exportSize(), k = Math.min(W, H);
   let start = T; if (end && start > end - 1) start = Math.max(0, end - 5);
   const ht = .13, it = S.create('', { name: 'Text', text: { ...text, shape: [img.width, img.height] }, h: ht, w: ht * img.width / img.height, y: .5, x: .5, start, end: end ? Math.min(start + 5, end) : start + 5 });
@@ -168,6 +169,7 @@ function show(on) {
 async function add(logo, at = {}) {
   const entry = find(logo), rec = images.get(logo), photo = IMAGES.lib.items.includes(entry);
   if (!entry) return;
+  if (!clips.length) return say('Add videos first.');
   await rec.done;
   if (rec.broken) return say(`${entry.name} cannot be read as an image.`, true);
   const ratio = rec.img.naturalWidth / rec.img.naturalHeight;
@@ -212,7 +214,7 @@ function deselect() {
 function field(it, key) {
   const [W, H] = exportSize(), k = Math.min(W, H), sc = it.scale / 100, end = total();
   const [group, name] = key.split('.');
-  if (group === 'sticks') return [() => it.sticks[name], v => it.sticks[name] = typeof it.sticks[name] === 'number' ? +v : v];
+  if (group === 'sticks') return [() => it.sticks[name] ?? Sticks.PLAIN[name], v => it.sticks[name] = typeof Sticks.PLAIN[name] === 'number' ? +v : v]; // older projects do not know all of them
   if (name) return [() => it[group][name], v => it[group][name] = typeof it[group][name] === 'number' ? clamp(v, 0, 60) : v];
   const size = (main, other) => [() => Math.round(it[main] * k), v => {
     if (v < 4) return;
@@ -293,7 +295,7 @@ function buildPanel() {
       it.text ? section('Text', words, choice('Font', 'text.font', FONTS.map(f => [f, f])), color('Color', 'text.color'), row(check('Bold', 'text.bold'), check('Italic', 'text.italic')),
         choice('Align', 'text.align', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]), stroke, color('Outline color', 'text.strokeColor'), check('Shadow', 'text.shadow'), check('Background', 'text.box'), color('Background color', 'text.boxColor')) : null,
       it.sticks ? section('Sticks', choice('Look', 'sticks.look', Object.entries(Sticks.LOOKS)), color('Color', 'sticks.color'), choice('Stick mode', 'sticks.mode', [1, 2, 3, 4].map(m => [m, `Mode ${m}`])),
-        range('Camera angle', 'sticks.angle', 0, 60), range('Stick travel', 'sticks.travel', 40, 250)) : null,
+        range('Camera angle', 'sticks.angle', 0, 60), range('Stick travel', 'sticks.travel', 40, 250), choice('Behind the stick tip', 'sticks.show', [['line', 'Stick to the center'], ['trail', 'Trail']]), range('Trail strength', 'sticks.trail', 0, 100), range('Trail length', 'sticks.tail', 1, 30)) : null,
       section('General', it.text ? null : text, it.text || it.sticks ? null : it.photo ? choice('Image', 'logo', IMAGES.lib.items.map(e => [e.id, e.name])) : choice('Logo', 'logo', LOGOS.lib.items.map(e => [e.id, e.name])), check('Visible', 'visible'),
         row(btn('Duplicate', duplicate), btn('Delete', () => remove(cur)))),
       section('Size & position',
@@ -340,8 +342,8 @@ function sync(typing = document.activeElement) {
     if (el.type === 'range' && !output && el !== typing) [el.min, el.max] = limits(it, k, v);
     if (el.type === 'checkbox') el.checked = v;
     else if (el !== typing || el.type === 'range') el.value = v;
-    if (output) output.textContent = k === 'text.stroke' ? v : v + (k === 'rot' || k === 'sticks.angle' ? '°' : '%');
-    const [group, name] = k.split('.');
+    if (output) output.textContent = k === 'text.stroke' ? v : k === 'sticks.tail' ? `${(v / 10).toFixed(1)} s` : v + (k === 'rot' || k === 'sticks.angle' ? '°' : '%');
+    const [group, name] = k.split('.'); if (name === 'trail' || name === 'tail') el.closest('label').style.display = field(it, 'sticks.show')[0]() === 'trail' ? '' : 'none';
     el.disabled = it.continuous && ['start', 'end', 'duration'].includes(k) || !!name && name !== 'type' && it[group].type === 'none';
   }
   warnings(it);
@@ -528,6 +530,14 @@ const shelfOf = kind => (kind === 'image' ? IMAGES : LOGOS).lib.items.filter(e =
 const chooseFor = async kind => { const k = kind === 'image' ? IMAGES : LOGOS; return bring(k, await ipc.invoke(k.choose)); };
 /** The picture of a layout part { logo } or { text }, or null when the file is gone. */
 const face = e => e.text ? typeset({ ...PLAIN, ...e.text }) : images.get(e.logo)?.ready ? images.get(e.logo).img : null;
+/** What lies on the video now, as parts for a layout: [{ it, part }]. Sticks belong to one recording and stay out. */
+function parts() {
+  const [W, H] = exportSize();
+  return items.filter(i => !i.sticks).map(it => {
+    const { id, layout, logo, name, photo, text, x, y, w, h: high, ...look } = structuredClone(it), q = S.rest(it, W, H);
+    return { it, part: { kind: text ? 'text' : photo ? 'image' : 'logo', name, ...(text ? { text } : { logo }), x: x - q.w / W / 2, y: y - q.h / H / 2, w: q.w / W, h: q.h / H, look: { ...look, scale: 100 } } };
+  });
+}
 /** Puts the parts of a layout into the video, in place of those of the layout before. x, y, w, h: share of the picture. */
 function dress(list = []) {
   const old = items.filter(i => i.layout), [W, H] = exportSize(), k = Math.min(W, H), none = { type: 'none', dur: .5, delay: 0, ease: 'smooth' };
@@ -536,7 +546,8 @@ function dress(list = []) {
   for (const e of list) {
     const img = face(e); if (!img) continue;
     items.push(S.create(e.logo || '', { name: e.name || 'Text', layout: true, ...(e.kind === 'image' && { photo: true }), ...(e.text && { text: { ...PLAIN, ...e.text, shape: [img.width, img.height] } }),
-      x: e.x + e.w / 2, y: e.y + e.h / 2, w: e.w * W / k, h: e.h * H / k, continuous: true, start: 0, end: length(), in: { ...none }, out: { ...none } }));
+      x: e.x + e.w / 2, y: e.y + e.h / 2, w: e.w * W / k, h: e.h * H / k, continuous: true, start: 0, end: length(), in: { ...none }, out: { ...none }, ...structuredClone(e.look || {}) }));
+    const it = items.at(-1), len = length(); if (!it.continuous && it.end > len) { it.start = Math.max(0, it.start - (it.end - len)); it.end = len; } // a shorter video
   }
   texts(); if (!cur) { $('#side').hidden = false; $('#spPanel').hidden = true; } timeline();
 }
@@ -626,6 +637,6 @@ $('#height').addEventListener('change', () => sync());
 const reload = () => { for (const k of [LOGOS, IMAGES]) ipc.invoke(k.channel, 'list').then(d => setLibrary(k, d)).catch(e => say(`${k.title}: ${e.message}`, true)); };
 reload();
 addEventListener('focus', reload); // picks up files copied into the logo folder
-return { addText, addSticks, textStyles, items, frame, track, length, item, write, deselect, render, importLogos, importImages, shelf, shelfOf, chooseFor, face, dress, FONTS, PLAIN, add, select, remove, duplicate,
+return { addText, addSticks, textStyles, items, frame, track, length, item, write, deselect, render, importLogos, importImages, shelf, shelfOf, chooseFor, face, dress, parts, FONTS, PLAIN, add, select, remove, duplicate,
   cancel: () => cancelled = true, cleanup: o => o && fs.rmSync(o.dir, { recursive: true, force: true }), stopPreview: () => stopAt = null };
 })();

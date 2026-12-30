@@ -218,7 +218,7 @@ const Finder = (() => {
       const other = c === ref ? list[0] : ref, how = (c === ref ? list[0] : c).edge;
       n.sync = n === main.n ? { state: 'ref' } : how?.ok && !how.faint ? { state: 'ok', text: `Synced to ${other.name} by ${how.how}.${n.rate === 1 ? '' : ` Its clock is ${(Math.abs(n.rate - 1) * 100).toFixed(2)}% off; corrected.`}` } : { state: 'warn', text: 'Best guess used. Please check it in the preview.' };
     });
-    reorder(); clips.forEach(c => c.main = c === main.n); sections = joint = scenePick = null; even = list.every(c => c.edge?.ok); arrange(); T = 0; Panes.open('media');
+    reorder(); clips.forEach(c => c.main = c === main.n); sections = joint = scenePick = null; even = list.every(c => c.edge?.ok); arrange(); MyLayouts.first(); T = 0; Panes.open('media');
     d.close(); say(even ? 'Matching clips found and synced. Check the preview.' : 'Best guess used. Please check it in the preview.', !even);
     added(false);
   }
