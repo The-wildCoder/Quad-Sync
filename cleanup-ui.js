@@ -4,7 +4,7 @@
 window.CleanUI = (() => {
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
   const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = '', split = .5; // against: the model to compare with, or '' for the original
-  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.0' }, LEVEL = { lux: 'Low', miko: 'Medium', soren: 'Super' };
+  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.1' }, LEVEL = { lux: 'Low', miko: 'Medium', soren: 'Super' };
   const wish = new WeakMap(), model = c => wish.get(c) ?? c.clean?.model ?? 'lux', fits = c => c.clean && c.clean.model === model(c);
   /** Projects from before 2.3 knew two models, by the name of what they do. */
   const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });

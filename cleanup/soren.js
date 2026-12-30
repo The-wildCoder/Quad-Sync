@@ -2,20 +2,20 @@
 // what this one has lost. Used by the desktop app (host.mjs) and by the web version (web-clean-worker.js).
 const NEAR = [0, -1, 1, -2, 2, -4, 4];
 
-/** No signal at all: hardly any colour, neighbouring rows have nothing in common, and no large shapes. */
-export function isStatic(d, w, h) {
+/** No signal at all: hardly any colour, neighbouring rows have nothing in common, and no large shapes. calm: also noise that is nearly all white or black. */
+export function isStatic(d, w, h, calm = false) {
   let colour = 0, rows = 0, n = 0;
   const grey = i => d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114;
   for (let y = 0; y < h - 2; y += 2) for (let x = 0; x < w; x += 2, n++) {
     const i = (y * w + x) * 3, g = grey(i); rows += Math.abs(g - grey(i + w * 6)); colour += Math.abs(d[i] - g) * .713 + Math.abs(d[i + 2] - g) * .564;
   }
-  if (colour / n / 2 >= 5 || rows / n <= 30) return false;
+  if (colour / n / 2 >= 5 || !calm && rows / n <= 30) return false;
   // A grainy black and white picture gets this far as well, but its shapes survive heavy shrinking.
   const W = 32, H = 24, s = new Float64Array(W * H), c = new Float64Array(W * H);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = (y * H / h | 0) * W + (x * W / w | 0); s[k] += grey((y * w + x) * 3); c[k]++; }
   for (let y = 0; y < H; y++) { let m = 0; for (let x = 0; x < W; x++) m += s[y * W + x] /= c[y * W + x]; for (let x = 0; x < W; x++) s[y * W + x] -= m / W; }
   let own = 0, next = 0; for (let k = 0; k < W * H; k++) { own += s[k] * s[k]; if (k >= W) next += s[k] * s[k - W]; }
-  return next / (W * (H - 1)) < .4 * own / (W * H);
+  return next / (W * (H - 1)) <= .4 * own / (W * H);
 }
 /** The seven pictures a network looks at, one after the other. have: number -> picture; there is nothing before first and from end on. */
 export function around(k, have, first, end, size) {

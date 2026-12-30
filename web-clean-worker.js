@@ -5,7 +5,7 @@ import { rgb, i420 } from './web-pixels.js';
 import { around, soren } from './cleanup/soren.js';
 import { fit } from './cleanup/graph.js';
 const H = 480, REACH = 4, FILES = { lux: ['model.onnx'], miko: ['specks.onnx'], soren: ['soren-fast.onnx', 'repair.onnx'] };
-const WEIGHTS = ['soren-1.0-a.bin', 'soren-1.0-b.bin']; // no build number: they stay the same, so an update does not load them again
+const WEIGHTS = ['soren-1.0-a.bin', 'soren-1.0-b.bin']; // no build number: Soren 1.1 has the same weights, so an update does not load them again
 let job, nets, two, chip, end, k, have, space, line = Promise.resolve(); // line: the runtime takes one call at a time, also from two networks
 
 /** The network as run(inputs) -> bytes. inputs: { name: [bytes, shape] }, always of the same size. big: how much larger than the input the picture gets. */
