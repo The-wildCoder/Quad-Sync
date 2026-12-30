@@ -498,6 +498,7 @@ Remove video|Video entfernen|Quitar vídeo|Retirer la vidéo
 Camera type|Kameraart|Tipo de cámara|Type de caméra
 Sync by clicking the sticks|Über Knüppel-Klicks syncen|Sincronizar marcando los sticks|Synchroniser en cliquant les sticks
 Use best guess|Beste Schätzung nehmen|Usar mejor estimación|Utiliser la meilleure estimation
+One video needs no syncing.|Ein einzelnes Video muss nicht gesynct werden.|Un solo vídeo no necesita sincronización.|Une seule vidéo n’a pas besoin d’être synchronisée.
 Not synced yet. Press Sync videos.|Noch nicht gesynct. „Videos syncen“ drücken.|Aún sin sincronizar. Pulsa Sincronizar.|Pas encore synchronisé. Clique sur Synchroniser.
 Main video. The others follow this one.|Hauptvideo. Die anderen richten sich danach.|Vídeo principal. Los demás lo siguen.|Vidéo principale. Les autres la suivent.
 Moved by hand.|Von Hand verschoben.|Movido a mano.|Déplacé à la main.

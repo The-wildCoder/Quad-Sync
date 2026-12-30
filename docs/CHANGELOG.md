@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.7
+
+- Fixed: once a video was cleaned, the preview froze and could not be played any more. This was broken since 2.4.4. Projects with a cleaned video play again.
+- A single video no longer says that it is not synced yet.
+
 ## 2.4.6
 
 - Preview: the playback bar is now right below the video and as wide as it, with a gap in between, instead of beside the Play button.
