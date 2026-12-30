@@ -9,6 +9,11 @@ if (typeof require === 'function' && typeof Edit === 'undefined') globalThis.Edi
 const MINE = {};
 // Videos in the same lane follow each other (several clips of one camera) and share one place on the screen.
 function layout(clips, mode, tall) {
+  // A sound recording has no picture: it is only heard.
+  if (clips.some(c => c.sound)) {
+    for (const c of clips) if (c.sound) Object.assign(c, { x: 0, y: 0, w: 1, h: 1, z: 0, cut: false, behind: false, hide: true, main: false });
+    return layout(clips.filter(c => !c.sound), mode, tall);
+  }
   const first = new Map();
   for (const c of [...clips].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))) if (c.lane && !first.has(c.lane)) first.set(c.lane, c);
   const extra = clips.filter(c => c.lane && first.get(c.lane) !== c);
@@ -209,7 +214,7 @@ const span = c => [toTime(c, c.in), toTime(c, c.out)];
 // Cut every video to the time all cameras cover, so they start and end together. Clips in one lane count as one camera.
 function trimToCommon(clips) {
   const lanes = new Map();
-  for (const c of clips) { const k = c.lane || c, l = lanes.get(k) || [Infinity, -Infinity]; lanes.set(k, [Math.min(l[0], startAt(c)), Math.max(l[1], toTime(c, c.dur))]); }
+  for (const c of clips.filter(c => !c.sound)) { const k = c.lane || c, l = lanes.get(k) || [Infinity, -Infinity]; lanes.set(k, [Math.min(l[0], startAt(c)), Math.max(l[1], toTime(c, c.dur))]); }
   const start = Math.max(...[...lanes.values()].map(l => l[0])), end = Math.min(...[...lanes.values()].map(l => l[1])), overlap = end - start >= .1;
   for (const c of clips) {
     const a = Math.max(0, toLocal(c, start)), b = Math.min(c.dur, toLocal(c, end)), ok = overlap && b - a >= .1;

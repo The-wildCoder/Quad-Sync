@@ -235,7 +235,7 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 #view.near{overflow:hidden;touch-action:none}#view.hand #stage *{cursor:grab}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=90c418fe"></script>
+<script src="settings.js?v=49bf7965"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button><button class="update" hidden></button>
 <button id="auto">Sync videos</button>
@@ -269,16 +269,16 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 <p id="reelWide" class="hint" hidden>Reels are portrait. Your video is landscape; switch to 9:16 above the preview to fill the screen.</p>
 <div id="muteNote" class="hint" role="alert" hidden><p>All your videos are muted, so the finished video has no sound.</p><button id="unmute">Turn the sound on</button></div>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=90c418fe"></script>
-<script src="web.js?v=90c418fe"></script>
-<script src="web-media.js?v=90c418fe"></script>
-<script src="web-export.js?v=90c418fe"></script>
-<script src="edit.js?v=90c418fe"></script>
-<script src="core.js?v=90c418fe"></script>
-<script src="motion.js?v=90c418fe"></script>
-<script src="sync.js?v=90c418fe"></script>
-<script src="sponsor.js?v=90c418fe"></script>
-<script src="sticks.js?v=90c418fe"></script>
+<script src="mp4audio.js?v=49bf7965"></script>
+<script src="web.js?v=49bf7965"></script>
+<script src="web-media.js?v=49bf7965"></script>
+<script src="web-export.js?v=49bf7965"></script>
+<script src="edit.js?v=49bf7965"></script>
+<script src="core.js?v=49bf7965"></script>
+<script src="motion.js?v=49bf7965"></script>
+<script src="sync.js?v=49bf7965"></script>
+<script src="sponsor.js?v=49bf7965"></script>
+<script src="sticks.js?v=49bf7965"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -303,7 +303,7 @@ const t0 = () => clips.length ? Math.min(...clips.map(c => span(c)[0])) : 0;
 const total = () => Edit.long(scenes()); // see timeline.js
 for (const [v, n] of Object.entries(LAYOUTS)) $('#mode').add(new Option(n, v));
 
-const rank = c => ({ 'Action cam': 0, DVR: 2 })[c.role] ?? 1;
+const rank = c => ({ 'Action cam': 0, DVR: 2, Sound: 3 })[c.role] ?? 1;
 const usualFit = c => c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain';
 const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.autoMute ??= true; if ($('#mode').value === 'stack') c.fit = 'cover'; framed(c);
   const { x, y, w, h, ...look } = preset?.roles[c.role] || {};
@@ -312,6 +312,7 @@ const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.autoMute ?
   if (c.v) applyGrade(c); };
 function reorder() { clips.sort((a, b) => rank(a) - rank(b)); clips.forEach((c, i) => c.main = !i); arrange(); }
 function role(name, m) {
+  if (m.sound) return 'Sound';
   if (/dvr|fpv|goggle|\.avi$/i.test(name) || m.h <= 576) return 'DVR';
   if (/hand/i.test(name) || m.h > m.w) return 'Handcam';
   if (/gopro|^gopr|^g[xh]\d|insta|action|dji/i.test(name)) return 'Action cam';
@@ -327,7 +328,7 @@ async function add(paths, quiet) {
   found.forEach(f => f.catch(() => {}));
   for (const [i, p] of paths.entries()) {
     try {
-      const m = await found[i], name = p.split(/[\\/]/).pop(), kind = quiet ? null : await ipc.invoke('kind', p, m.dur, m.w, m.h).catch(() => null);
+      const m = await found[i], name = p.split(/[\\/]/).pop(), kind = quiet || m.sound ? null : await ipc.invoke('kind', p, m.dur, m.w, m.h).catch(() => null);
       const c = { ...m, path: p, name, role: kind?.sure > .6 ? kind.name : role(name, m), offset: 0, rate: 1, nudge: 0, sync: { state: 'none' }, in: 0, out: m.dur, vol: 100, mute: false, fi: 0, fo: 0 };
       defaults(c);
       mount(c); clips.push(c); even = false; // not synchronized yet
@@ -420,7 +421,7 @@ function mount(c) {
     try { v.src = pathToFileURL(await ipc.invoke('proxy', c.path, c.dur)).href; }
     catch (e) { say(e.message); c.el.classList.remove('loading'); }
   };
-  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || proxy(); v.onloadeddata = () => { trimView(c); c.el.classList.remove('loading'); window.changed?.(); };
+  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || c.sound || proxy(); v.onloadeddata = () => { trimView(c); c.el.classList.remove('loading'); window.changed?.(); };
   v.src = pathToFileURL(c.path).href;
   c.el.onpointerdown = e => {
     SponsorUI.deselect(); select(c);
@@ -458,7 +459,7 @@ function fit() {
 function arrange() {
   window.syncLayoutLabel?.();
   if (clips.length && !clips.some(c => c.main))
-    (clips.find(c => c.role === 'Action cam') || clips[0]).main = true;
+    (clips.find(c => c.role === 'Action cam') || clips.find(c => !c.sound) || clips[0]).main = true;
   hush(clips);
   const was = clips.filter(c => c.behind), mode = $('#mode').value; fit(); layout(clips, mode, tall());
   // In front of its own blurred picture a video is shown whole; afterwards it fills its box again as usual.
@@ -533,6 +534,7 @@ function cards() {
     if (c.sync.guess !== undefined) d.querySelector('.status').insertAdjacentHTML('afterend', '<button data-f="guess">Use best guess</button>');
     if (c.sync.places?.length > 1) d.querySelector('.status').insertAdjacentHTML('afterend', `<button data-f="next">Next suggestion (${c.sync.spot + 1} of ${c.sync.places.length})</button>`);
     Move.attach(c, d.querySelector('.moves')); Volume.attach(c, d.querySelector('.volume')); Pace.attach(d.querySelector('.pace'));
+    if (c.sound) d.querySelectorAll('.head,[data-g=move],[data-g=crop],[data-g=color]').forEach(x => x.remove());
     d.querySelectorAll('.group').forEach(g => g.ontoggle = () => { groups[g.dataset.g] = g.open; });
     d.oninput = e => {
       const k = e.target.dataset.k, v = +e.target.value;
@@ -641,7 +643,7 @@ async function repair(c) {
   Object.assign(c, { original: c.path, path: p, out: Math.min(c.out, m.dur), dur: m.dur, clean: undefined, strip: undefined }); c.v.src = pathToFileURL(p).href; forgetHistory(); // an older state would point into the other file
 }
 async function sync() {
-  const list = clips.slice(), found = await ipc.invoke('sync', list.map(({ path, name, dur, audio, role, w, h, codec }) => ({ path, name, dur, audio, role, w, h, codec })));
+  const list = clips.slice(), found = await ipc.invoke('sync', list.map(({ path, name, dur, audio, role, w, h, codec, sound }) => ({ path, name, dur, audio, role, w, h, codec, sound })));
   // File names say little (every GoPro names its files alike); the picture shows whether a camera sits over the radio.
   let changed = false;
   found.still.forEach((still, i) => {
@@ -831,28 +833,29 @@ ondrop = e => {
   const p = [...e.dataTransfer.files].map(f => webUtils.getPathForFile(f)).filter(Boolean), logo = f => /\.(png|svg|webp|jpe?g)$/i.test(f), pics = p.filter(logo);
   // Photos are images; other pictures go to the library that is open.
   if (pics.length) (Panes.now() === 'images' || pics.some(f => /jpe?g$/i.test(f)) ? SponsorUI.importImages : SponsorUI.importLogos)(pics);
-  const sounds = p.filter(f => Music.AUDIO.test(f)); if (sounds.length) guard(() => Music.bring(sounds, true));
-  const videos = p.filter(f => !logo(f) && !Music.AUDIO.test(f));
+  const sounds = p.filter(f => Music.AUDIO.test(f)), videos = p.filter(f => !logo(f) && !Music.AUDIO.test(f));
+  // Sound dropped together with videos (or into Match clips) is a recording to sync; alone it is music.
+  if (videos.length || Finder.isOpen()) videos.push(...sounds); else if (sounds.length) guard(() => Music.bring(sounds, true));
   if (Finder.isOpen()) return Finder.open(videos, e.target.closest?.('section')?.dataset.zone);
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=90c418fe"></script>
-<script src="cleanup-ui.js?v=90c418fe"></script>
-<script src="sponsor-ui.js?v=90c418fe"></script>
-<script src="music.js?v=90c418fe"></script>
-<script src="timeline.js?v=90c418fe"></script>
-<script src="menu.js?v=90c418fe"></script>
-<script src="finder.js?v=90c418fe"></script>
-<script src="info.js?v=90c418fe"></script>
-<script src="presets.js?v=90c418fe"></script>
-<script src="magnify.js?v=90c418fe"></script>
-<script src="layout-menu.js?v=90c418fe"></script>
-<script src="layout-editor.js?v=90c418fe"></script>
-<script src="editor.js?v=90c418fe"></script>
-<script src="projects.js?v=90c418fe"></script>
-<script src="folder-ui.js?v=90c418fe"></script>
+<script src="sticks-ui.js?v=49bf7965"></script>
+<script src="cleanup-ui.js?v=49bf7965"></script>
+<script src="sponsor-ui.js?v=49bf7965"></script>
+<script src="music.js?v=49bf7965"></script>
+<script src="timeline.js?v=49bf7965"></script>
+<script src="menu.js?v=49bf7965"></script>
+<script src="finder.js?v=49bf7965"></script>
+<script src="info.js?v=49bf7965"></script>
+<script src="presets.js?v=49bf7965"></script>
+<script src="magnify.js?v=49bf7965"></script>
+<script src="layout-menu.js?v=49bf7965"></script>
+<script src="layout-editor.js?v=49bf7965"></script>
+<script src="editor.js?v=49bf7965"></script>
+<script src="projects.js?v=49bf7965"></script>
+<script src="folder-ui.js?v=49bf7965"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=90c418fe"></script>
+<script src="i18n.js?v=49bf7965"></script>

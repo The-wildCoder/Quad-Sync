@@ -50,7 +50,7 @@ const Finder = (() => {
   const doubtful = list => { const bad = new Set(); for (const c of list) if (c.chance && (Math.max(...c.chance) < .6 || list.some(o => o.cam === c.cam && o.chance && best(o.chance) !== best(c.chance)))) bad.add(c.cam); return list.filter(c => !c.chance && bad.has(c.cam)); };
   if (typeof document === 'undefined') return { apart, order, choose, covers, canShare, onClockOf, decide, samples, doubtful };
 
-  const KINDS = { DVR: 'DVR', 'Action cam': 'Action cam', Handcam: 'Stick cam' }, items = [];
+  const KINDS = { DVR: 'DVR', 'Action cam': 'Action cam', Handcam: 'Stick cam', Sound: 'Sound only' }, items = [];
   let all = ''; // the kind chosen for all clips to search, '' = recognize them
   const clock = c => c.start ? new Date(c.start).toLocaleString([], { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   const long = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')} min`;
@@ -81,7 +81,7 @@ const Finder = (() => {
       <section class="many" data-zone="many"><header><b>2</b><h2>Clips to search</h2><small></small><i class="gap"></i><select class="all" aria-label="What are these clips?"><option value="">Detect automatically</option><option value="DVR">All are DVR</option><option value="Action cam">All are action cam</option><option value="Handcam">All are stick cam</option></select></header><div class="list"></div><button class="hint" data-add="many"><span>Drop all the clips that could match</span><small>or click to choose</small></button></section></div>
       <div class="bottom"><div class="state" role="status"></div><div class="time"></div><button class="go" data-a="go" data-p="0"><span class="label">Match</span><span class="percent"></span></button><button data-a="stop" hidden>Cancel</button><button data-a="clear" title="Empties the list only. Your video files stay where they are.">Remove all clips</button></div>`;
     $d('.bottom').insertAdjacentHTML('beforebegin', workNote());
-    $d('.all').onchange = e => { all = e.target.value; for (const c of items) if (c !== chosen) { c.own = false; c.role = ''; } reset(); guard(recognize); };
+    $d('.all').onchange = e => { all = e.target.value; for (const c of items) if (c !== chosen && !c.sound) { c.own = false; c.role = ''; } reset(); guard(recognize); };
     d.oncancel = e => { if (searching) e.preventDefault(); };
     d.onclick = e => {
       const hit = e.target.closest('[data-a],[data-add]'), { a, add: zone } = hit?.dataset || {};
@@ -101,7 +101,7 @@ const Finder = (() => {
   function mark(c, state, text) { if (!c?.el) return; c.el.dataset.state = state; c.el.querySelector('.mark').textContent = text; }
   const tell = text => { $d('.state').textContent = text; };
   /** Only clips of another camera can belong to the chosen one. */
-  const rivals = () => items.filter(c => c !== chosen && c.role && c.role !== chosen?.role);
+  const rivals = () => items.filter(c => c !== chosen && c.role && (c.sound || c.role !== chosen?.role));
   function draw() {
     const one = $d('.one'), many = $d('.many'), rest = items.filter(c => c !== chosen);
     if (chosen && chosen.el.parentNode !== one.querySelector('.list')) one.querySelector('.list').replaceChildren(chosen.el);
@@ -116,7 +116,7 @@ const Finder = (() => {
   }
   function card(c) {
     const el = c.el = document.createElement('div'); el.className = 'clip new'; el.dataset.state = '';
-    el.innerHTML = `<img alt=""><span class="txt"><b></b><small></small></span><span class="mark"></span><select aria-label="Camera type"><option value="">…</option>${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><button class="x" title="Remove from list">×</button>`;
+    el.innerHTML = `<img alt=""><span class="txt"><b></b><small></small></span><span class="mark"></span><select aria-label="Camera type"><option value="">…</option>${Object.entries(KINDS).filter(([k]) => (k === 'Sound') === !!c.sound).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><button class="x" title="Remove from list">×</button>`;
     el.title = c.name; el.querySelector('b').textContent = c.name; el.querySelector('small').textContent = [clock(c), long(c.dur)].filter(Boolean).join(' · ');
     el.querySelector('select').onchange = e => { if (!e.target.value) return; c.role = e.target.value; c.own = true; reset(); draw(); };
     el.querySelector('.x').onclick = () => { items.splice(items.indexOf(c), 1); if (chosen === c) chosen = null; el.remove(); draw(); };
@@ -131,7 +131,8 @@ const Finder = (() => {
   let looks = 0;
   async function recognize() {
     const run = ++looks, open = items.filter(c => !c.own && !(c !== chosen && all));
-    for (const c of items) if (c !== chosen && all && !c.own) assign(c, all);
+    for (const c of items) if (c.sound) assign(c, 'Sound');
+    for (const c of items) if (c !== chosen && all && !c.own && !c.sound) assign(c, all);
     const show = last => { const names = decide(open); open.forEach((c, i) => { if (!c.own && items.includes(c) && (names[i] && (last || c.chance) || last)) assign(c, names[i] || (KINDS[role(c.name, c)] ? role(c.name, c) : 'Action cam')); }); draw(); };
     const look = list => pool(list.filter(c => !c.chance), 6, async c => {
       if (run !== looks) return;
@@ -148,11 +149,12 @@ const Finder = (() => {
     if (!fresh.length || searching) return;
     let bad = 0, n = 0; const found = [];
     const box = bigProgress(fresh.length > 1 ? 'Loading your videos' : 'Loading your video', fresh.map(p => ({ name: p.split(/[\\/]/).pop() }))); box.d.classList.add('loads');
-    await pool(fresh, 8, async p => { try { found.push({ ...await ipc.invoke('probe', p), path: p, name: p.split(/[\\/]/).pop(), role: '' }); } catch { bad++; } tell(`Reading ${++n} of ${fresh.length} files…`); box.step(n / fresh.length); });
+    await pool(fresh, 8, async p => { try { const m = await ipc.invoke('probe', p); found.push({ ...m, path: p, name: p.split(/[\\/]/).pop(), role: m.sound ? 'Sound' : '', own: !!m.sound }); } catch { bad++; } tell(`Reading ${++n} of ${fresh.length} files…`); box.step(n / fresh.length); });
     box.close();
     found.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    for (const c of found) { card(c); items.push(c); }
-    if (zone === 'one' && found.length) { if (chosen) { const old = chosen; items.splice(items.indexOf(old), 1); old.el.remove(); } chosen = found[0]; reset(); }
+    for (const c of found) { card(c); items.push(c); if (c.sound) { assign(c, 'Sound'); c.el.querySelector('img').style.visibility = 'hidden'; } }
+    const first = found.find(c => !c.sound); // a recording alone cannot be searched for
+    if (zone === 'one' && first) { if (chosen) { const old = chosen; items.splice(items.indexOf(old), 1); old.el.remove(); } chosen = first; reset(); }
     draw();
     await recognize(); // first, the pictures would only slow it down
     await pool(found, 4, c => ipc.invoke('still', c.path).then(p => { c.el.querySelector('img').src = p; }, () => {}));
@@ -174,7 +176,7 @@ const Finder = (() => {
     const ref = chosen, list = order(ref, rivals()), stop = $d('[data-a=stop]'), go = $d('.go');
     reset(); searching = true; stopped = false; left = null; share = {}; begun = Date.now(); live = list; go.dataset.p = 0; bar(0); draw(); stop.hidden = false; stop.disabled = false;
     list.forEach(c => mark(c, 'wait', '')); tell(`Looking for matches to ${ref.name}`);
-    const plain = ({ path, name, dur, audio, role, w, h, fps, start }) => ({ path, name, dur, audio, role, w, h, fps, start });
+    const plain = ({ path, name, dur, audio, role, w, h, fps, start, sound }) => ({ path, name, dur, audio, role, w, h, fps, start, sound });
     let answers = [], error = '';
     try { answers = await ipc.invoke('find', plain(ref), list.map(plain)); } catch (e) { error = e.message.replace(/^.*?Error: /, ''); }
     list.forEach((c, i) => Object.assign(c, answers[i])); stop.hidden = true; $d('.time').textContent = '';
