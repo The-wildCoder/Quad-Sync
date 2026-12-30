@@ -1,18 +1,19 @@
 // How fast is the cleanup on this computer, and which way of computing is the fastest here?
 /**
  * Tries every way once, then more parts side by side, and keeps the fastest in memory = { tried: { 'way parts': seconds per picture or null }, way, parts }.
- * ways: the first one is the known good one. measure(way, parts) answers seconds per picture, alike(way) if it draws the same as the first.
+ * ways: the most promising first. measure(way, parts) answers seconds per picture, alike(way) if it draws what it should. safe: the way if none of them works.
  */
-async function fastest(memory, { ways, most, measure, alike, save }) {
+async function fastest(memory, { ways, most, measure, alike, save, safe = ways[0] }) {
   const tried = memory.tried ||= {}, speed = (way, parts) => tried[`${way} ${parts}`] ?? Infinity;
   const attempt = async (way, parts) => {
     const key = `${way} ${parts}`; if (key in tried) return;
     tried[key] = null; save(); // a way that takes everything down is not tried again
-    try { const s = await measure(way, parts); if (way === ways[0] || parts > 1 || await alike(way)) tried[key] = s; }
+    try { const s = await measure(way, parts); if (parts > 1 || await alike(way)) tried[key] = s; }
     catch (e) { if (/Cancelled/.test(e.message)) { delete tried[key]; throw e; } } finally { save(); }
   };
   let way = ways[0], parts = 1;
   for (const w of ways) { await attempt(w, 1); if (speed(w, 1) < speed(way, 1) * .9) way = w; }
+  if (speed(way, 1) === Infinity) way = safe;
   while (parts < most && speed(way, parts) < Infinity) { await attempt(way, parts + 1); if (!(speed(way, parts + 1) < speed(way, parts) * .9)) break; parts++; }
   Object.assign(memory, { way, parts, ready: true }); save();
 }

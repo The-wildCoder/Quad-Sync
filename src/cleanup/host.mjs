@@ -14,13 +14,13 @@ const QUALITY = { nvenc: ['-preset', 'p5', '-rc', 'vbr', '-cq', '19', '-b:v', '0
 
 const FILES = { lux: ['model.onnx'], miko: ['specks.onnx'], soren: ['soren.onnx', 'repair.onnx'] };
 let sessions = [], ready = '';
-/** way, on Macs: 'coreml', 'program' (its newer format) or 'webgpu' (Metal). */
+/** way, on Macs: 'webgpu' (Metal), 'program' (the newer format of Core ML) or 'coreml'; 'cpu' shows how it has to look. */
 async function network(w, model, way) {
   const key = `${model} ${w} ${way}`;
   if (ready === key) return sessions;
-  const open = async (file, ep, at = fileURLToPath(new URL(file, import.meta.url))) => ort.InferenceSession.create(ep === 'webgpu' ? fit(fs.readFileSync(at)) : at, { executionProviders: [ep], freeDimensionOverrides: { h: H, w }, logSeverityLevel: 3,
-    ...(ep === 'webgpu' && file.startsWith('soren') && { externalData: ['soren-1.0-a.bin', 'soren-1.0-b.bin'].map(path => ({ path, data: fs.readFileSync(new URL(path, import.meta.url)) })) }) }); // a changed graph has no place on the disk to find its weights from
-  const usual = { win32: 'dml', darwin: 'coreml' }[process.platform], gpu = way === 'webgpu' ? way : way === 'program' ? { name: 'coreml', coreMlFlags: 0x10 } : usual;
+  const open = async (file, ep, at = fileURLToPath(new URL(file, import.meta.url))) => ort.InferenceSession.create(ep === 'webgpu' || ep.name ? fit(fs.readFileSync(at)) : at, { executionProviders: [ep], freeDimensionOverrides: { h: H, w }, logSeverityLevel: 3,
+    ...((ep === 'webgpu' || ep.name) && file.startsWith('soren') && { externalData: ['soren-1.0-a.bin', 'soren-1.0-b.bin'].map(path => ({ path, data: fs.readFileSync(new URL(path, import.meta.url)) })) }) }); // a changed graph has no place on the disk to find its weights from
+  const usual = { win32: 'dml', darwin: 'coreml' }[process.platform], gpu = way === 'webgpu' || way === 'cpu' ? way : way === 'program' ? { name: 'coreml', coreMlFlags: 0x10 } : usual;
   // Without a usable graphics card it is slow, but it works. Soren then looks at each picture once instead of four times.
   const slow = file => open(file.replace('soren.', 'soren-fast.'), 'cpu');
   ready = ''; for (const s of sessions.splice(0)) await s.release();

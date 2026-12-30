@@ -111,6 +111,17 @@ The app is in `src`, the tests are in `test`, the build steps in `scripts` and t
 
 ## License
 
-QuadSync is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
-Free for noncommercial use. Commercial use requires separate permission.
-Bundled programs have their own licenses, see [THIRD-PARTY.md](docs/THIRD-PARTY.md).
+**The software: free to use, not to sell.** QuadSync is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE), with an [additional permission](NOTICE) to run it for any purpose:
+
+| | Allowed? |
+|---|---|
+| Use the app, also for videos you are paid for | yes, free of charge |
+| Read and change the code, and share it for free | yes, with the license and the notice |
+| Sell QuadSync, its code or a changed version, or make money with it in another way (paid download, subscription, paid service, advertising, part of a product that is sold) | no, only with written permission |
+
+
+**What you create with it: free.** The licensor claims no rights in your videos, sounds, GIFs, pictures and project files. Everything of QuadSync that becomes part of them (the drawing of the stick overlay, text styles, layouts, transitions and animations) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), as far as the licensor holds rights in it. You may use, change and sell your results without naming QuadSync.
+
+**What comes from others: their terms.** Your recordings, music, logos, images and the fonts of your device keep their own rights. Bundled programs, libraries and data keep their own licenses, see [THIRD-PARTY.md](docs/THIRD-PARTY.md).
+
+Versions that were already published stay available under the license they were published with.

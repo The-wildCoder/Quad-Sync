@@ -10,6 +10,7 @@ const run = async (speeds, { most = 3, odd = [], memory = {} } = {}) => {
   r = await run({ 'a 1': 1, 'b 1': .95 }, { most: 1 }); assert.strictEqual(r.way, 'a'); // not worth a change
   r = await run({ 'a 1': 1, 'b 1': new Error('crash'), 'c 1': .5 }, { most: 1 }); assert.strictEqual(r.way, 'c');
   r = await run({ 'a 1': new Error('crash'), 'b 1': new Error('crash'), 'c 1': new Error('crash') }); assert.deepStrictEqual([r.way, r.parts], ['a', 1]);
+  r = await run({ 'a 1': .1, 'b 1': .4, 'c 1': 1 }, { odd: ['a'], most: 1 }); assert.strictEqual(r.way, 'b'); // also the first one has to draw the right picture
   const memory = {}; r = await run({ 'a 1': 1, 'b 1': new Error('Cancelled.') }, { memory }); assert.deepStrictEqual([r.error, r.ready], ['Cancelled.', undefined]);
   delete memory.error; r = await run({ 'b 1': .5, 'c 1': 2 }, { memory, most: 1 }); assert.deepStrictEqual([r.way, r.asked], ['b', ['b 1', 'c 1']]); // goes on where it was cancelled
   let t = 0; const w = stopwatch(() => t); w.see([0, 0]); for (let i = 1; i <= 10; i++) { t = 5 + i; w.see([i / 10, i / 10]); } // 5 s to load, then 100 pictures in 10 s

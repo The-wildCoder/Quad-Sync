@@ -1,5 +1,9 @@
 // Scenes, transitions and keyframes: the times first, then a real export that is checked frame by frame.
 const assert = require('assert'), E = require('../src/edit'), { exportArgs, trimToCommon, layout } = require('../src/core'), ff = require('ffmpeg-static'), { execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+/* Muted by itself: goggles while another camera is heard, but never the last sound, and never against the user. */
+{ const { hush, audible } = require('../src/core'), v = (role, more) => ({ role, audio: true, vol: 100, autoMute: true, ...more }), is = list => { hush(list); return list.map(c => +!!c.mute).join(''); };
+  require('assert').deepStrictEqual([is([v('DVR')]), is([v('Action cam'), v('DVR')]), is([v('Handcam', { audio: false }), v('DVR'), v('DVR', { main: true })]), is([v('Action cam', { autoMute: false, mute: true }), v('DVR')]), is([v('DVR', { autoMute: undefined, mute: true })])], ['0', '01', '010', '11', '1']);
+  require('assert').deepStrictEqual([audible([v('DVR', { mute: true })]), audible([v('DVR', { mute: true })], [{ vol: 50 }]), audible([v('DVR', { vol: 0 })]), audible([v('DVR'), v('DVR', { solo: true, audio: false })])], [false, true, false, false]); }
 const near = (a, b, e, t) => assert(Math.abs(a - b) <= e, `${t}: ${a} instead of ${b}`);
 let s = E.split(null, 10, 30, 5); assert.deepStrictEqual(s, [{ a: 10, b: 15 }, { a: 15, b: 30 }]); assert.strictEqual(E.split(null, 10, 30, .05), null);
 s = E.split(s, 10, 30, 12); assert.strictEqual(s.length, 3); s = E.remove(s, 1); near(E.long(E.play(s, 10, 30)), 13, 1e-9, 'gap closed');

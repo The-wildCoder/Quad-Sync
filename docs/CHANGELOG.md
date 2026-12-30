@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.2
+
+- Preview: while the playhead is dragged, all videos follow together. Before, one of them kept standing still, up to several seconds behind.
+- Start menu: "Clean a DVR folder" cleans all videos of a folder, one after the other. The copies keep their sound and go into the folder "Cleaned"; the original files stay as they are. Desktop only.
+- Sound: a video that is recognized as a goggle recording, or set to DVR, is only muted while another camera is heard. Before, a single video could lose all its sound that way. The export warns when everything is muted.
+- A double click or double tap on a slider or its name brings back the usual value.
+- Sticks: every style can show either the stick down to the center or a trail behind the tip, with adjustable strength and length.
+- Layouts remember logos, images and texts, the standard ones such as Gfil Profile included: "Save logos and texts in this layout" keeps them with position, size and animation. A new layout starts with the logos that are on the video.
+- Texts, logos and images can only be added once there is a video.
+- License: the software stays under the PolyForm Noncommercial License. New is the permission to use the app for paid work, too, and what you create with it is free (CC0). Selling QuadSync or its code is not allowed. See NOTICE.
+- Cleanup on Macs with Apple silicon runs on the graphics chip through Metal from the first video on. Before, short videos could end up mostly on the processor. This has not been tried on a real Mac.
+
 ## 2.4.1
 
 - Syncing no longer gives up with "Too little sound and movement to compare". When the usual comparison finds nothing, a second one looks at sound, movement and take-off together. Clips of a few seconds are often enough for it.

@@ -1,11 +1,11 @@
 {
   "name": "quad-sync",
   "productName": "Quad Sync",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-pace.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-sticks.js && node test/test-cleanup.js && node test/test-cleanup-speed.js && node test/test-projects.js && node test/test-tidy.js && node test/test.js && node test/test-mp4audio.js && node test/test-web-media.js && node test/test-web-export.js && node test/test-export-clock.js",
+    "test": "node test/test-motion.js && node test/test-finder.js && node test/test-pace.js && node test/test-edit.js && node test/test-sponsor.js && node test/test-sticks.js && node test/test-cleanup.js && node test/test-cleanup-speed.js && node test/test-projects.js && node test/test-tidy.js && node test/test-folder.js && node test/test.js && node test/test-mp4audio.js && node test/test-web-media.js && node test/test-web-export.js && node test/test-export-clock.js",
     "dist": "electron-builder --win",
     "web": "node scripts/build-web.js"
   },
@@ -54,6 +54,14 @@
     "files": [
       "src/**",
       "LICENSE",
+      "NOTICE",
+      {
+        "from": "docs",
+        "to": ".",
+        "filter": [
+          "THIRD-PARTY.md"
+        ]
+      },
       "!node_modules/ffprobe-static/bin/!(${platform})/**",
       "!node_modules/ffprobe-static/bin/win32/ia32/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**",

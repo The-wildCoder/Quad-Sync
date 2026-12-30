@@ -1,5 +1,7 @@
 # Third-party software
 
+Everything listed here keeps its own license. The PolyForm Noncommercial License of QuadSync does not apply to it.
+
 Quad Sync starts FFmpeg and FFprobe as separate programs and ships them in the installer.
 
 | Software | License | Source |

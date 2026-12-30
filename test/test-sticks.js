@@ -14,6 +14,9 @@ const near = (a, b, e, what) => assert(Math.abs(a - b) < e, `${what}: ${a} inste
   assert.deepStrictEqual(S.place(p(6.8), 2), [0, -1, 0, 0], 'motors off: sticks at rest');
   assert.strictEqual(S.at(d, 9, o), null); assert.strictEqual(S.at(d, -1, o), null);
   assert.deepStrictEqual([1, 2, 3, 4].map(m => S.place({ yaw: .1, throttle: .2, roll: .3, pitch: .4 }, m)), [[.1, .4, .3, .2], [.1, .2, .3, .4], [.3, .4, .1, .2], [.3, .2, .1, .4]]);
+  // The trail: where the sticks were before, newest first, and nothing from before the video.
+  const tail = S.live(d, 2, { ...o, show: 'trail', trail: 80, tail: 10 }); assert.strictEqual(tail[4].length, 30); assert.deepStrictEqual(tail[4][14], S.live(d, 1.5, o), 'half a second ago'); assert.strictEqual(S.live(d, 2, o).length, 4);
+  assert.strictEqual(S.live(d, .1, { ...o, show: 'trail', trail: 80, tail: 10 })[4].length, 3); assert.strictEqual(S.live(d, 9, { ...o, show: 'trail' }), null); assert.deepStrictEqual(S.live(d, 2, { look: 'round', mode: 2, angle: 25, travel: 100 }), S.live(d, 2, o), 'older projects');
   const it = Sponsor.create('s', { sticks: o, continuous: true, in: { type: 'none' }, out: { type: 'none' } });
   const [l] = Sponsor.plan([it], 2, 30, 1920, 1080, (_, t) => t < 1 ? [0, 0, 0, 0] : t < 1.5 ? [0, .5, 0, 0] : null);
   assert.deepStrictEqual(l.runs.map(r => r.count), [30, 15], 'one picture per stick position, none after the end'); assert.strictEqual(l.to, 45);

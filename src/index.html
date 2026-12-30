@@ -104,6 +104,7 @@ input[data-k=pop]{--track:linear-gradient(90deg,#808080,#222 50%,#fff 50%)}
 #home{display:flex;align-items:center;gap:8px;background:none;border-color:transparent;padding:0 6px 0 2px;height:36px}#home:hover{background:var(--hover)}button.update{height:28px;min-height:28px;padding:0 10px;font-size:12.5px;white-space:nowrap;border-color:var(--hot);color:var(--hot);font-weight:600}#start button.update{margin-top:8px}#projectName{color:var(--dim);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #start{width:100vw;height:100vh;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--bg);padding:clamp(20px,6vh,64px) max(24px,calc(50vw - 480px))}
 #start .top{display:flex;align-items:center;gap:14px}#start h1{margin:0;font-size:26px;line-height:1.1}#start .top small,#start p{color:var(--dim)}#start .about{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:4px}#start .about a{color:var(--hot)}#start .about .newest::before{content:'✓ ';color:var(--ok)}#start #startNote:not(:empty){color:var(--bad)}#start #startNote:empty{display:none}
+#folder{width:min(720px,94vw);max-height:90vh;--p:0}#folder[open]{display:flex;flex-direction:column;gap:12px}#folder>*{margin:0}#folder .where{display:flex;gap:10px;align-items:center}#folder .where span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}#folder .models{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#folder .models button{height:auto;padding:8px}#folder .models small{display:block;color:var(--dim)}#folder .models button[aria-pressed=true]{border-color:var(--hot);font-weight:600}#folder .files{overflow:auto;min-height:90px;border:1px solid var(--line);border-radius:10px}#folder .files>p{padding:14px}#folder .files label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,var(--glow) calc(var(--p)*100%),transparent 0)}#folder .files label:last-child{border:0}#folder .files span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#folder .files small{color:var(--dim);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#folder [data-state=done] small{color:var(--ok)}#folder :is([data-state=bad],[data-state=error]) small{color:var(--bad)}#folder .time{min-height:20px;color:var(--dim)}
 #start .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:28px 0 8px}#start .choices button{height:auto;padding:18px 20px;text-align:left;display:flex;flex-direction:column;gap:3px;background:var(--panel)}#start .choices a:not([hidden]){padding:18px 20px;display:flex;flex-direction:column;gap:3px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shade);text-decoration:none}#start .choices a:hover{background:var(--hover)}#start .choices a:focus-visible{outline:2px solid var(--hot);outline-offset:2px}#start .choices b{font-size:16px}#start .choices small{color:var(--dim)}#start .choices button:hover{background:var(--hover)}
 #start #startNew{background:var(--hot);border-color:var(--hot);color:var(--on-hot)}#start #startNew small{color:inherit;opacity:.85}#start #startNew:hover{background:var(--hot-hover)}
 #recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;padding-bottom:24px}
@@ -152,6 +153,8 @@ dialog[open]{opacity:1;transform:none}dialog::backdrop{transition:opacity var(--
 #start .choices button,.project .open{border-radius:12px;box-shadow:var(--shade)}
 .project .picture{overflow:hidden}.project img{transition:transform 500ms var(--out)}.project:hover img{transform:scale(1.04)}.project .remove{border-radius:6px}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}#start[open] :is(.top,.choices,.project){animation:rise calc(var(--move)*1.6) var(--out) backwards}#start[open] .choices{animation-delay:calc(var(--move)/5)}#start[open] .project{animation-delay:calc(var(--move)/5*min(sibling-index() + 1,8))}
+/* Nothing can be laid over a video that is not there yet */
+body.blank #pane:is([data-pane=text],[data-pane=logos],[data-pane=images]) :is(.primary,.style){opacity:.4}
 /* Preview: pictures glide to a new layout, but follow the mouse directly */
 #stage{border-radius:4px;transition:width var(--slide) var(--g2)}.box{transition:left var(--slide) var(--g2),top var(--slide) var(--g2),width var(--slide) var(--g2),height var(--slide) var(--g2)}#stage:active .box{transition:none}
 .box video{transition:opacity var(--slide) var(--out)}.box.loading{background:var(--raised)}.box.loading video:not([poster]){opacity:0}
@@ -248,7 +251,7 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 <div id="tracks"><div id="headbox"><div id="heads"></div></div><div id="scroll"><div id="tlin"></div></div></div></section>
 <div id="parts" hidden><button id="add">Add videos</button><button id="toMatch">Match clips</button><select id="format" aria-label="Video format"><option value="tall">Portrait 9:16</option><option value="wide">Landscape 16:9</option></select><select id="mode"></select><button id="spToggle" aria-pressed="false">Logos</button><div id="lib" hidden></div></div>
 <dialog id="start" aria-label="Start menu"><div class="top"><img src="icon.png" alt="" width="52" height="52"><div><h1>Quad Sync</h1><small class="about"><span data-version></span><a id="github" href="https://github.com/The-wildCoder/Quad-Sync" target="_blank" rel="noopener">GitHub</a><span id="updateState" role="status"></span></small><button class="update" hidden></button></div><i class="gap"></i><button id="back" hidden>Back to video</button><button id="startSettings">Settings</button></div>
-<div class="choices"><button id="startNew"><b>New project</b><small>Start from scratch</small></button><button id="startMatch"><b>Match clips</b><small>Drop one clip, then many. The matching ones are found and synced</small></button><button id="startOpen"><b>Open file</b><small>Open a saved .quadsync file</small></button><a id="download" href="https://github.com/The-wildCoder/Quad-Sync/releases" target="_blank" rel="noopener" hidden><b>Download from GitHub</b><small>The app for Windows, macOS, Linux and Android</small></a></div>
+<div class="choices"><button id="startNew"><b>New project</b><small>Start from scratch</small></button><button id="startMatch"><b>Match clips</b><small>Drop one clip, then many. The matching ones are found and synced</small></button><button id="startFolder" hidden><b>Clean a DVR folder</b><small>Choose a folder, and all videos in it are cleaned</small></button><button id="startOpen"><b>Open file</b><small>Open a saved .quadsync file</small></button><a id="download" href="https://github.com/The-wildCoder/Quad-Sync/releases" target="_blank" rel="noopener" hidden><b>Download from GitHub</b><small>The app for Windows, macOS, Linux and Android</small></a></div>
 <p id="startNote" role="alert"></p><h3 id="recentTitle">Your projects</h3><p id="noProjects">Your projects appear here. They are saved automatically.</p><div id="recent"></div></dialog>
 <dialog id="exportDialog"><h2>Export video</h2>
 <label class="line"><span>File name</span><input id="fileName" type="text" maxlength="100" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
@@ -261,6 +264,7 @@ main:fullscreen{background:#000}main:fullscreen #shape{display:none}main:fullscr
 <label class="line"><span>Compression</span><select id="codec"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (smaller file)</option></select></label></details>
 <p id="reelNote" class="hint" hidden>Full HD, 30 frames per second, H.264. When the video is ready, one tap hands it to Instagram, and you post it there.</p>
 <p id="reelWide" class="hint" hidden>Reels are portrait. Your video is landscape; switch to 9:16 above the preview to fill the screen.</p>
+<div id="muteNote" class="hint" role="alert" hidden><p>All your videos are muted, so the finished video has no sound.</p><button id="unmute">Turn the sound on</button></div>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
 <script src="mp4audio.js"></script>
 <script src="web.js"></script>
@@ -298,8 +302,9 @@ for (const [v, n] of Object.entries(LAYOUTS)) $('#mode').add(new Option(n, v));
 
 const rank = c => ({ 'Action cam': 0, DVR: 2 })[c.role] ?? 1;
 const usualFit = c => c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain';
-const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.mute = c.role === 'DVR'; if ($('#mode').value === 'stack') c.fit = 'cover';
+const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.autoMute ??= true; if ($('#mode').value === 'stack') c.fit = 'cover';
   const { x, y, w, h, ...look } = preset?.roles[c.role] || {};
+  if (look.mute && c.role === 'DVR') delete look.mute; else if ('mute' in look) c.autoMute = false; // muted goggles are what hush() does anyway
   Object.assign(c, look);
   if (c.v) applyGrade(c); };
 function reorder() { clips.sort((a, b) => rank(a) - rank(b)); clips.forEach((c, i) => c.main = !i); arrange(); }
@@ -332,6 +337,7 @@ async function add(paths, quiet) {
     box.step(1); await new Promise(r => setTimeout(r, Math.max(350, 900 - performance.now() + begun))); box.close();
   }
   if (quiet || clips.length === before) return;
+  if (!before) MyLayouts.first();
   $('#start').close();
   if (preset?.autoSync) askRoles();
   else added(clips.length > 1);
@@ -430,6 +436,7 @@ function arrange() {
   window.syncLayoutLabel?.();
   if (clips.length && !clips.some(c => c.main))
     (clips.find(c => c.role === 'Action cam') || clips[0]).main = true;
+  hush(clips);
   const was = clips.filter(c => c.behind), mode = $('#mode').value; fit(); layout(clips, mode, tall());
   // In front of its own blurred picture a video is shown whole; afterwards it fills its box again as usual.
   for (const c of clips) if (!!c.behind !== was.includes(c)) { if (c.behind) c.fit = 'contain'; else if (mode !== 'stack' && !MINE[mode]) c.fit = usualFit(c); }
@@ -506,7 +513,7 @@ function cards() {
     d.querySelectorAll('.group').forEach(g => g.ontoggle = () => { groups[g.dataset.g] = g.open; });
     d.oninput = e => {
       const k = e.target.dataset.k, v = +e.target.value;
-      if (k === 'mute' || k === 'solo' || k === 'comp' || k === 'den') { c[k] = e.target.checked; return timeline(); }
+      if (k === 'mute' || k === 'solo' || k === 'comp' || k === 'den') { c[k] = e.target.checked; if (k === 'mute') c.autoMute = false; return timeline(); }
       if (e.target.type !== 'range') return;
       if (k === 'in') c.in = Math.max(0, Math.min(v, c.out - .1));
       else if (k === 'out') c.out = Math.min(c.dur, Math.max(v, c.in + .1));
@@ -565,6 +572,7 @@ function jump(player, t, exact) {
 }
 const astray = (player, t, still, wide = 1) => Math.abs(player.currentTime - t) > (!playing || !wide ? still : (performance.now() - (player.sought || -1e9) < 2000 ? .5 : .15) * wide);
 let ready = true; // false while the next scene is still loading
+let lastT = -1, moved = 0, waiting = 0; // where the playhead stood and since when; since when a video is being searched
 function tick(now) {
   const list = scenes(), end = Edit.long(list);
   if (playing && ready) T += Math.min(.25, (now - prev) / 1000);
@@ -573,6 +581,11 @@ function tick(now) {
   if (stopHere !== null && (!playing || T >= stopHere)) { stopHere = null; playing = false; }
   const n = Edit.sceneAt(list, T), at = Edit.toShared(list, T), scene = list[n], pace = scene && !scene.gap ? Edit.paceAt(scene, T - scene.at) : 1, back = !!scene?.rev;
   Scene.enter(list, n);
+  // While the playhead is dragged, all videos go to the same moment together and wait for the slowest. Otherwise one of them keeps the
+  // decoder busy and the others stand still. The sound follows when the playhead rests.
+  if (T !== lastT) { lastT = T; moved = now; }
+  if (!clips.some(c => c.el.style.visibility === 'visible' && (c.v.seeking || CleanUI.seeking(c)))) waiting = now;
+  const free = playing || waiting === now || now - waiting > 1500, rests = playing || now - moved > 150;
   for (const c of clips) {
     const [s, e] = span(c), local = toLocal(c, at), on = at >= s && at < e && !scene.gap && pieces(c).some(([a, b]) => local >= a - .001 && local < b), k = (c.z - 1) * 4 % 8;
     const shown = on && !c.hide && (!c.cut || (T % 12 >= 8 - k && T % 12 <= 11.9 - k));
@@ -582,13 +595,13 @@ function tick(now) {
     c.ears(c.ear || 'both'); c.fx.set(c); c.gain.gain.value = on && !back && !silent(c, clips, songs) ? Edit.volume(scene, c) / 100 * Edit.envelope(c, local) * Math.max(0, fade) : 0;
     // A changed fine offset seeks at once, even if it is smaller than the normal playback tolerance.
     const wide = back ? 0 : Math.max(1, pace); // faster pieces may stray further before a seek; backwards every picture is sought
-    if (on && c.v.readyState && (c.reseek || astray(c.v, local, .01, wide)) && !c.v.seeking) { jump(c.v, local, back); c.reseek = false; }
-    follow(c.v, local, c); CleanUI.tick(c, local, shown);
+    if (on && c.v.readyState && (c.reseek || astray(c.v, local, .01, wide)) && free && !c.v.seeking) { jump(c.v, local, back); c.reseek = false; }
+    follow(c.v, local, c); CleanUI.tick(c, local, shown, free);
     if (playing && on && !back) { if (c.v.paused) c.v.play().catch(() => {}); } else if (!c.v.paused) c.v.pause();
     const a = c.a, t = local - c.shift, sound = c.audio && on && !back && t >= 0 && t < c.dur;
     const src = c.v.src;
     if (src && a.src !== src) a.src = src;
-    if (sound && a.readyState && astray(a, t, .01, wide) && !a.seeking) jump(a, t);
+    if (sound && rests && a.readyState && astray(a, t, .01, wide) && !a.seeking) jump(a, t);
     follow(a, t, c);
     if (playing && sound) { if (a.paused) a.play().catch(() => {}); } else if (!a.paused) a.pause();
   }
@@ -729,14 +742,16 @@ $('#mode').onchange = () => {
     $('#format').value = 'tall'; $('#stage').classList.add('tall');
     clips.forEach(c => c.fit = 'cover');
   }
-  arrange(); SponsorUI.dress(own?.extras);
+  arrange(); if (clips.length) SponsorUI.dress(MyLayouts.logos());
 };
 for (const b of document.querySelectorAll('[data-shape]')) b.onclick = () => {
   if ($('#format').value === b.dataset.shape) return;
   $('#format').value = b.dataset.shape;
   // Layouts drawn for the other shape would be squashed.
-  const own = MINE[$('#mode').value]; if ($('#mode').value === 'stack' && !tall() || own && own.tall !== tall()) { $('#mode').value = 'side'; SponsorUI.dress(); say('This layout is made for the other format, so the standard layout is used.'); }
+  const own = MINE[$('#mode').value]; if ($('#mode').value === 'stack' && !tall() || own && own.tall !== tall()) { $('#mode').value = 'side'; if (clips.length) SponsorUI.dress(MyLayouts.logos()); say('This layout is made for the other format, so the standard layout is used.'); }
   $('#format').onchange();
+  // Logos saved for this format; without any the ones on the video stay.
+  if (clips.length && MyLayouts.logos()) SponsorUI.dress(MyLayouts.logos());
 };
 $('#format').onchange = () => { $('#stage').classList.toggle('tall', tall()); arrange(); };
 $('#play').onclick = () => { SponsorUI.stopPreview(); ctx.resume(); if (T >= total()) T = 0; playing = !playing; };
@@ -812,6 +827,7 @@ ondrop = e => {
 <script src="layout-editor.js"></script>
 <script src="editor.js"></script>
 <script src="projects.js"></script>
+<script src="folder-ui.js"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>

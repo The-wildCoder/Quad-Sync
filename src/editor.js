@@ -56,6 +56,7 @@ function exportFields() {
   const q = [...$('#quality').options].find(o => o.value === $('#mbps').value);
   $('#quality').value = q ? q.value : '';
   const reel = reelNow(); for (const id of ['height', 'fps', 'quality']) $('#' + id).closest('label').hidden = reel; $('#exportDialog details').hidden = reel;
+  $('#muteNote').hidden = $('#fileType').value === 'gif' || !clips.some(c => c.audio) || audible(clips, songs);
   $('#reelNote').hidden = !reel; $('#reelWide').hidden = !reel || tall(); $('#export').textContent = reel ? 'Export for Instagram' : 'Export';
 }
 // The name stays as typed until the project gets another one. Signs that no system takes in a file name are left out.
@@ -67,6 +68,10 @@ function openExport() {
   exportFields(); const own = cleanName(projectName()); if (named !== own) $('#fileName').value = named = own; $('#exportDialog').showModal(); if (!window.webVersion) $('#fileName').select();
 }
 $('#exportOpen').onclick = openExport;
+$('#unmute').onclick = () => {
+  const own = clips.filter(c => c.audio), list = own.some(c => c.role !== 'DVR') ? own.filter(c => c.role !== 'DVR') : own.slice(0, 1);
+  for (const c of [...clips, ...songs]) c.solo = false; for (const c of list) { c.mute = c.autoMute = false; if (!(c.vol > 0)) c.vol = 100; } cards(); timeline(); exportFields();
+};
 $('#exportDialog').onclick = e => { if (e.target.dataset.close !== undefined || e.target === $('#exportDialog')) $('#exportDialog').close(); };
 $('#fileName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#export').click(); } };
 $('#exportDialog').onchange = e => {
@@ -165,7 +170,7 @@ function restore(s) {
   for (const c of clips) if (!s.refs.includes(c)) { c.v.pause(); c.a.pause(); c.el.remove(); }
   const gone = s.refs.filter(c => !clips.includes(c));
   clips.splice(0, clips.length, ...s.refs);
-  s.refs.forEach((c, i) => { for (const k of ['segs', 'keys', 'tf', 'lane', 'env', 'solo', 'comp', 'den', 'graded']) delete c[k]; Object.assign(c, data.clips[i]); c.reseek = true; });
+  s.refs.forEach((c, i) => { for (const k of ['segs', 'keys', 'tf', 'lane', 'env', 'solo', 'comp', 'den', 'graded', 'autoMute']) delete c[k]; Object.assign(c, data.clips[i]); c.reseek = true; });
   gone.forEach(mount);
   even = data.even; sections = data.sections || null; markers = data.markers; magnet = data.magnet; Music.load(data.songs); joint = scenePick = null;
   SETTINGS.forEach((k, i) => $('#' + k).value = data.settings[i]);
@@ -178,6 +183,29 @@ function undo() { record(); if (busy || history.length < 2) return say('Nothing 
 function redo() { if (busy || !future.length) return say('Nothing to redo.'); const s = future.pop(); history.push(s); restore(s); window.changed?.(); say('Redone.'); }
 addEventListener('pointerdown', () => held = true, true);
 addEventListener('pointerup', () => held = false, true);
+/* A double click or double tap on a slider or its name brings back the usual value. */
+{
+  const USUAL = { ...COLOR, ...PICTURE, ...SOUND, fi: 0, fo: 0, nudge: 0, shift: 0, in: 0, scale: 100, opacity: 100, x: 0, y: 0, rot: 0, 'text.stroke': 0, 'in.dur': .5, 'out.dur': .5, 'in.delay': 0, 'out.delay': 0, 'sticks.angle': Sticks.PLAIN.angle, 'sticks.travel': Sticks.PLAIN.travel, 'sticks.trail': Sticks.PLAIN.trail, 'sticks.tail': Sticks.PLAIN.tail };
+  /** The usual value of a slider, or undefined for one that has none, such as the playhead or the place found by the sync. */
+  const usual = i => {
+    const d = i.dataset, logo = !!i.closest('#spPanel');
+    if (d.usual !== undefined) return +d.usual; if (d.v !== undefined || d.pr) return 50; // volume 100 %, normal speed
+    if (d.m) return USUAL[d.m]; if (d.k === 'out') return +i.max;
+    return logo && ['x', 'y'].includes(d.k) ? undefined : USUAL[d.k];
+  };
+  const sliderOf = e => {
+    if (e.target.matches('input[type=range]')) return e.target; if (e.target.closest('input,select,textarea,button,summary,.i')) return null;
+    const label = e.target.closest('label'); return label && (label.querySelector('input[type=range]') || label.closest('.nv,[data-p],.volume')?.querySelector('input[type=range]'));
+  };
+  let last = null, from = null;
+  addEventListener('pointerdown', e => { from = e.button ? null : [e.clientX, e.clientY]; }, true);
+  addEventListener('pointerup', e => {
+    const i = from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5 && e.target.closest ? sliderOf(e) : null, now = performance.now(), twice = i && last?.i === i && now - last.at < 400;
+    last = i && !twice ? { i, at: now } : null; if (!twice || i.disabled || usual(i) === undefined) return;
+    setTimeout(() => { i.value = usual(i); for (const type of ['input', 'change']) i.dispatchEvent(new Event(type, { bubbles: true })); if (document.activeElement === i) i.blur(); });
+  }, true);
+  addEventListener('pointerover', e => { if (e.target.matches?.('input[type=range]') && !e.target.title && usual(e.target) !== undefined) e.target.title = 'Double-click: usual value'; }, true);
+}
 setInterval(record, 400);
 record();
 

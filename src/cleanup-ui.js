@@ -71,13 +71,13 @@ window.CleanUI = (() => {
     c.el.querySelector('.grip').before(under.box, top.box, both, wipe); p = { ...top, under, wipe, both, pair: pairing(both) }; parts.set(c, p); return p;
   }
   /** Puts the clean file s, or a single tried picture, on its sheet; answers if there is something to see. */
-  function lay(p, s, c, local, on, exact) {
+  function lay(p, s, c, local, on, exact, free = true) {
     const src = s ? pathToFileURL(s.path).href : '', t = s ? Math.max(0, Math.min(s.to - s.from - .01, (exact ?? local) - s.from)) : 0, here = on && s && local > s.from - .05 && local < s.to + .05;
     if (p.src !== src) { p.src = src; p.live = false; if (src) p.v.src = src; else p.v.removeAttribute('src'); }
     if (p.at !== null && (playing || Math.abs(p.at - local) > .001)) { p.at = null; p.still.hidden = true; }
     // A player that seeks has no picture ready for a moment, but still shows the last one: hiding it then would flicker.
     p.live = !!here && !p.v.error && (p.live || p.v.readyState > 1); const video = p.live;
-    if (here && p.v.readyState) { if (Math.abs(p.v.currentTime - t) > (playing ? .15 : exact === undefined ? .01 : .002) && !p.v.seeking) p.v.currentTime = t; follow(p.v, t, c); if (playing && !c.back && p.v.paused) p.v.play().catch(() => {}); }
+    if (here && p.v.readyState) { if (Math.abs(p.v.currentTime - t) > (playing ? .15 : exact === undefined ? .01 : .002) && free && !p.v.seeking) p.v.currentTime = t; follow(p.v, t, c); if (playing && !c.back && p.v.paused) p.v.play().catch(() => {}); }
     if (!(playing && video && !c.back) && !p.v.paused) p.v.pause();
     p.v.hidden = !video;
     for (const e of [p.v, p.still]) { e.style.clipPath = c.v.style.clipPath; e.style.objectFit = c.v.style.objectFit; e.style.filter = c.v.style.filter; e.style.objectViewBox = c.v.style.objectViewBox; }
@@ -86,13 +86,13 @@ window.CleanUI = (() => {
   const rivals = c => Object.keys(MODELS).filter(m => m !== model(c) && (c.clean?.on && c.clean.others[m] || m === 'lux' && (parts.get(c)?.under.at ?? null) !== null));
   const rival = c => rivals(c).includes(against) ? against : '';
   /** Called for every frame of the preview, after the original has been placed. */
-  function tick(c, local, on) {
+  function tick(c, local, on, free) {
     if (!c.clean && !parts.has(c)) return;
     const p = layer(c), s = c.clean, made = p.at !== null ? p.kind === model(c) : fits(c), wish_ = made && comparing(c) && !!s?.on && on, two = wish_ && !!rival(c), old = two ? s.others[rival(c)] : null, half = .5 / (c.fps || 30);
     // While paused the clean file goes to the middle of exactly the picture the original shows.
     const exact = wish_ && !playing && p.pair.at !== undefined && Math.abs(p.pair.at - local) < 3 * half && !two ? p.pair.at + half : wish_ && !playing ? (Math.floor(local * (c.fps || 30) + .01) + .5) * 2 * half : undefined;
-    const seen = lay(p, s, c, local, on && s?.on, exact), wipe = seen && made && comparing(c); // not for a model that has not cleaned this video yet
-    p.under.box.hidden = !(lay(p.under, old, c, local, on, exact) && two);
+    const seen = lay(p, s, c, local, on && s?.on, exact, free), wipe = seen && made && comparing(c); // not for a model that has not cleaned this video yet
+    p.under.box.hidden = !(lay(p.under, old, c, local, on, exact, free) && two);
     const pairs = wipe && p.at === null && !p.v.hidden && p.v.requestVideoFrameCallback && (!two || !p.under.v.hidden);
     if (pairs) p.pair.run(two ? p.under.v : c.v, old?.from ?? 0, p.v, s.from, c.fps); else p.pair.stop();
     p.both.hidden = !(pairs && p.pair.shown);
@@ -102,6 +102,8 @@ window.CleanUI = (() => {
     p.box.hidden = !seen; p.wipe.hidden = !wipe;
     p.box.style.clipPath = wipe ? `inset(0 0 0 ${split * 100}%)` : ''; p.wipe.style.left = `${split * 100}%`; p.wipe.ariaValueNow = Math.round(split * 100);
   }
+  /** Is a clean picture that can be seen still on its way? */
+  const seeking = c => { const p = parts.get(c); return !!p && !p.box.hidden && (p.v.seeking || !p.under.box.hidden && p.under.v.seeking); };
   /** The picture to draw where the page itself cannot be used. */
   const picture = c => { const p = parts.get(c); return p && !p.box.hidden && !p.v.hidden && p.v.videoWidth ? p.v : c.v; };
 
@@ -237,5 +239,5 @@ window.CleanUI = (() => {
   }
   const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) ipc.invoke('cleanup-cancel', j.id); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
-  return { tick, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
+  return { MODELS, LEVEL, tick, seeking, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
 })();

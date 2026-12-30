@@ -1,5 +1,5 @@
 const { createHash } = require('crypto');
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
 const { spawn, execFile } = require('child_process');
 const v8 = require('v8'), path = require('path'), fs = require('fs'), os = require('os');
 const { Worker } = require('worker_threads');
@@ -327,6 +327,16 @@ async function encoder(codec) {
 }
 let job;
 require('./cleanup-main')(encoder, async () => require('./tidy').tidy);
+{
+  const folder = require('./folder-main'), at = (dir, f, model) => folder.target(dir, f.name, model, f.twin); let awake = null;
+  ipcMain.handle('folder-pick', async () => (await dialog.showOpenDialog({ properties: ['openDirectory'] })).filePaths[0] || null);
+  ipcMain.handle('folder-videos', (_, dir) => folder.videos(dir));
+  ipcMain.handle('folder-there', (_, dir, list, model) => list.map(f => fs.existsSync(at(dir, f, model))));
+  ipcMain.handle('folder-show', (_, dir) => shell.openPath(path.join(dir, folder.OUT)));
+  ipcMain.handle('folder-awake', (_, on) => { if (awake !== null) powerSaveBlocker.stop(awake); awake = on ? powerSaveBlocker.start('prevent-app-suspension') : null; });
+  // fresh: made for this folder, not for a project, so the picture without sound is not needed any more
+  ipcMain.handle('folder-save', async (_, dir, f, model, { path: clean, fresh }) => { await folder.save({ clean, original: path.join(dir, f.name), out: at(dir, f, model), run: args => run(FF, args) }); if (fresh) for (const p of [clean, `${clean}.json`]) await fs.promises.rm(p, { force: true }).catch(() => {}); });
+}
 ipcMain.handle('cancel', () => { stopped = true; job?.kill('SIGKILL'); });
 // Asked before the sponsor frames are rendered, so cancelling the dialog costs nothing.
 ipcMain.handle('show-file', (_, p) => shell.showItemInFolder(p));
