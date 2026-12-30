@@ -11,7 +11,7 @@ app.setPath('userData', path.join(app.getPath('appData'), 'fpv-multicam'));
 app.setAppUserModelId('Quad Sync');
 require('./flight-main');
 const bin = p => p.replace('app.asar', 'app.asar.unpacked');
-const FF = bin(require('ffmpeg-static')), FP = bin(require('ffprobe-static').path);
+const FF = require('./ffmpeg'), FP = bin(require('ffprobe-static').path);
 
 const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { encoding: 'buffer', maxBuffer: 2 ** 29 },
   (e, out, err) => e ? no(new Error(String(err).slice(-600))) : ok(out)));

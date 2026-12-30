@@ -1,6 +1,6 @@
 // The finished file must be as long as the timeline: many cuts, a fast scene, and music over short sound.
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync, spawnSync } = require('child_process');
-const { exportArgs, layout } = require('../src/core'), ff = require('ffmpeg-static');
+const { exportArgs, layout } = require('../src/core'), ff = require('../src/ffmpeg');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-clock-')), at = f => path.join(dir, f), x = (...a) => execFileSync(ff, ['-v', 'error', '-y', ...a], { maxBuffer: 2 ** 28 });
 const pictures = f => x('-i', f, '-map', '0:v', '-f', 'framemd5', '-').toString().split('\n').filter(l => l && l[0] !== '#').map(l => l.split(',').at(-1).trim());
 const seconds = f => x('-i', f, '-map', '0:a', '-ac', '1', '-ar', '8000', '-f', 's16le', '-').length / 16000;

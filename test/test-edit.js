@@ -1,5 +1,5 @@
 // Scenes, transitions and keyframes: the times first, then a real export that is checked frame by frame.
-const assert = require('assert'), E = require('../src/edit'), { exportArgs, trimToCommon, layout } = require('../src/core'), ff = require('ffmpeg-static'), { execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const assert = require('assert'), E = require('../src/edit'), { exportArgs, trimToCommon, layout } = require('../src/core'), ff = require('../src/ffmpeg'), { execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 /* Muted by itself: goggles while another camera is heard, but never the last sound, and never against the user. */
 { const { hush, audible } = require('../src/core'), v = (role, more) => ({ role, audio: true, vol: 100, autoMute: true, ...more }), is = list => { hush(list); return list.map(c => +!!c.mute).join(''); };
   require('assert').deepStrictEqual([is([v('DVR')]), is([v('Action cam'), v('DVR')]), is([v('Handcam', { audio: false }), v('DVR'), v('DVR', { main: true })]), is([v('Action cam', { autoMute: false, mute: true }), v('DVR')]), is([v('DVR', { autoMute: undefined, mute: true })])], ['0', '01', '010', '11', '1']);

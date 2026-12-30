@@ -20,5 +20,6 @@ const near = (a, b, e, what) => assert(Math.abs(a - b) < e, `${what}: ${a} inste
   const it = Sponsor.create('s', { sticks: o, continuous: true, in: { type: 'none' }, out: { type: 'none' } });
   const [l] = Sponsor.plan([it], 2, 30, 1920, 1080, (_, t) => t < 1 ? [0, 0, 0, 0] : t < 1.5 ? [0, .5, 0, 0] : null);
   assert.deepStrictEqual(l.runs.map(r => r.count), [30, 15], 'one picture per stick position, none after the end'); assert.strictEqual(l.to, 45);
+  assert.strictEqual(require('fs').readFileSync(require.resolve('../src/flight/glyphs.json'), 'utf8'), require('../scripts/osd-patterns')(), 'glyphs.json is not what scripts/osd-patterns.js draws');
   console.log('sticks ok');
 })().catch(e => { console.error(e); process.exit(1); });

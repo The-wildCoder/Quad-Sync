@@ -2,7 +2,7 @@
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync: x } = require('child_process');
 const S = require('../src/sponsor'), { library, sizeSvg } = require('../src/library'), { layout, exportArgs } = require('../src/core');
-let ff = 'ffmpeg'; try { ff = require('ffmpeg-static'); } catch {}
+let ff = 'ffmpeg'; try { ff = require('../src/ffmpeg'); } catch {}
 
 const W = 1920, H = 1080, logo = S.create('a', { start: 1, end: 4 });
 assert.strictEqual(S.pose(logo, .99, W, H, 10), null);

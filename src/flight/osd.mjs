@@ -149,6 +149,8 @@ function bestOf(list, f) { let b = { score: -1 }; for (const item of list) { con
 function numericLayout(samples, w, h, c, kind, glyph) {
   const seen = visible(samples, w, h, c, glyph);
   if (seen.length < Math.max(3, samples.length * .08)) return null;
+  // Eine 4 oder 0 ähnelt dem A: passt eine Ziffer besser, steht hier keine Einheit.
+  if (seen.filter(s => classify(s, w, h, c.x, c.y, c, glyph + DIGITS).ch !== glyph).length > seen.length / 2) return null;
   // Das Symbol allein bestimmt die Zellmaße zu grob. Der Dezimalpunkt steht fest: sein Abstand liefert die Zellbreite.
   const mean = new Float32Array(w * h);
   for (const s of seen) for (let i = 0; i < mean.length; i++) mean[i] += s[i] / seen.length;
@@ -202,7 +204,7 @@ function locateFont(samples, mean, w, h, font, boxes, pad) {
   for (const [kind, glyph] of [['current', 'A'], ['voltage', 'V']]) {
     const found = [];
     for (const c of searchSymbol(mean, w, h, glyph, allGeos(w, font), pad(boxes[kind]))) {
-      if (c.score < .6 || found.some(f => Math.hypot(f.x - c.x, f.y - c.y) < f.pitch / 2)) continue;
+      if (c.score < .72 || found.some(f => Math.hypot(f.x - c.x, f.y - c.y) < f.pitch / 2)) continue;
       const f = numericLayout(samples, w, h, c, kind, glyph);
       if (f) { f.unit = c.score; found.push(f); }
     }

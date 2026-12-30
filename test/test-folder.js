@@ -1,5 +1,5 @@
 // Cleaning a whole folder: which videos are found, where the copies go, and that the sound comes along.
-const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFile, execFileSync } = require('child_process'), F = require('../src/folder-main'), ff = require('ffmpeg-static');
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFile, execFileSync } = require('child_process'), F = require('../src/folder-main'), ff = require('../src/ffmpeg');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-folder-')), at = (...p) => path.join(dir, ...p), put = (...p) => { fs.mkdirSync(path.dirname(at(...p)), { recursive: true }); fs.writeFileSync(at(...p), 'x'); };
 const run = args => new Promise((ok, no) => execFile(ff, args, e => e ? no(e) : ok())), info = f => execFileSync(require('ffprobe-static').path, ['-v', 'error', '-show_entries', 'stream=codec_type,duration', '-of', 'csv=p=0', f]).toString().trim().split(/\r?\n/);
 (async () => { try {

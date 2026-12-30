@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.3
+
+- License: the character patterns that read the on-screen display are now our own drawing (scripts/osd-patterns.js), and the package `ffmpeg-static` is replaced by a small script of our own. FFmpeg itself is the same program as before.
+- Sticks: other characters on the screen are no longer taken for a current reading.
+
 ## 2.4.2
 
 - Preview: while the playhead is dragged, all videos follow together. Before, one of them kept standing still, up to several seconds behind.

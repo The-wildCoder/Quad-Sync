@@ -1,7 +1,7 @@
 // The sound pulled out of an MP4/MOV must decode to the same samples FFmpeg reads from the video itself.
 const { execFileSync: x } = require('child_process'), assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 const { sound } = require('../src/mp4audio');
-let ff = 'ffmpeg'; try { ff = require('ffmpeg-static'); } catch {}
+let ff = 'ffmpeg'; try { ff = require('../src/ffmpeg'); } catch {}
 const at = f => path.join(os.tmpdir(), `t-mp4audio-${f}`);
 const pcm = file => x(ff, ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '44100', '-f', 's16le', '-'], { maxBuffer: 2 ** 27 });
 

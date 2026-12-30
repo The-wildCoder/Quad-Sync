@@ -1,7 +1,7 @@
 // End to end without the UI: sync two recordings offset by 2 s, then export.
 const { execFileSync: x } = require('child_process'), assert = require('assert'), os = require('os'), path = require('path');
 const c = require('../src/core');
-let ff = 'ffmpeg'; try { ff = require('ffmpeg-static'); } catch {}
+let ff = 'ffmpeg'; try { ff = require('../src/ffmpeg'); } catch {}
 const d = os.tmpdir(), A = path.join(d, 't-a.mp4'), B = path.join(d, 't-b.mp4'), out = path.join(d, 't-out.mp4');
 let probe = 'ffprobe'; try { probe = require('ffprobe-static').path; } catch {}
 const S = require('../src/sync');

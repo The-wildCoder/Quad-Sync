@@ -1,6 +1,6 @@
 // Cleanup: the export takes the picture from the clean file where there is one, and the sound always from the original.
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
-const { exportArgs } = require('../src/core'), ff = require('ffmpeg-static'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-clean-')), at = f => path.join(dir, f), x = (...a) => execFileSync(ff, ['-v', 'error', ...a], { maxBuffer: 1e9 });
+const { exportArgs } = require('../src/core'), ff = require('../src/ffmpeg'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-clean-')), at = f => path.join(dir, f), x = (...a) => execFileSync(ff, ['-v', 'error', ...a], { maxBuffer: 1e9 });
 (async () => { try {
   x('-f', 'lavfi', '-i', 'color=0x404040:s=160x90:r=30:d=6', '-f', 'lavfi', '-i', 'sine=d=6', '-shortest', at('a.mp4'));
   // Clean from 2 s to 4 s: gets brighter after one second, so a wrong time shows.

@@ -10,7 +10,7 @@ const dropped = new Set();
 const work = (id, data, report) => new Promise((ok, no) => {
   if (dropped.delete(id)) return no(new Error('Cancelled.'));
   const host = utilityProcess.fork(path.join(bin(__dirname), 'flight', 'host.mjs'), [], { serviceName: 'Quad Sync flight data',
-    env: { ...process.env, FFMPEG_PATH: bin(require('ffmpeg-static')), FFPROBE_PATH: bin(require('ffprobe-static').path) } });
+    env: { ...process.env, FFMPEG_PATH: require('./ffmpeg'), FFPROBE_PATH: bin(require('ffprobe-static').path) } });
   active = { id, host };
   const end = (f, v) => { active = null; host.kill(); f(v); };
   host.on('message', m => m.data ? end(ok, m.data) : m.error ? end(no, new Error(m.error)) : report(m));

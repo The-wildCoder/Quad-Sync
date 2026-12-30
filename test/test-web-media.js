@@ -1,6 +1,6 @@
 // Web: pixels like FFmpeg's, clock jumps taken out of a file, and the stick analysis packed for the browser.
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
-const ff = require('ffmpeg-static'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-web-')), at = f => path.join(dir, f), src = f => path.join(__dirname, '../src', f), x = (...a) => execFileSync(ff, ['-v', 'error', '-y', ...a], { maxBuffer: 1e8 });
+const ff = require('../src/ffmpeg'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-web-')), at = f => path.join(dir, f), src = f => path.join(__dirname, '../src', f), x = (...a) => execFileSync(ff, ['-v', 'error', '-y', ...a], { maxBuffer: 1e8 });
 (async () => {
   const P = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(src('web-pixels.js'), 'utf8'))}`);
   const line = (v, w) => [...P.scale({ data: Uint8Array.from(v), at: 0, stride: v.length, step: 1, w: v.length, h: 1 }, w, 1)];

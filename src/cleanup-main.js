@@ -5,7 +5,7 @@ const { fastest, stopwatch } = require('./cleanup-speed');
 const bin = p => p.replace('app.asar', 'app.asar.unpacked'), hash = s => createHash('sha1').update(s).digest('hex').slice(0, 16);
 const HOME = bin(path.join(__dirname, 'cleanup')), folder = () => path.join(app.getPath('userData'), 'cleanup');
 /** Puts the parts one after the other without encoding again. */
-const join = (files, [n, d], out) => new Promise((ok, no) => execFile(bin(require('ffmpeg-static')), ['-v', 'error', '-y', '-f', 'h264', '-framerate', `${n}/${d}`, '-i', `concat:${files.join('|')}`, '-c', 'copy', '-bsf:v', `setts=ts=round(N*${d}/(${n}*TB))`, '-movflags', '+faststart', out], { windowsHide: true }, (e, _, log) => e ? no(new Error(String(log).slice(-600))) : ok()));
+const join = (files, [n, d], out) => new Promise((ok, no) => execFile(require('./ffmpeg'), ['-v', 'error', '-y', '-f', 'h264', '-framerate', `${n}/${d}`, '-i', `concat:${files.join('|')}`, '-c', 'copy', '-bsf:v', `setts=ts=round(N*${d}/(${n}*TB))`, '-movflags', '+faststart', out], { windowsHide: true }, (e, _, log) => e ? no(new Error(String(log).slice(-600))) : ok()));
 exports = module.exports = (encoder, tidy) => {
   app.whenReady().then(async () => (await tidy())(folder())).catch(console.error);
   // One process leaves the graphics card half idle. Three, each with its own part of the video, keep it busy; more gain nearly nothing.
@@ -15,7 +15,7 @@ exports = module.exports = (encoder, tidy) => {
   const MAC = process.platform === 'darwin', PARTS = process.platform === 'win32' ? 3 : 1, SHORT = { lux: 12, miko: 12, soren: 3 }, hosts = []; let active = null, line = Promise.resolve(); const versions = {};
   const dropped = new Set(), stop = () => hosts.forEach(h => h?.kill());
   function start(k) {
-    const mine = hosts[k] = utilityProcess.fork(path.join(HOME, 'host.mjs'), [], { serviceName: 'Quad Sync cleanup', env: { ...process.env, FFMPEG_PATH: bin(require('ffmpeg-static')), FFPROBE_PATH: bin(require('ffprobe-static').path) } });
+    const mine = hosts[k] = utilityProcess.fork(path.join(HOME, 'host.mjs'), [], { serviceName: 'Quad Sync cleanup', env: { ...process.env, FFMPEG_PATH: require('./ffmpeg'), FFPROBE_PATH: bin(require('ffprobe-static').path) } });
     const end = (f, v) => { const t = mine.task; mine.task = null; t?.[f](v); };
     mine.on('message', m => m.done ? end('ok', m.done) : m.error ? end('no', new Error(m.error)) : mine.task?.report(m.value));
     mine.on('exit', () => { if (hosts[k] === mine) hosts[k] = null; end('no', new Error('The cleanup stopped unexpectedly. Please try again.')); });
@@ -73,7 +73,7 @@ exports = module.exports = (encoder, tidy) => {
   ipcMain.handle('cleanup-still', (_, id, video, at, model) => work(id, [{ video, at, model, way: wayOf(model) }]).then(r => r[0]));
   // Small pictures from all over the video, to work out the automatic colours.
   ipcMain.handle('cleanup-colors', async (_, file, len) => Buffer.concat(await Promise.all(require('./core').SPOTS.map(p => new Promise((ok, no) =>
-    execFile(bin(require('ffmpeg-static')), ['-v', 'error', '-threads', '1', '-ss', (p * len).toFixed(2), '-i', file, '-frames:v', '1', '-vf', 'scale=96:72,format=rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer', windowsHide: true }, (e, out) => e ? no(new Error('The colors of this video could not be read.')) : ok(out)))))));
+    execFile(require('./ffmpeg'), ['-v', 'error', '-threads', '1', '-ss', (p * len).toFixed(2), '-i', file, '-frames:v', '1', '-vf', 'scale=96:72,format=rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer', windowsHide: true }, (e, out) => e ? no(new Error('The colors of this video could not be read.')) : ok(out)))))));
   /** Seconds the cleanup of from … to will take. The first time for each model, a few pictures are cleaned to find out. */
   ipcMain.handle('cleanup-time', async (_, id, video, from, to, model, { fps, w, h }) => {
     const o = { video, from, to, model, fps }; await tune(id, o);
