@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.8
+
+- Clean a DVR folder: the progress bar, the time left and the buttons are always fully visible, also in a small window. The rest scrolls.
+- Website: the browser tab shows the Quad Sync logo.
+
 ## 2.4.7
 
 - Fixed: once a video was cleaned, the preview froze and could not be played any more. This was broken since 2.4.4. Projects with a cleaned video play again.

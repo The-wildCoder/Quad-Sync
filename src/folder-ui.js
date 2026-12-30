@@ -38,11 +38,11 @@ const FolderClean = (() => {
   function foot() { const n = chosen().length, b = d.querySelector('.primary'); if (b) { b.disabled = !n || looking; b.hidden = !n && files.some(f => f.state === 'done'); b.textContent = n === 1 ? 'Clean 1 video' : `Clean ${n} videos`; } }
   function draw(error) {
     const busy_ = !!job, over = !busy_ && files.some(f => f.state === 'done');
-    d.replaceChildren(el('h2', { textContent: 'Clean a DVR folder' }), el('p', { className: 'hint', title: place, textContent: `The clean copies go into the folder "${place.split(/[\\/]/).pop()}" beside it. Your original files stay as they are.` }),
+    d.replaceChildren(el('div', { className: 'rest' }, el('h2', { textContent: 'Clean a DVR folder' }), el('p', { className: 'hint', title: place, textContent: `The clean copies go into the folder "${place.split(/[\\/]/).pop()}" beside it. Your original files stay as they are.` }),
       el('div', { className: 'where' }, el('span', { textContent: dir, title: dir }), el('button', { textContent: 'Other folder', disabled: busy_, onclick: () => open() })),
       el('div', { className: 'models', role: 'group', ariaLabel: 'Model selection' }, ...Object.keys(MODELS).map(m => el('button', { ariaPressed: String(m === model), disabled: busy_, onclick: async () => { model = m; localStorage.setItem('folderModel', m); shown(); quiet(); await marks(); draw(); estimate(); } }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
       el('div', { className: 'files' }, ...(files.length ? files.map(f => (row(f), f.el)) : [el('p', { className: 'hint', textContent: error || 'No videos in this folder.' })])),
-      picture && el('img', { src: picture, alt: 'Before / after', onclick: () => ipc.invoke('folder-show', dir) }), el('div', { className: 'pill', hidden: !busy_ }, el('i'), el('b', { textContent: '0%' })), el('p', { className: 'time', role: 'status' }),
+      picture && el('img', { src: picture, alt: 'Before / after', onclick: () => ipc.invoke('folder-show', dir) })), el('div', { className: 'pill', hidden: !busy_ }, el('i'), el('b', { textContent: '0%' })), el('p', { className: 'time', role: 'status' }),
       el('div', { className: 'buttons' }, over && el('button', { textContent: 'Show in folder', onclick: () => ipc.invoke('folder-show', dir) }), el('button', { textContent: busy_ ? 'Cancel' : 'Close', onclick: () => busy_ ? stop() : close() }), !busy_ && el('button', { className: 'primary', onclick: run })));
     foot();
   }
