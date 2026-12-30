@@ -32,6 +32,10 @@ const Magnify = (() => {
     const now = middle(e.touches); x += now[0] - pinch[0]; y += now[1] - pinch[1]; to(z * now[2] / pinch[2], now[0], now[1]); pinch = now;
   }, { passive: false, capture: true });
   for (const type of ['touchend', 'touchcancel']) view.addEventListener(type, e => { if (e.touches.length < 2) pinch = null; }, true);
+  // The playback bar lies right below the picture and is as wide as it.
+  const seek = $('#seek'), below = new ResizeObserver(() => {
+    const w = stage.offsetWidth, h = stage.offsetHeight; seek.style.setProperty('--wide', `${Math.min(w, view.clientWidth * .94)}px`); seek.style.setProperty('--up', `${Math.max(0, (view.clientHeight - h) / 2)}px`);
+  }); below.observe(view); below.observe(stage);
   new ResizeObserver(() => { if (z > 1) put(); }).observe(view); put();
   return { to, get now() { return z; } };
 })();

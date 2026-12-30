@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.6
+
+- Preview: the playback bar is now right below the video and as wide as it, with a gap in between, instead of beside the Play button.
+
 ## 2.4.5
 
 - "Clean a DVR folder": the clean copies go into a new folder beside the chosen one, "cleaned" plus its name. "FPV/Goggle Footage" gets "FPV/cleaned Goggle Footage". The original files are never touched. Copies that older versions made are still recognized.
