@@ -56,6 +56,7 @@ function exportFields() {
   const q = [...$('#quality').options].find(o => o.value === $('#mbps').value);
   $('#quality').value = q ? q.value : '';
   const reel = reelNow(); for (const id of ['height', 'fps', 'quality']) $('#' + id).closest('label').hidden = reel; $('#exportDialog details').hidden = reel;
+  $('#cleanNote').hidden = !clips.some(c => c.clean?.on && uncleaned(c, scenes()).length);
   $('#muteNote').hidden = $('#fileType').value === 'gif' || !clips.some(c => c.audio) || audible(clips, songs);
   $('#reelNote').hidden = !reel; $('#reelWide').hidden = !reel || tall(); $('#export').textContent = reel ? 'Export for Instagram' : 'Export';
 }

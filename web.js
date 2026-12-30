@@ -85,7 +85,7 @@ if (!window.require) (() => {
     await db('media', 'readwrite', s => s.put(files.get(p).file, p));
   }).catch(full);
   // Everything a project plays: videos, their originals where a copy is used, clean versions, songs.
-  const played = d => [...d.clips.flatMap(c => [c.path, c.original, c.clean?.path, c.clean?.other?.path, ...Object.values(c.clean?.others || {}).map(o => o.path)]), ...(d.songs || []).map(s => s.path)].filter(Boolean);
+  const played = d => [...d.clips.flatMap(c => [c.path, c.original, c.clean?.other?.path, ...[c.clean, ...Object.values(c.clean?.others || {})].flatMap(s => s ? [s, ...s.more || []].map(p => p.path) : [])]), ...(d.songs || []).map(s => s.path)].filter(Boolean);
   const readProject = f => { try { return played(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return []; } };
   const songsFile = '/app/music.json', songList = () => { try { return JSON.parse(fs.readFileSync(songsFile, 'utf8')); } catch { return []; } };
   // Copies that no project and no song needs any more are removed.
@@ -292,10 +292,10 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.9' } // filled in by build-web.js
+    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.10' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '49bf7965', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'f9da8a28', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);

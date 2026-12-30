@@ -11,11 +11,7 @@ const WebExport = (() => {
 
   /** Every piece of every clip in every scene is its own layer; fades belong to the first and the last one only. */
   const layersOf = (scene, clips) => (scene.gap ? [] : clips).flatMap(c => pieces(c).map(([a, b], i, all) => ({ ...c, vol: Edit.volume(scene, c), in: Math.max(a, toLocal(c, scene.a)), out: Math.min(b, toLocal(c, scene.b)),
-    fi: i || a < toLocal(c, scene.a) ? 0 : c.fi, fo: i < all.length - 1 || b > toLocal(c, scene.b) ? 0 : c.fo }))).filter(c => c.out - c.in > .01).flatMap(c => {
-      // A cleaned-up picture lies on top of its original, which then only gives the sound.
-      const s = c.clean, a = Math.max(c.in, s?.from), b = Math.min(c.out, s?.to);
-      return s?.on && !c.hide && b - a > .01 ? [{ ...c, hide: a - c.in < .001 && c.out - b < .001 }, { ...c, in: a, out: b, file: s.path, base: s.from, mute: true }] : [c];
-    }).sort((a, b) => a.z - b.z);
+    fi: i || a < toLocal(c, scene.a) ? 0 : c.fi, fo: i < all.length - 1 || b > toLocal(c, scene.b) ? 0 : c.fo }))).filter(c => c.out - c.in > .01).flatMap(withClean).sort((a, b) => a.z - b.z);
 
   /* ---------- sound ---------- */
   const breathe = () => new Promise(r => setTimeout(r)); // lets the screen follow between heavy steps
