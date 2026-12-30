@@ -281,7 +281,21 @@ function tools() {
 const Move = (() => {
   const ROWS = [['scale', 'Size', 10, 400, 100], ['x', 'Left / right', -100, 100, 100], ['y', 'Up / down', -100, 100, 100], ['opacity', 'Opacity', 0, 100, 100], ['rot', 'Rotation', -180, 180, 1]], per = p => p === 'rot' ? 1 : 100;
   const html = () => ROWS.map(([p, n, lo, hi]) => `<div class="mv"><label class="ctl">${n} <output data-mo="${p}"></output><input type="range" data-m="${p}" min="${lo}" max="${hi}" step="1"></label><button data-mk="${p}" title="Keyframe" aria-label="Keyframe"></button></div>`).join('') +
-    `<div class="three"><button data-mn="-1">‹ Key</button><button data-mr>Reset</button><button data-mn="1">Key ›</button></div>`;
+    `<div class="three"><button data-mn="-1">‹ Key</button><button data-mr>Reset</button><button data-mn="1">Key ›</button></div>${inside()}`;
+  // The picture in its frame: what the layout zooms in to fill the frame is shown here, and can be changed from there.
+  const INSIDE = [['zoom', 'Zoom in the frame', 100, 600], ['x', 'Picture left / right', -100, 100], ['y', 'Picture up / down', -100, 100]];
+  const inside = () => `<div class="inside">${INSIDE.map(([p, n, lo, hi]) => `<label class="ctl" ${p === 'zoom' ? 'title="100% shows the whole video. A layout that fills its frame zooms in further."' : ''}>${n} <output data-io="${p}"></output><input type="range" data-i="${p}" data-usual="${p === 'zoom' ? 100 : 0}" min="${lo}" max="${hi}" step="1"></label>`).join('')}</div>`;
+  const shape = c => [c.v.videoWidth / c.v.videoHeight, c.w / c.h * (tall() ? 9 / 16 : 16 / 9)];
+  function showInside(c, box) {
+    const ok = c.v?.videoWidth > 0 && c.w > 0, now = ok ? Edit.view(c, ...shape(c)) : { zoom: 1, x: 0, y: 0, see: [1, 1] };
+    const wide = MINE[$('#mode').value]?.boxes[c.role]?.fit || ($('#mode').value === 'stack' ? 'cover' : c.behind ? 'contain' : usualFit(c));
+    for (const [p] of INSIDE) {
+      const i = box.querySelector(`[data-i="${p}"]`), v = Math.round(now[p] * 100) || 0; if (!i) return;
+      if (p === 'zoom') { i.max = Math.max(600, v); if (ok) i.dataset.usual = Math.round(Edit.view({ fit: wide }, ...shape(c)).zoom * 100); }
+      i.disabled = !ok || p === 'x' && now.see[0] > .9995 || p === 'y' && now.see[1] > .9995;
+      if (document.activeElement !== i || !held) i.value = v; box.querySelector(`[data-io="${p}"]`).textContent = `${v}%`;
+    }
+  }
   const at = (c, p) => c.keys?.[p]?.some(k => Math.abs(k[0] - localNow(c)) < .02);
   function show(c, box) {
     const t = localNow(c);
@@ -290,15 +304,15 @@ const Move = (() => {
   /** Writes a value: into the keyframe at the playhead if this property is animated, otherwise for the whole clip. */
   function set(c, p, v) { if (c.keys?.[p]?.length) Edit.setKey(c, p, localNow(c), v); else c.tf = { ...c.tf, [p]: v }; }
   function attach(c, box) {
-    box.oninput = e => { e.stopPropagation(); const p = e.target.dataset.m; if (!p) return; const had = c.keys?.[p]?.length; set(c, p, +e.target.value / per(p)); show(c, box); if (had) timeline(); };
-    box.onchange = e => e.stopPropagation();
+    box.oninput = e => { e.stopPropagation(); const p = e.target.dataset.m, q = e.target.dataset.i; if (q) { Object.assign(c, Edit.frame(c, ...shape(c), { [q]: e.target.value / 100 })); applyGrade(c); place(); showInside(c, box); return; } if (!p) return; const had = c.keys?.[p]?.length; set(c, p, +e.target.value / per(p)); show(c, box); if (had) timeline(); };
+    box.onchange = e => { e.stopPropagation(); if (e.target.dataset.i) cards(); }; // the crop and Fill frame follow
     box.onclick = e => {
       const d = e.target.dataset; e.stopPropagation();
       if (d.mk) { const t = localNow(c); if (at(c, d.mk)) { const left = c.keys[d.mk].filter(k => Math.abs(k[0] - t) >= .02), v = Edit.value(c, d.mk, t); c.keys = { ...c.keys, [d.mk]: left }; if (!left.length) { delete c.keys[d.mk]; c.tf = { ...c.tf, [d.mk]: v }; } } else Edit.setKey(c, d.mk, t, Edit.value(c, d.mk, t)); show(c, box); timeline(); }
       if (d.mr !== undefined) { delete c.keys; delete c.tf; show(c, box); timeline(); }
       if (d.mn) jump(c, +d.mn);
     };
-    show(c, box);
+    show(c, box); showInside(c, box); if (c.v && !c.v.videoWidth) c.v.addEventListener('loadedmetadata', () => showInside(c, box), { once: true });
   }
   function jump(c, dir) {
     const list = scenes(), now = toTime(c, localNow(c)), all = Edit.times(c).flatMap(t => list.filter(s => !s.gap && toTime(c, t) >= s.a - .001 && toTime(c, t) <= s.b + .001).map(s => s.at + Edit.output(s, toTime(c, t)))).sort((a, b) => a - b), n = dir > 0 ? all.find(t => t > T + .03) : all.findLast(t => t < T - .03);

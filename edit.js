@@ -134,6 +134,22 @@ const Edit = (() => {
     const axis = (lo, hi, p) => { const see = 1 - (lo + hi) / 100, now = Math.min(1, Math.max(.1, see / f)), a = Math.max(0, Math.min(1 - now, p - (p - lo / 100) * now / see)); return [a, 1 - now - a].map(v => +(v * 100).toFixed(2)); };
     const [cropL, cropR] = axis(c.cropL, c.cropR, px), [cropT, cropB] = axis(c.cropT, c.cropB, py); return { cropL, cropR, cropT, cropB };
   }
+  /**
+   * How a picture lies in its frame, as zoom and position. zoom 1: the whole picture is visible; x, y -1..1: which part is seen, 0 where all of it is.
+   * va, ba: width by height of the video and of the frame. It is the crop and "Fill frame" seen in another way; frame() is the way back.
+   */
+  function view(c, va, ba) {
+    const L = (c.cropL || 0) / 100, T = (c.cropT || 0) / 100, w = 1 - L - (c.cropR || 0) / 100, h = 1 - T - (c.cropB || 0) / 100, k = Math[c.fit === 'cover' ? 'max' : 'min'](ba / (va * w), 1 / h);
+    const see = [Math.min(w, ba / (va * k)), Math.min(h, 1 / k)], at = [L + (w - see[0]) / 2, T + (h - see[1]) / 2], pos = i => see[i] > .9995 ? 0 : at[i] / (1 - see[i]) * 2 - 1;
+    return { zoom: k / Math.min(ba / va, 1), x: pos(0), y: pos(1), see, at };
+  }
+  /** The crop and fit for a zoom or position; what is not given stays as it is, a zoom keeps the middle. */
+  function frame(c, va, ba, { zoom, x, y }) {
+    const now = view(c, va, ba), base = Math.min(ba / va, 1), full = Math.max(ba / va, 1) / base, want = zoom ?? now.zoom, k = base * Math.max(1, Math.min(Math.abs(want - full) < .006 ? full : want, 10 * ba / va / base, 10 / base)); // whole percents meet the full frame exactly
+    const axis = (size, i, p) => { const s = Math.min(1, size), a = p === undefined ? limit(now.at[i] + now.see[i] / 2 - s / 2, 0, 1 - s) : (1 - s) * (limit(p, -1, 1) + 1) / 2; return [a, 1 - s - a].map(v => +(Math.max(0, v) * 100).toFixed(3)); };
+    const [cropL, cropR] = axis(ba / (va * k), 0, x), [cropT, cropB] = axis(1 / k, 1, y);
+    return { fit: k / base > full - 1e-6 ? 'cover' : 'contain', cropL, cropR, cropT, cropB };
+  }
   const moving = c => Object.values(c.keys || {}).some(k => k.length > 1), changed = c => Object.keys(PROPS).some(p => c.keys?.[p]?.length || (c.tf?.[p] ?? PROPS[p]) !== PROPS[p]);
   function setKey(c, prop, t, v, ease = 'smooth') {
     const k = [...(c.keys?.[prop] || [])], i = k.findIndex(x => Math.abs(x[0] - t) < .02);
@@ -186,6 +202,6 @@ const Edit = (() => {
   /** Volume in percent that makes both quads easy to hear: the far microphone comes up almost to the level of the camera on the drone.
    * That camera is close to the motors, so a quiet piece means they are off and it stays quiet. */
   const mix = (far, db) => db === -Infinity ? null : Math.max(5, Math.min(far ? 1000 : 150, Math.round(100 * 10 ** (((far ? -20 : -16.5) - db) / 20) / 5) * 5));
-  return { zoom, loudness, mix, remaining, volume, TRANSITIONS, PROPS, SLOW, FAST, play, long, sceneAt, toShared, source, output, paceAt, part, split, remove, move, place, trim, keep, roll, slip, slide, duplicate, pace, envelope, setPoint, value, moving, changed, setKey, dropKeys, times, expression };
+  return { zoom, view, frame, loudness, mix, remaining, volume, TRANSITIONS, PROPS, SLOW, FAST, play, long, sceneAt, toShared, source, output, paceAt, part, split, remove, move, place, trim, keep, roll, slip, slide, duplicate, pace, envelope, setPoint, value, moving, changed, setKey, dropKeys, times, expression };
 })();
 if (typeof module !== 'undefined') module.exports = Edit;

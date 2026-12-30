@@ -29,7 +29,7 @@ const MyLayouts = (() => {
     let upright = old ? old.tall : tall(), on = 'Action cam';
     // Starts from the saved layout, or from what the preview shows now.
     if (old) for (const [r, b] of Object.entries(old.boxes)) start[r] = { ...b };
-    else { const now = clips.length ? clips : [{ role: 'Action cam', main: true }, { role: 'Handcam' }]; if (!clips.length) layout(now, 'side', upright); for (const c of now) if (ROLES[c.role] && !c.hide) start[c.role] ??= { x: c.x, y: c.y, w: c.w, h: c.h, z: c.z, fit: c.fit || 'cover' }; }
+    else { const now = clips.length ? clips : [{ role: 'Action cam', main: true }, { role: 'Handcam' }]; if (!clips.length) layout(now, 'side', upright); for (const c of now) if (ROLES[c.role] && !c.hide) start[c.role] ??= { x: c.x, y: c.y, w: c.w, h: c.h, z: c.z, fit: c.fit || 'cover', ...(CROP.some(k => c[k]) && { crop: CROP.map(k => c[k]) }) }; }
     if (!Object.keys(start).length) start['Action cam'] = { x: 0, y: 0, w: 1, h: 1, z: 0, fit: 'cover' };
     // Logos, images and texts of the layout. They always lie on top of the videos, as in the finished video.
     const EXTRA = { logo: 'Logo', image: 'Image', text: 'Text' }, pageShape = () => upright ? 9 / 16 : 16 / 9, ratioOf = b => { const p = SponsorUI.face(b); return p ? (p.naturalWidth || p.width) / (p.naturalHeight || p.height) : 1; };
@@ -37,11 +37,14 @@ const MyLayouts = (() => {
     if (!old) for (const { it, part } of clips.length ? SponsorUI.parts() : []) { shown[`+${++count}`] = it; start[`+${count}`] = { ...part, z: 1000 + count }; }
     for (const e of old?.extras || []) start[`+${++count}`] = { ...e, ...(e.text && { text: { ...e.text } }), z: 1000 + count };
     d.innerHTML = `<h2></h2><div class="work"><div class="hold"><div class="page"></div></div><div class="side"><input type="text" maxlength="40" placeholder="Name of the layout" aria-label="Name of the layout"><select data-f aria-label="Video format"><option value="tall">Portrait 9:16</option><option value="wide">Landscape 16:9</option></select><hr>
-      ${Object.entries(ROLES).map(([r, [n]]) => `<label><input type="checkbox" data-r="${r}">${n}</label>`).join('')}<hr><div class="also">${Object.entries(EXTRA).map(([k, n]) => `<button data-x="${k}">+ ${n}</button>`).join('')}</div><div class="about"></div><hr><button data-a="front">Bring to front</button><button data-a="full">Fill the screen</button><label><input type="checkbox" data-a="fit">Fill frame</label><p class="hint">Drag to move, pull the corners to resize. Hold Alt to turn off snapping.</p></div></div>
+      ${Object.entries(ROLES).map(([r, [n]]) => `<label><input type="checkbox" data-r="${r}">${n}</label>`).join('')}<hr><div class="also">${Object.entries(EXTRA).map(([k, n]) => `<button data-x="${k}">+ ${n}</button>`).join('')}</div><div class="about"></div><hr><div class="nums"></div><hr><button data-a="front">Bring to front</button><button data-a="full">Fill the screen</button><label><input type="checkbox" data-a="fit">Fill frame</label><p class="hint">Drag to move, pull the corners to resize. Hold Alt to turn off snapping.</p></div></div>
       <div class="buttons"><button data-a="no">Cancel</button><button data-a="ok" class="primary">Save layout</button></div>`;
     d.querySelector('h2').textContent = old ? 'Edit layout' : 'New layout';
     const page = d.querySelector('.page'), name = d.querySelector('input[type=text]'), form = d.querySelector('[data-f]'); name.value = old?.name || ''; form.value = upright ? 'tall' : 'wide';
-    const picture = r => { const v = clips.find(c => c.role === r)?.v; if (!v?.videoWidth) return ''; const c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * v.videoHeight / v.videoWidth); try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return `url(${c.toDataURL('image/jpeg', .7)})`; } catch { return ''; } }, pics = Object.fromEntries(Object.keys(ROLES).map(r => [r, picture(r)]));
+    const picture = r => { const v = clips.find(c => c.role === r)?.v; if (!v?.videoWidth) return null; const c = document.createElement('canvas'); c.width = Math.min(960, v.videoWidth); c.height = Math.round(c.width * v.videoHeight / v.videoWidth); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c; }, pics = Object.fromEntries(Object.keys(ROLES).map(r => [r, picture(r)]));
+    // The picture in the frame, in the words of Edit.view. Without a video the usual shape of the camera counts.
+    const shape = r => [pics[r] ? pics[r].width / pics[r].height : r === 'DVR' ? 4 / 3 : 16 / 9, start[r].w / start[r].h * pageShape()], flat = b => ({ fit: b.fit, ...Object.fromEntries(CROP.map((k, i) => [k, b.crop?.[i] || 0])) });
+    const keepCrop = (b, c) => { b.fit = c.fit; if (CROP.some(k => c[k])) b.crop = CROP.map(k => c[k]); else delete b.crop; };
     function draw() {
       page.classList.toggle('wide', !upright);
       if (!start[on]) on = Object.keys(start)[0];
@@ -53,10 +56,37 @@ const MyLayouts = (() => {
           Object.assign(e.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, backgroundImage: pic ? `url(${c.toDataURL()})` : '' }); e.onpointerdown = ev => grab(ev, r); return e;
         }
         e.textContent = ROLES[r][0]; e.append(...['nw', 'ne', 'sw', 'se'].map(k => Object.assign(document.createElement('i'), { className: k })));
-        Object.assign(e.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, backgroundColor: pics[r] ? '#000' : ROLES[r][1], backgroundImage: pics[r], backgroundSize: b.fit === 'cover' ? 'cover' : 'contain', backgroundRepeat: 'no-repeat' }); e.onpointerdown = ev => grab(ev, r); return e;
+        Object.assign(e.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, backgroundColor: pics[r] ? '#000' : ROLES[r][1] }); if (pics[r]) e.prepend(shot(r, b)); e.onpointerdown = ev => grab(ev, r); return e;
       }));
       for (const i of d.querySelectorAll('[data-r]')) i.checked = !!start[i.dataset.r];
-      const fit = d.querySelector('[data-a=fit]'); fit.checked = start[on]?.fit === 'cover'; fit.disabled = !ROLES[on];
+      numbers(); const fit = d.querySelector('[data-a=fit]'); fit.checked = start[on]?.fit === 'cover'; fit.disabled = !ROLES[on];
+    }
+    function shot(r, b) {
+      const c = document.createElement('canvas'), pic = pics[r], W = c.width = Math.max(2, Math.round(page.clientWidth * b.w)), H = c.height = Math.max(2, Math.round(page.clientHeight * b.h)), { see, at } = Edit.view(flat(b), ...shape(r));
+      const sw = pic.width * see[0], sh = pic.height * see[1], k = Math.min(W / sw, H / sh); c.getContext('2d').drawImage(pic, pic.width * at[0], pic.height * at[1], sw, sh, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k); return c;
+    }
+    /** Sliders with number fields for the chosen part, in percent: its place on the page and, for a video, the picture in its frame. */
+    const part = i => ({ get: () => start[on].crop?.[i] || 0, set: v => { const c = flat(start[on]); c[CROP[i]] = Math.min(v, 90 - c[CROP[i ^ 1]]); keepCrop(start[on], c); } });
+    const seen = (k, f = 100) => ({ get: () => Edit.view(flat(start[on]), ...shape(on))[k] * f, set: v => { const c = flat(start[on]); keepCrop(start[on], { ...c, ...Edit.frame(c, ...shape(on), { [k]: v / f }) }); } });
+    const side = (k, size, least) => ({ get: () => start[on][k] * 100, set: v => { const b = start[on]; v /= 100; b[k] = size ? Math.max(0, Math.min(1 - b[size], v)) : Math.max(least, Math.min(1 - b[k === 'w' ? 'x' : 'y'], v)); } });
+    const FIELDS = {
+      video: [['From the left', 0, 100, side('x', 'w')], ['From the top', 0, 100, side('y', 'h')], ['Width', 8, 100, side('w', null, .08)], ['Height', 5, 100, side('h', null, .05)], null,
+        ['Zoom in the frame', 100, 600, seen('zoom')], ['Picture left / right', -100, 100, seen('x')], ['Picture up / down', -100, 100, seen('y')], null,
+        ['Left edge', 0, 90, part(0)], ['Right edge', 0, 90, part(1)], ['Top edge', 0, 90, part(2)], ['Bottom edge', 0, 90, part(3)]],
+      extra: [['From the left', 0, 100, side('x', 'w')], ['From the top', 0, 100, side('y', 'h')], ['Size', 4, 100, { get: () => start[on].w * 100, set: v => { const b = start[on], q = b.h / b.w; b.w = Math.max(.04, Math.min(v / 100, 1 - b.x, (1 - b.y) / q)); b.h = b.w * q; } }]]
+    };
+    function numbers() {
+      const box = d.querySelector('.nums'), kind = ROLES[on] ? 'video' : 'extra', el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
+      if (box.dataset.kind !== kind) {
+        box.dataset.kind = kind; box.replaceChildren(...FIELDS[kind].map(f => {
+          if (!f) return el('hr'); const [name, min, max, { set }] = f, go = e => { if (e.target.value !== '' && !Number.isNaN(e.target.valueAsNumber)) { set(e.target.valueAsNumber); draw(); } };
+          return Object.assign(el('div', { className: 'num' }, el('span', { textContent: name }), el('input', { type: 'range', min, max, step: .1, ariaLabel: name, oninput: go }), el('input', { type: 'number', min, max, step: .1, ariaLabel: name, oninput: go, onchange: () => { document.activeElement.blur(); numbers(); } })), { field: f });
+        }));
+      }
+      for (const row of box.querySelectorAll('.num')) {
+        const [name, , , { get }] = row.field, v = +get().toFixed(1) || 0, still = /^Picture/.test(name) && Edit.view(flat(start[on]), ...shape(on)).see[name.includes('up') ? 1 : 0] > .9995;
+        for (const i of row.querySelectorAll('input')) { i.disabled = still; if (document.activeElement !== i || i.type === 'range') i.value = v; }
+      }
     }
     /** What can be set for the chosen logo, image or text. */
     function about() {
@@ -110,8 +140,8 @@ const MyLayouts = (() => {
     d.onchange = e => {
       const r = e.target.dataset.r; if (e.target === form) { upright = form.value === 'tall'; for (const b of Object.values(start)) if (b.kind) { b.h = b.w * pageShape() / ratioOf(b); const k = Math.min(1, 1 / b.h); b.w *= k; b.h *= k; b.x = Math.min(b.x, 1 - b.w); b.y = Math.min(b.y, 1 - b.h); } }
       if (r) { if (e.target.checked) { on = r; start[r] = { x: .55, y: .62, w: .4, h: upright ? .2 : .32, z: Math.max(-1, ...videos().map(k => start[k].z)) + 1, fit: 'cover' }; } else if (videos().length > 1) delete start[r]; }
-      if (e.target.closest('.about')) return;
-      if (e.target.dataset.a === 'fit') start[on].fit = e.target.checked ? 'cover' : 'contain'; draw();
+      if (e.target.closest('.about,.nums')) return;
+      if (e.target.dataset.a === 'fit') { start[on].fit = e.target.checked ? 'cover' : 'contain'; if (!e.target.checked) delete start[on].crop; } draw();
     };
     d.onclick = e => {
       const a = e.target.dataset.a; if (e.target.dataset.x) return offer(e.target.dataset.x, e.target);
@@ -121,7 +151,7 @@ const MyLayouts = (() => {
       if (a === 'ok') {
         const key = id || `my:${Math.random().toString(36).slice(2, 9)}`, n = v => +v.toFixed(4); videos().sort((p, q) => start[p].z - start[q].z).forEach((r, i) => start[r].z = i);
         const extras = Object.values(start).filter(b => b.kind).sort((p, q) => p.z - q.z).map(({ kind, logo, name, text, look, x, y, w, h }) => ({ kind, logo, name, ...(text && { text }), ...(look && { look }), x: n(x), y: n(y), w: n(w), h: n(h) }));
-        MINE[key] = { name: name.value.trim() || `${window.tr?.('My layout') || 'My layout'} ${Object.keys(MINE).length + (id ? 0 : 1)}`, tall: upright, ...(extras.length && { extras }), boxes: Object.fromEntries(videos().map(r => [r, start[r]]).map(([r, b]) => [r, { x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), z: b.z, fit: b.fit }])) };
+        MINE[key] = { name: name.value.trim() || `${window.tr?.('My layout') || 'My layout'} ${Object.keys(MINE).length + (id ? 0 : 1)}`, tall: upright, ...(extras.length && { extras }), boxes: Object.fromEntries(videos().map(r => [r, start[r]]).map(([r, b]) => [r, { x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), z: b.z, fit: b.fit, ...(b.crop && { crop: b.crop }) }])) };
         for (const [k, it] of Object.entries(shown)) if (start[k]) it.layout = true; // the layout brings them now, so they must not lie there twice
         option(key); keep(); d.close(); use(key); say('Layout saved.');
       }
