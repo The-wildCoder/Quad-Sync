@@ -295,7 +295,7 @@ if (!window.require) (() => {
     fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.7' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '4c829431', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'fc57e4c0', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);
