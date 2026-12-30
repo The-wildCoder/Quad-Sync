@@ -22,7 +22,7 @@ exports = module.exports = (encoder, tidy) => {
     return mine;
   }
   // What was learned about this computer: { runtime, [model]: { way, parts, tried, pace: { [parts]: { start, each } } } }, each: seconds per picture and pixel of its width.
-  const file = path.join(app.getPath('userData'), 'cleanup-speed.json'), runtime = `${require('onnxruntime-node/package.json').version} b`; // the letter changes when everything has to be measured anew
+  const file = path.join(app.getPath('userData'), 'cleanup-speed.json'), runtime = `${require('onnxruntime-node/package.json').version} ${process.platform === 'darwin' ? 'c' : 'b'}`; // the letter changes when everything has to be measured anew
   let speeds = {}; try { speeds = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {} if (speeds.runtime !== runtime) speeds = { runtime };
   const known = model => speeds[model] ||= {}, wayOf = model => known(model).way || (MAC ? 'webgpu' : undefined), save = () => { try { fs.writeFileSync(file, JSON.stringify(speeds)); } catch {} };
   const partsFor = (model, seconds) => seconds < SHORT[model] ? 1 : MAC ? known(model).parts || 1 : PARTS;
@@ -58,7 +58,10 @@ exports = module.exports = (encoder, tidy) => {
    * Macs: Metal through WebGPU, or one of the two formats of Core ML? And how many parts side by side? Tried once for each model. Core ML leaves
    * steps it does not know to the processor, which can make it a hundred times slower, so WebGPU comes first and is used until this is known.
    */
-  async function tune(id, o) {
+  // One test at a time: a test started while the cancelled one was still busy skipped the way that one was on, for good.
+  let tuning = Promise.resolve();
+  const tune = (id, o) => { const next = tuning.then(() => tuneNow(id, o)); tuning = next.catch(() => {}); return next; };
+  async function tuneNow(id, o) {
     const s = known(o.model); if (!MAC || s.ready) return;
     const see = way => work(id, [{ video: o.video, at: (o.from + o.to) / 2, model: o.model, way }]).then(r => r[0].data); let first = null;
     const best = () => Math.min(...Object.values(s.tried || {}).filter(v => v > 0));

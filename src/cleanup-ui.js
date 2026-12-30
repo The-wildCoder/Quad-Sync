@@ -9,7 +9,7 @@ window.CleanUI = (() => {
   /** Projects from before 2.3 knew two models, by the name of what they do. */
   const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });
   const list = () => clips.filter(c => c.role !== 'Handcam' && !c.sound), current = () => list().find(c => c.uid === from) || list().find(c => c.role === 'DVR') || list()[0];
-  const covers = c => c.clean && c.clean.from <= c.in + .05 && c.clean.to >= c.out - .05, fail = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const covers = c => c.clean && !uncleaned(c, scenes()).length, part = (s, t) => cleanParts(s).find(p => t < p.to + .05) || cleanParts(s).at(-1), longest = s => cleanParts(s).sort((a, b) => b.to - b.from - (a.to - a.from))[0], fail = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const comparing = c => compare && !busy && Panes.now() === 'cleanup' && c === current();
 
   /**
@@ -90,10 +90,10 @@ window.CleanUI = (() => {
   /** Called for every frame of the preview, after the original has been placed. */
   function tick(c, local, on, free) {
     if (!c.clean && !parts.has(c)) return;
-    const p = layer(c), s = c.clean, made = p.at !== null ? p.kind === model(c) : fits(c), wish_ = made && comparing(c) && !!s?.on && on, two = wish_ && !!rival(c), old = two ? s.others[rival(c)] : null, half = .5 / (c.fps || 30);
+    const p = layer(c), s = part(c.clean, local), on_ = !!c.clean?.on, made = p.at !== null ? p.kind === model(c) : fits(c), wish_ = made && comparing(c) && on_ && on, two = wish_ && !!rival(c), old = two ? part(c.clean.others[rival(c)], local) : null, half = .5 / (c.fps || 30);
     // While paused the clean file goes to the middle of exactly the picture the original shows.
     const exact = wish_ && !playing && p.pair.at !== undefined && Math.abs(p.pair.at - local) < 3 * half && !two ? p.pair.at + half : wish_ && !playing ? (Math.floor(local * (c.fps || 30) + .01) + .5) * 2 * half : undefined;
-    const seen = lay(p, s, c, local, on && s?.on, exact, free), wipe = seen && made && comparing(c); // not for a model that has not cleaned this video yet
+    const seen = lay(p, s, c, local, on && on_, exact, free), wipe = seen && made && comparing(c); // not for a model that has not cleaned this video yet
     p.under.box.hidden = !(lay(p.under, old, c, local, on, exact, free) && two);
     const pairs = wipe && p.at === null && !p.v.hidden && p.v.requestVideoFrameCallback && (!two || !p.under.v.hidden);
     if (pairs) p.pair.run(two ? p.under.v : c.v, old?.from ?? 0, p.v, s.from, c.fps); else p.pair.stop();
@@ -109,7 +109,7 @@ window.CleanUI = (() => {
   /** The picture to draw where the page itself cannot be used. */
   const picture = c => { const p = parts.get(c); return p && !p.box.hidden && !p.v.hidden && p.v.videoWidth ? p.v : c.v; };
 
-  const bare = ({ path, from, to }) => ({ path, from, to });
+  const bare = ({ path, from, to, more }) => ({ path, from, to, ...more && { more } });
   /** Asks after the cleanup: which of the LOOKS? All play side by side. c.graded = the colours from before, to go back to. */
   const colors = c => Object.fromEntries(Object.keys(COLOR).map(k => [k, c[k] ?? COLOR[k]]));
   function paint(c, auto) {
@@ -118,13 +118,13 @@ window.CleanUI = (() => {
   }
   const LOOKS = ['Without color grading', 'With color grading', 'With color grading and exposure'], lookOf = c => !c.graded ? 0 : c.high > 0 ? 2 : 1, asked = new WeakMap();
   /** The colours for each of the LOOKS, and where in the video they differ most. */
-  const measure = async c => { const rgb = await ipc.invoke('cleanup-colors', c.clean.path, c.clean.to - c.clean.from); const looks = [null, autoGrade(rgb, false), autoGrade(rgb)]; return { looks, at: SPOTS[clearest(rgb, [c.graded || colors(c), looks[1], looks[2]])] * (c.clean.to - c.clean.from) }; };
+  const measure = async c => { const best = longest(c.clean), rgb = await ipc.invoke('cleanup-colors', best.path, best.to - best.from); const looks = [null, autoGrade(rgb, false), autoGrade(rgb)]; return { looks, at: SPOTS[clearest(rgb, [c.graded || colors(c), looks[1], looks[2]])] * (best.to - best.from) }; };
   async function colorize(c, n) {
     const turn = {}; asked.set(c, turn); // a later choice wins over one that is still being measured
     try { const look = n ? (await measure(c)).looks[n] : null; if (clips.includes(c) && asked.get(c) === turn) { paint(c, look); say(LOOKS[n]); } } catch (e) { say(`${c.name}: ${fail(e)}`, true); Panes.refresh(); }
   }
   async function choose(c) {
-    if (!c.clean || busy || document.querySelector('dialog[open]')) return; playing = false; const s = c.clean; let looks, at;
+    if (!c.clean || busy || document.querySelector('dialog[open]')) return; playing = false; const s = c.clean, best = longest(s); let looks, at;
     try { ({ looks, at } = await measure(c)); } catch (e) { return say(`${c.name}: ${fail(e)}`, true); }
     if (c.clean !== s || !clips.includes(c) || document.querySelector('dialog[open]')) return;
     const d = el('dialog', { className: 'colorask' }), sides = looks.map((value, i) => {
@@ -132,10 +132,10 @@ window.CleanUI = (() => {
       applyGrade(shown); return { v, shown, box: el('button', { ariaPressed: String(lookOf(c) === i), onclick: () => { d.close(); asked.delete(c); paint(c, value); } }, v, el('b', { textContent: LOOKS[i] })) };
     });
     // One player for all sides, so they always show the same picture.
-    const film = el('video', { muted: true, loop: true, preload: 'auto', playsInline: true, src: pathToFileURL(s.path).href }); film.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;pointer-events:none';
+    const film = el('video', { muted: true, loop: true, preload: 'auto', playsInline: true, src: pathToFileURL(best.path).href }); film.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;pointer-events:none';
     const both_ = () => { for (const { v } of sides) { if (v.width !== film.videoWidth) { v.width = film.videoWidth; v.height = film.videoHeight; } v.getContext('2d').drawImage(film, 0, 0); } };
     const each = () => { if (!film.isConnected) return; both_(); film.requestVideoFrameCallback(each); }; film.requestVideoFrameCallback?.(each); film.onseeked = both_;
-    const seek = el('input', { type: 'range', min: 0, max: s.to - s.from, step: .01, value: 0, ariaLabel: 'Position', oninput: () => { film.currentTime = +seek.value; } });
+    const seek = el('input', { type: 'range', min: 0, max: best.to - best.from, step: .01, value: 0, ariaLabel: 'Position', oninput: () => { film.currentTime = +seek.value; } });
     const play = el('button', { textContent: 'Play', onclick: () => { const go = film.paused; play.textContent = go ? 'Pause' : 'Play'; go ? film.play().catch(() => {}) : film.pause(); } });
     film.ontimeupdate = () => { seek.value = film.currentTime; };
     d.append(film);
@@ -149,34 +149,45 @@ window.CleanUI = (() => {
   let guess = null; const times = new Map();
   const quit = () => { if (guess) { ipc.invoke('cleanup-cancel', guess.id); guess = null; } };
   const span = s => s < 55 ? `Estimated time: about ${Math.max(5, Math.ceil(s / 5) * 5)} seconds` : s < 3570 ? `Estimated time: about ${Math.max(1, Math.round(s / 60))} min` : `Estimated time: about ${(s / 3600).toFixed(1)} h`;
+  /** The stretches the button will clean: what the timeline shows and the chosen model has not done yet. */
+  const todo = c => uncleaned(c, scenes(), fits(c) ? c.clean : null), sum = list => list.reduce((a, [x, y]) => a + y - x, 0), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function time(c) {
-    const kind = model(c), key = [c.uid, kind, c.in.toFixed(2), c.out.toFixed(2)].join(), note = el('p', { className: 'hint' });
+    const kind = model(c), list_ = todo(c), from_ = list_[0]?.[0] ?? c.in, to_ = from_ + sum(list_), key = [c.uid, kind, from_.toFixed(1), to_.toFixed(1)].join(), note = el('p', { className: 'hint' });
     if (times.has(key)) { const s = times.get(key); note.textContent = s ? span(s) : ''; return note; }
     if (jobs.size || busy) return note;
     note.textContent = 'Estimated time: measuring…'; if (guess?.key === key) return note;
     quit(); const mine = guess = { id: `cleanup-${++count}`, key };
-    ipc.invoke('cleanup-time', mine.id, c.path, c.in, c.out, kind, { fps: c.fps || 30, w: c.w, h: c.h }).catch(e => /Cancelled/.test(e.message) ? undefined : 0)
+    ipc.invoke('cleanup-time', mine.id, c.path, from_, to_, kind, { fps: c.fps || 30, w: c.w, h: c.h }).catch(e => /Cancelled/.test(e.message) ? undefined : 0)
       .then(s => { if (s !== undefined) times.set(key, s); if (guess === mine) guess = null; if (Panes.now() === 'cleanup' && !guess) Panes.refresh(); });
     return note;
   }
-  async function create(c, a = c.in, b = c.out, large = true, kind = model(c)) {
-    if (jobs.has(c)) return;
+  async function create(c, list_ = todo(c), large = true, kind = model(c)) {
+    if (jobs.has(c) || !list_.length) return;
     quit();
-    const job = { id: `cleanup-${++count}`, share: 0, left: Edit.remaining(), box: null }; jobs.set(c, job); playing = false;
+    const job = { id: '', share: 0, left: Edit.remaining(), box: null, off: false, done: 0, len: 0 }, all = sum(list_); jobs.set(c, job); playing = false;
+    job.stop = () => { job.off = true; ipc.invoke('cleanup-cancel', job.id); };
     const words = s => s === null ? 'Getting ready…' : s < 60 ? `About ${Math.ceil(s / 5) * 5} seconds left` : `About ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} min left`;
-    job.step = v => { job.share = v; job.note = words(v ? job.left(v, performance.now()) : null); job.box?.step(v, job.note); const bar = $('#pane .cleaning'); if (bar && current() === c) show(bar, job); };
-    if (large) job.box = bigProgress('Cleaning up the video', [c], { 'Continue in the background': () => { job.box.close(); job.box = null; Panes.refresh(); }, Cancel: () => ipc.invoke('cleanup-cancel', job.id) });
+    job.step = part_ => { const v = (job.done + part_ * job.len) / all; job.share = v; job.note = words(v ? job.left(v, performance.now()) : null); job.box?.step(v, job.note); const bar = $('#pane .cleaning'); if (bar && current() === c) show(bar, job); };
+    if (large) job.box = bigProgress('Cleaning up the video', [c], { 'Continue in the background': () => { job.box.close(); job.box = null; Panes.refresh(); }, Cancel: () => job.stop() });
     Panes.refresh();
     try {
-      const made = await ipc.invoke('cleanup', job.id, c.path, a, b, kind); checked.add(made.path); jobs.delete(c); times.clear();
-      if (clips.includes(c)) {
-        const s = c.clean, { [kind]: _, ...others } = s ? { ...s.others, [s.model]: bare(s) } : {};
-        c.clean = { ...bare(made), on: true, model: kind, others }; wish.delete(c); compare = true; if (parts.has(c)) parts.get(c).src = parts.get(c).under.src = null; timeline();
-      } // the player may have failed on the missing file
+      for (const [a, b] of list_) {
+        if (job.off) throw new Error('Cancelled.');
+        job.id = `cleanup-${++count}`; job.len = b - a;
+        const made = await ipc.invoke('cleanup', job.id, c.path, a, b, kind); checked.add(made.path); job.done += b - a;
+        if (clips.includes(c)) { add(c, made, kind); if (parts.has(c)) parts.get(c).src = parts.get(c).under.src = null; timeline(); } // the player may have failed on the missing file
+      }
+      jobs.delete(c); times.clear();
       if (job.box) await job.box.done('Your video is clean!'); else say(`${c.name} is clean.`);
       if (large && clips.includes(c)) choose(c); // not when a file is only made again
     } catch (e) { jobs.delete(c); job.box?.close(); if (!/Cancelled\./.test(e.message)) say(`${c.name}: ${fail(e)}`, true); }
     Panes.refresh();
+  }
+  /** Puts a new clean stretch beside those of the same model; stretches it holds anyway go. */
+  function add(c, made, kind) {
+    const s = c.clean, same = s?.model === kind, { [kind]: other, ...others } = s ? { ...s.others, ...!same && { [s.model]: bare(s) } } : {};
+    const list_ = [...cleanParts(same ? s : other).filter(p => p.path !== made.path && !(p.from >= made.from - .1 && p.to <= made.to + .1)), { path: made.path, from: made.from, to: made.to }], [first, ...more] = list_;
+    c.clean = { ...first, ...more.length && { more }, on: true, model: kind, others }; wish.delete(c); compare = true;
   }
   async function test(c, button) {
     quit();
@@ -203,7 +214,7 @@ window.CleanUI = (() => {
     if (list().length > 1) out.push(el('select', { ariaLabel: 'Video', onchange: e => { from = e.target.value; Panes.refresh(); } }, ...list().map(x => new Option(x.name, x.uid, false, x === c))));
     const tick_ = (text, value, set) => { const i = el('input', { type: 'checkbox', checked: value, onchange: e => { set(e.target.checked); Panes.refresh(); } }); return el('label', { className: 'check' }, i, text); };
     const job = jobs.get(c);
-    if (job) { const bar = el('div', { className: 'pill cleaning' }, el('i'), el('b')), note = bar.note = el('p', { className: 'hint' }); out.push(bar, note, el('button', { textContent: 'Cancel', onclick: () => ipc.invoke('cleanup-cancel', job.id) })); show(bar, job); return out; }
+    if (job) { const bar = el('div', { className: 'pill cleaning' }, el('i'), el('b')), note = bar.note = el('p', { className: 'hint' }); out.push(bar, note, el('button', { textContent: 'Cancel', onclick: () => job.stop() })); show(bar, job); return out; }
     if (c.h > 1200) out.push(el('p', { className: 'hint', textContent: 'This video is sharper than the cleanup can draw, so it would lose detail.' }));
     if (c.clean) out.push(tick_('Use the clean video', c.clean.on, on => { c.clean = { ...c.clean, on }; }), tick_('Compare before and after', compare, on => compare = on), el('b', { textContent: 'Automatic colors' }),
       el('select', { ariaLabel: 'Automatic colors', onchange: e => colorize(c, +e.target.value) }, ...LOOKS.map((text, i) => new Option(text, i, false, i === lookOf(c)))), el('button', { textContent: 'Compare automatic colors…', onclick: () => choose(c) }));
@@ -220,6 +231,8 @@ window.CleanUI = (() => {
       ...(window.webVersion && !window.Android ? [el('p', { className: 'hint', textContent: 'The first time, the browser downloads the model (110 MB). Better use Wi-Fi.' })] : []));
     if (compare && rivals(c).length) out.push(el('select', { ariaLabel: 'Compare with', onchange: e => { against = e.target.value; Panes.refresh(); } }, new Option('Compare with the original', '', false, !rival(c)), ...rivals(c).map(m => new Option(`Compare with ${MODELS[m]}`, m, false, m === rival(c)))));
     if (c.clean && fits(c) && !covers(c)) out.push(el('p', { className: 'hint', textContent: 'A part of this video is not cleaned yet.' }));
+    const some = sum(todo(c));
+    if ((!covers(c) || !fits(c)) && some < c.dur - 1.5) out.push(el('p', { className: 'hint', textContent: `${clock(some)} of ${clock(c.dur)} will be cleaned` }));
     if (!covers(c) || !fits(c)) out.push(time(c), el('button', { className: 'primary', textContent: 'Clean up video', onclick: () => create(c) }));
     if (!fits(c)) { const b = el('button', { textContent: 'Try it on this picture', onclick: () => test(c, b) }); out.push(b); }
     return out;
@@ -227,19 +240,21 @@ window.CleanUI = (() => {
   /** A project or an undo step can point to a file that has been tidied away: make it again. */
   async function check(c) {
     const s = c.clean; if (!s) return;
-    for (const [m, o] of Object.entries(s.others)) if (!checked.has(o.path)) { checked.add(o.path); if (!await ipc.invoke('cleanup-exists', o.path)) { checked.delete(o.path); if (c.clean === s) { const { [m]: _, ...others } = s.others; c.clean = { ...s, others }; } return check(c); } }
-    if (c.clean !== s || checked.has(s.path) || jobs.has(c)) return;
-    checked.add(s.path); if (await ipc.invoke('cleanup-exists', s.path) || c.clean !== s) return;
-    checked.delete(s.path); say(`Cleaning up ${c.name} again…`); create(c, s.from, s.to, false, s.model);
+    const lost = async p => { if (checked.has(p.path)) return false; checked.add(p.path); if (await ipc.invoke('cleanup-exists', p.path)) return false; checked.delete(p.path); return true; };
+    for (const [m, o] of Object.entries(s.others)) for (const p of cleanParts(o)) if (await lost(p)) { if (c.clean === s) { const { [m]: _, ...others } = s.others; c.clean = { ...s, others }; } return check(c); }
+    if (c.clean !== s || jobs.has(c)) return;
+    const gone = []; for (const p of cleanParts(s)) if (await lost(p)) gone.push([p.from, p.to]);
+    if (!gone.length || c.clean !== s) return;
+    say(`Cleaning up ${c.name} again…`); create(c, gone, false, s.model);
   }
   /** Before an export: everything that is switched on has to be there. */
   async function ready() {
     for (const c of clips) if (c.clean?.on) {
       if (jobs.has(c)) throw new Error(`${c.name} is still being cleaned up.`);
-      if (!await ipc.invoke('cleanup-exists', c.clean.path)) { checked.delete(c.clean.path); check(c); throw new Error(`${c.name} is still being cleaned up.`); }
+      for (const p of cleanParts(c.clean)) if (!await ipc.invoke('cleanup-exists', p.path)) { checked.delete(p.path); check(c); throw new Error(`${c.name} is still being cleaned up.`); }
     }
   }
-  const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) ipc.invoke('cleanup-cancel', j.id); };
+  const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) j.stop(); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
   return { MODELS, LEVEL, tick, seeking, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
 })();

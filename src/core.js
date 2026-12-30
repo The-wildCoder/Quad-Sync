@@ -212,6 +212,28 @@ const toTime = (c, t) => startAt(c) + t * rate(c), toLocal = (c, t) => (t - star
 const span = c => [toTime(c, c.in), toTime(c, c.out)];
 
 // Cut every video to the time all cameras cover, so they start and end together. Clips in one lane count as one camera.
+// A cleaned video has one file for each cleaned stretch: clean = { path, from, to, more: [{ path, from, to }] }, times in seconds of the video.
+const cleanParts = s => s ? [{ path: s.path, from: s.from, to: s.to }, ...s.more || []].sort((a, b) => a.from - b.from) : [];
+/** A cleaned-up picture lies on top of its original, which then only gives the sound. */
+function withClean(c) {
+  if (!c.clean?.on || c.hide) return [c];
+  const over = cleanParts(c.clean).map(p => ({ p, a: Math.max(c.in, p.from), b: Math.min(c.out, p.to) })).filter(x => x.b - x.a > .01);
+  if (!over.length) return [c];
+  let end = c.in; for (const x of over) if (x.a - end < .001) end = Math.max(end, x.b);
+  return [{ ...c, hide: c.out - end < .001 }, ...over.map(x => ({ ...c, in: x.a, out: x.b, file: x.p.path, base: x.p.from, mute: true }))];
+}
+/** Stretches that overlap or are closer than gap become one. */
+const merged = (list, gap = 0) => [...list].sort((a, b) => a[0] - b[0]).reduce((out, [a, b]) => { const last = out.at(-1); if (last && a <= last[1] + gap) last[1] = Math.max(last[1], b); else out.push([a, b]); return out; }, []);
+/** The stretches of the video that the scenes of the timeline show, in its own seconds. */
+const shownParts = (c, scenes) => merged(scenes.filter(s => !s.gap).flatMap(s => pieces(c).map(([a, b]) => [Math.max(a, toLocal(c, s.a)), Math.min(b, toLocal(c, s.b))]).filter(([a, b]) => b - a > .05)));
+/** What still has to be cleaned: the shown stretches with a little room around them, without what s holds already. */
+function uncleaned(c, scenes, s = c.clean, room = 1) {
+  const used = shownParts(c, scenes);
+  let need = merged(used.map(([a, b]) => [Math.max(c.in, a - room), Math.min(c.out, b + room)]), 2);
+  for (const { from, to } of cleanParts(s)) need = need.flatMap(([a, b]) => [[a, Math.min(b, from)], [Math.max(a, to), b]].filter(([p, q]) => q - p > .1));
+  return need.filter(([a, b]) => used.some(([x, y]) => Math.min(b, y) - Math.max(a, x) > .1));
+}
+
 function trimToCommon(clips) {
   const lanes = new Map();
   for (const c of clips.filter(c => !c.sound)) { const k = c.lane || c, l = lanes.get(k) || [Infinity, -Infinity]; lanes.set(k, [Math.min(l[0], startAt(c)), Math.max(l[1], toTime(c, c.dur))]); }
@@ -245,11 +267,7 @@ function exportArgs(clips, o) {
     const fps = normal ? o.fps : +(o.fps / Math.min(v0, v1)).toFixed(4); // slow motion uses the extra pictures of fast cameras
     // Every piece is its own layer; fades belong to the first and the last one only.
     const layers = (scene.gap ? [] : clips).flatMap(c => pieces(c).map(([a, b], i, all) => ({ ...c, vol: Edit.volume(scene, c), in: Math.max(a, toLocal(c, scene.a)), out: Math.min(b, toLocal(c, scene.b)), fi: i || a < toLocal(c, scene.a) ? 0 : c.fi, fo: i < all.length - 1 || b > toLocal(c, scene.b) ? 0 : c.fo })))
-      .filter(c => c.out - c.in > .01).flatMap(c => {
-        // A cleaned-up picture lies on top of its original, which then only gives the sound.
-        const s = c.clean, a = Math.max(c.in, s?.from), b = Math.min(c.out, s?.to);
-        return s?.on && !c.hide && b - a > .01 ? [{ ...c, hide: a - c.in < .001 && c.out - b < .001 }, { ...c, in: a, out: b, file: s.path, base: s.from, mute: true }] : [c];
-      }).filter(c => !c.hide || heard(c)).sort((a, b) => a.z - b.z);
+      .filter(c => c.out - c.in > .01).flatMap(withClean).filter(c => !c.hide || heard(c)).sort((a, b) => a.z - b.z);
     f.push(`color=black:s=${W}x${H}:r=${fps}:d=${len}[${S}v0]`);
     let last = `${S}v0`, shown = 0;
     layers.forEach((c, i) => {
@@ -363,4 +381,4 @@ function exportArgs(clips, o) {
   args.push(o.out);
   return { args, dur };
 }
-if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, hush, audible, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range };
+if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, hush, audible, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range, cleanParts, withClean, uncleaned };

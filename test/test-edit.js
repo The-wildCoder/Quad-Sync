@@ -114,3 +114,21 @@ try {
   C.trimToCommon([v, rec]); a.deepStrictEqual([v.in, v.out, rec.in, rec.out], [0, 27, 0, 20]);
   console.log('sound recording ok');
 }
+
+// The cleanup takes only what the timeline still shows, and only once; the export lays every clean stretch over the original.
+{
+  const C = require('../src/core'), a = require('assert'), c = { in: 0, out: 200, dur: 200, offset: 0, rate: 1, nudge: 0 }, cut = list => list.map(([x, y]) => ({ a: x, b: y }));
+  const scenes = cut([[10, 28]]);
+  a.deepStrictEqual(C.uncleaned(c, scenes), [[9, 29]]);
+  a.deepStrictEqual(C.uncleaned(c, cut([[10, 20], [100, 110]])), [[9, 21], [99, 111]]); // highlights far apart are cleaned one by one
+  a.deepStrictEqual(C.uncleaned(c, cut([[10, 20], [21, 30]])), [[9, 31]]);
+  c.clean = { path: 'a', from: 9, to: 29, on: true };
+  a.deepStrictEqual(C.uncleaned(c, scenes), []);
+  a.deepStrictEqual(C.uncleaned(c, cut([[10, 29.05]])), []); // the little room around it is not worth a second run
+  a.deepStrictEqual(C.uncleaned(c, cut([[10, 40]])), [[29, 41]]); // only the missing piece
+  c.clean.more = [{ path: 'b', from: 99, to: 111 }];
+  const layers = C.withClean(c);
+  a.deepStrictEqual(layers.map(l => [l.file, l.in, l.out, !!l.hide, l.base]), [[undefined, 0, 200, false, undefined], ['a', 9, 29, false, 9], ['b', 99, 111, false, 99]]);
+  a.strictEqual(C.withClean({ ...c, in: 10, out: 28 })[0].hide, true); // the original only gives the sound there
+  console.log('cleanup stretches ok');
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.10
+
+Thanks to [MRV FPV](https://www.instagram.com/mrv_fpv/) for the detailed report and the measurements from a real Mac!
+
+- Cleanup: only what the timeline still shows is cleaned (with a second of room around it), not the whole recording. The panel says how much that is. Extending a cut later cleans just the missing piece, and the export window says when something is not cleaned yet.
+- Macs: clicking "Clean up video" while the time was still being measured could skip the graphics chip for good and leave a slower way saved. Macs measure again once.
+- Measured on a real Mac with Apple silicon (seconds per frame): Lux 0.08 through WebGPU against 0.47 without; Soren 0.20 through the other way, which Quad Sync picks by itself.
+
 ## 2.4.9
 
 - Sound recordings (for example "pack 1.m4a") can be synced too, with "Sync videos" and "Match clips". They are matched by what both microphones heard (claps, voices, motors) and are only heard, not shown. Add them with "Add videos", in "Match clips", or by dropping them together with the videos; a sound file dropped alone is still music.
