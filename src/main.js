@@ -331,8 +331,13 @@ require('./cleanup-main')(encoder, async () => require('./tidy').tidy);
   const folder = require('./folder-main'), at = (dir, f, model) => folder.target(dir, f.name, model, f.twin); let awake = null;
   ipcMain.handle('folder-pick', async () => (await dialog.showOpenDialog({ properties: ['openDirectory'] })).filePaths[0] || null);
   ipcMain.handle('folder-videos', (_, dir) => folder.videos(dir));
-  ipcMain.handle('folder-there', (_, dir, list, model) => list.map(f => fs.existsSync(at(dir, f, model))));
-  ipcMain.handle('folder-show', (_, dir) => shell.openPath(path.join(dir, folder.OUT)));
+  ipcMain.handle('folder-there', (_, dir, list, model) => list.map(f => !!folder.copy(dir, f, model)));
+  ipcMain.handle('folder-place', (_, dir) => folder.place(dir));
+  ipcMain.handle('folder-show', (_, dir) => shell.openPath([folder.place(dir), path.join(dir, folder.OLD)].find(p => fs.existsSync(p)) || dir));
+  const read = args => new Promise((ok, no) => execFile(FF, args, { encoding: 'buffer', maxBuffer: 1e8, windowsHide: true }, (e, out) => e ? no(e) : ok(out)));
+  ipcMain.handle('folder-recorded', (_, file, dur) => folder.recorded(read, file, dur));
+  ipcMain.handle('folder-compare', (_, dir, list, model) => folder.compare(read, list.map(f => ({ ...f, clean: folder.copy(dir, f, model) })).filter(f => f.clean)));
+  ipcMain.handle('folder-picture', (_, dir, name, data) => fs.promises.writeFile(path.join(folder.place(dir), name), data));
   ipcMain.handle('folder-awake', (_, on) => { if (awake !== null) powerSaveBlocker.stop(awake); awake = on ? powerSaveBlocker.start('prevent-app-suspension') : null; });
   // fresh: made for this folder, not for a project, so the picture without sound is not needed any more
   ipcMain.handle('folder-save', async (_, dir, f, model, { path: clean, fresh }) => { await folder.save({ clean, original: path.join(dir, f.name), out: at(dir, f, model), run: args => run(FF, args) }); if (fresh) for (const p of [clean, `${clean}.json`]) await fs.promises.rm(p, { force: true }).catch(() => {}); });

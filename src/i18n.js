@@ -114,8 +114,10 @@ Clean up video|Video bereinigen|Limpiar vídeo|Nettoyer la vidéo
 Try it on this picture|An diesem Bild testen|Probar en esta imagen|Tester sur cette image
 Cleaning…|Wird bereinigt…|Limpiando…|Nettoyage…
 Clean a DVR folder|DVR-Ordner bereinigen|Limpiar una carpeta DVR|Nettoyer un dossier DVR
-Choose a folder, and all videos in it are cleaned|Ordner wählen, und alle Videos darin werden bereinigt|Elige una carpeta y se limpian todos sus vídeos|Choisis un dossier, et toutes ses vidéos sont nettoyées
-The clean copies go into the folder "Cleaned". Your original files stay as they are.|Die sauberen Kopien kommen in den Ordner „Cleaned“. Deine Originale bleiben, wie sie sind.|Las copias limpias van a la carpeta "Cleaned". Tus archivos originales no cambian.|Les copies propres vont dans le dossier « Cleaned ». Tes fichiers originaux restent intacts.
+Choose a folder, and all videos in it are cleaned. Your original files stay untouched.|Ordner wählen, und alle Videos darin werden bereinigt. Deine Originale bleiben unberührt.|Elige una carpeta y se limpian todos sus vídeos. Tus archivos originales no se tocan.|Choisis un dossier, et toutes ses vidéos sont nettoyées. Tes fichiers originaux restent intacts.
+The clean copies go into the folder "{}" beside it. Your original files stay as they are.|Die sauberen Kopien kommen in den Ordner „{}“ daneben. Deine Originale bleiben, wie sie sind.|Las copias limpias van a la carpeta "{}", al lado. Tus archivos originales no cambian.|Les copies propres vont dans le dossier « {} », à côté. Tes fichiers originaux ne changent pas.
+Only noise|Nur Rauschen|Solo ruido|Que du bruit
+Checking the videos: {} of {}|Videos werden geprüft: {} von {}|Comprobando los vídeos: {} de {}|Vérification des vidéos : {} sur {}
 Other folder|Anderer Ordner|Otra carpeta|Autre dossier
 No videos in this folder.|Keine Videos in diesem Ordner.|No hay vídeos en esta carpeta.|Aucune vidéo dans ce dossier.
 Clean copy exists|Saubere Kopie vorhanden|Ya hay copia limpia|Copie propre existante

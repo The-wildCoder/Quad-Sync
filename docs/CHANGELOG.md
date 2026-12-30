@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.5
+
+- "Clean a DVR folder": the clean copies go into a new folder beside the chosen one, "cleaned" plus its name. "FPV/Goggle Footage" gets "FPV/cleaned Goggle Footage". The original files are never touched. Copies that older versions made are still recognized.
+- "Clean a DVR folder" skips videos that are nothing but noise. You can still tick them by hand.
+- "Clean a DVR folder" ends with a picture that shows three random places before and after, only where something was recorded. It is saved with the clean copies.
+- The start menu says that "Clean a DVR folder" leaves your original files untouched.
+- Forgot to rename Soren to 1.1. Its changes are already in 2.4.0 and 2.4.2: about 1.6 times faster on Windows, faster in the browser, and on Macs with Apple silicon it runs on the graphics chip through Metal (not tried on a real Mac yet). The network itself is the same as in 1.0.
+
 ## 2.4.4
 
 The first three points were suggested by [RaphDuf](https://github.com/RaphDuf). Thank you!
