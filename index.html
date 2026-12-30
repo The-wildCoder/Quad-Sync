@@ -235,7 +235,7 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 #view.near{overflow:hidden;touch-action:none}#view.hand #stage *{cursor:grab}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=d3c0c11c"></script>
+<script src="settings.js?v=4c829431"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button><button class="update" hidden></button>
 <button id="auto">Sync videos</button>
@@ -269,16 +269,16 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 <p id="reelWide" class="hint" hidden>Reels are portrait. Your video is landscape; switch to 9:16 above the preview to fill the screen.</p>
 <div id="muteNote" class="hint" role="alert" hidden><p>All your videos are muted, so the finished video has no sound.</p><button id="unmute">Turn the sound on</button></div>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=d3c0c11c"></script>
-<script src="web.js?v=d3c0c11c"></script>
-<script src="web-media.js?v=d3c0c11c"></script>
-<script src="web-export.js?v=d3c0c11c"></script>
-<script src="edit.js?v=d3c0c11c"></script>
-<script src="core.js?v=d3c0c11c"></script>
-<script src="motion.js?v=d3c0c11c"></script>
-<script src="sync.js?v=d3c0c11c"></script>
-<script src="sponsor.js?v=d3c0c11c"></script>
-<script src="sticks.js?v=d3c0c11c"></script>
+<script src="mp4audio.js?v=4c829431"></script>
+<script src="web.js?v=4c829431"></script>
+<script src="web-media.js?v=4c829431"></script>
+<script src="web-export.js?v=4c829431"></script>
+<script src="edit.js?v=4c829431"></script>
+<script src="core.js?v=4c829431"></script>
+<script src="motion.js?v=4c829431"></script>
+<script src="sync.js?v=4c829431"></script>
+<script src="sponsor.js?v=4c829431"></script>
+<script src="sticks.js?v=4c829431"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -383,11 +383,11 @@ function trimView(c) {
     if (c.fit === 'contain') clip = `inset(${gy}% ${gx}%)`; v.hole = clip;
     if (!viewBox) {
       const W = v.videoWidth * k / ba * 100, H = v.videoHeight * k * 100, l = 50 - (c.cropL + 100 - c.cropR) / 200 * W, t = 50 - (c.cropT + 100 - c.cropB) / 200 * H;
-      clip = `inset(${(gy - t) / H * 100}% ${(l + W - 100 + gx) / W * 100}% ${(t + H - 100 + gy) / H * 100}% ${(gx - l) / W * 100}%)`; lay = { position: 'absolute', left: `${l}%`, top: `${t}%`, width: `${W}%`, height: `${H}%` }; v.part = x => (x * 100 - l) / W;
+      clip = `inset(${(gy - t) / H * 100}% ${(l + W - 100 + gx) / W * 100}% ${(t + H - 100 + gy) / H * 100}% ${(gx - l) / W * 100}%)`; lay = { position: 'absolute', left: `${l}%`, top: `${t}%`, width: `${W}%`, height: `${H}%` }; v.across = x => /* not "part": elements have one of their own */ (x * 100 - l) / W;
       v.style.objectFit = 'fill';
     }
   } else v.hole = '';
-  if (!on || viewBox) { v.part = null; v.style.objectFit = c.fit; }
+  if (!on || viewBox) { v.across = null; v.style.objectFit = c.fit; }
   Object.assign(v.style, lay); v.style.clipPath = clip;
 }
 function applyGrade(c) {
@@ -525,7 +525,7 @@ function cards() {
         ${slider('tint', 'Tint', -100, 100, 1)}${slider('high', 'Soften highlights', 0, 100, 1)}${slider('mid', 'Midtones', -100, 100, 1)}${slider('pop', 'Punch', 0, 100, 1)}
         <button data-f="color">Reset colors</button>`)}
       <button data-f="0" class="danger">Remove video</button>`;
-    d.querySelector('.status').textContent = c.sync.text || STATUS[c.sync.state];
+    d.querySelector('.status').textContent = c.sync.text || (clips.length < 2 && c.sync.state === 'none' ? 'One video needs no syncing.' : STATUS[c.sync.state]);
     if (c.role === 'Handcam') {
       const b = document.createElement('button'); b.textContent = 'Sync by clicking the sticks'; b.onclick = () => pickSticks(c);
       d.querySelector('.status').after(b);
@@ -597,6 +597,7 @@ const astray = (player, t, still, wide = 1) => Math.abs(player.currentTime - t) 
 let ready = true; // false while the next scene is still loading
 let lastT = -1, moved = 0, waiting = 0; // where the playhead stood and since when; since when a video is being searched
 function tick(now) {
+  requestAnimationFrame(tick); // first, so an error in one picture never stops the preview for good
   const list = scenes(), end = Edit.long(list);
   if (playing && ready) T += Math.min(.25, (now - prev) / 1000);
   prev = now;
@@ -632,7 +633,6 @@ function tick(now) {
   $('#seek').max = SponsorUI.length(); $('#seek').value = T; $('#time').textContent = `${clock(T)} / ${clock(end)}`;
   $('#play').textContent = playing ? 'Pause' : 'Play'; if ($('#shape').dataset.now !== $('#format').value) { const now = $('#shape').dataset.now = $('#format').value; document.querySelectorAll('[data-shape]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shape === now)); }
   const h = $('#head'); if (h) { const x = T / SponsorUI.length() * $('#tlin').clientWidth, sc = $('#scroll'); h.style.transform = `translateX(${x}px)`; if (playing && (x > sc.scrollLeft + sc.clientWidth - 40 || x < sc.scrollLeft)) sc.scrollLeft = x - 60; }
-  requestAnimationFrame(tick);
 }
 /** Uses a copy of a video whose clock jumped. The original file stays as it is. */
 async function repair(c) {
@@ -837,22 +837,22 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=d3c0c11c"></script>
-<script src="cleanup-ui.js?v=d3c0c11c"></script>
-<script src="sponsor-ui.js?v=d3c0c11c"></script>
-<script src="music.js?v=d3c0c11c"></script>
-<script src="timeline.js?v=d3c0c11c"></script>
-<script src="menu.js?v=d3c0c11c"></script>
-<script src="finder.js?v=d3c0c11c"></script>
-<script src="info.js?v=d3c0c11c"></script>
-<script src="presets.js?v=d3c0c11c"></script>
-<script src="magnify.js?v=d3c0c11c"></script>
-<script src="layout-menu.js?v=d3c0c11c"></script>
-<script src="layout-editor.js?v=d3c0c11c"></script>
-<script src="editor.js?v=d3c0c11c"></script>
-<script src="projects.js?v=d3c0c11c"></script>
-<script src="folder-ui.js?v=d3c0c11c"></script>
+<script src="sticks-ui.js?v=4c829431"></script>
+<script src="cleanup-ui.js?v=4c829431"></script>
+<script src="sponsor-ui.js?v=4c829431"></script>
+<script src="music.js?v=4c829431"></script>
+<script src="timeline.js?v=4c829431"></script>
+<script src="menu.js?v=4c829431"></script>
+<script src="finder.js?v=4c829431"></script>
+<script src="info.js?v=4c829431"></script>
+<script src="presets.js?v=4c829431"></script>
+<script src="magnify.js?v=4c829431"></script>
+<script src="layout-menu.js?v=4c829431"></script>
+<script src="layout-editor.js?v=4c829431"></script>
+<script src="editor.js?v=4c829431"></script>
+<script src="projects.js?v=4c829431"></script>
+<script src="folder-ui.js?v=4c829431"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=d3c0c11c"></script>
+<script src="i18n.js?v=4c829431"></script>

@@ -100,7 +100,7 @@ window.CleanUI = (() => {
     p.both.hidden = !(pairs && p.pair.shown);
     p.both.style.clipPath = c.v.hole || '';
     if (pairs) for (const e of p.pair.sheets) wear(e, c);
-    p.pair.sheets[1].style.clipPath = `inset(0 0 0 ${(c.v.part ? c.v.part(split) : split) * 100}%)`;
+    p.pair.sheets[1].style.clipPath = `inset(0 0 0 ${(c.v.across ? c.v.across(split) : split) * 100}%)`;
     p.box.hidden = !seen; p.wipe.hidden = !wipe;
     p.box.style.clipPath = wipe ? `inset(0 0 0 ${split * 100}%)` : ''; p.wipe.style.left = `${split * 100}%`; p.wipe.ariaValueNow = Math.round(split * 100);
   }
