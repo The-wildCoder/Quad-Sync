@@ -249,7 +249,7 @@ function exportArgs(clips, o) {
     let last = `${S}v0`, shown = 0;
     layers.forEach((c, i) => {
       const [s, e] = span(c).map(v => v - scene.a), w = even(c.w * W), h = even(c.h * H), id = `${S}c${i}`, base = c.base || 0, [at, skip] = open(c.file || c.path, c.in - base), from = c.in - base - skip, to = c.out - base - skip;
-      const clip = cropped(c) ? `crop=w=iw*${(1 - (c.cropL + c.cropR) / 100).toFixed(4)}:h=ih*${(1 - (c.cropT + c.cropB) / 100).toFixed(4)}:x=iw*${c.cropL / 100}:y=ih*${c.cropT / 100},` : '';
+      const clip = cropped(c) ? `crop=w=round(iw*${(1 - (c.cropL + c.cropR) / 100).toFixed(5)}):h=round(ih*${(1 - (c.cropT + c.cropB) / 100).toFixed(5)}):x=round(iw*${c.cropL / 100}):y=round(ih*${c.cropT / 100}):exact=1,` : '';
       const over = c.behind && c.fit !== 'cover', fit = (c.fit === 'cover'
         ? `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`
         : `scale=${w}:${h}:force_original_aspect_ratio=decrease${over ? ':force_divisible_by=2' : `,pad=${w}:${h}:-1:-1`}`)

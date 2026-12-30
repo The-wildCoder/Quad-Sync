@@ -5,6 +5,12 @@ const assert = require('assert'), E = require('../src/edit'), { exportArgs, trim
   require('assert').deepStrictEqual([is([v('DVR')]), is([v('Action cam'), v('DVR')]), is([v('Handcam', { audio: false }), v('DVR'), v('DVR', { main: true })]), is([v('Action cam', { autoMute: false, mute: true }), v('DVR')]), is([v('DVR', { autoMute: undefined, mute: true })])], ['0', '01', '010', '11', '1']);
   require('assert').deepStrictEqual([audible([v('DVR', { mute: true })]), audible([v('DVR', { mute: true })], [{ vol: 50 }]), audible([v('DVR', { vol: 0 })]), audible([v('DVR'), v('DVR', { solo: true, audio: false })])], [false, true, false, false]); }
 const near = (a, b, e, t) => assert(Math.abs(a - b) <= e, `${t}: ${a} instead of ${b}`);
+// The zoom in the frame is the crop seen in another way: there and back, for all shapes of video and frame.
+for (const va of [16 / 9, 4 / 3, 9 / 16]) for (const ba of [16 / 9, 9 / 16, 1, .862]) {
+  const full = Math.max(ba / va, 1) / Math.min(ba / va, 1), c = { fit: 'cover' }; near(E.view(c, va, ba).zoom, full, 1e-9, 'a layout that fills its frame'); near(E.view({ fit: 'contain' }, va, ba).zoom, 1, 1e-9, 'whole video');
+  for (const zoom of [1, 1.2, full, 2.5, 4]) { const n = { ...c, ...E.frame(c, va, ba, { zoom }) }, v = E.view(n, va, ba); near(v.zoom, zoom, .003, 'zoom'); near(v.x, 0, .003, 'middle'); const m = E.view({ ...n, ...E.frame(n, va, ba, { x: .6 }) }, va, ba); near(m.zoom, zoom, .003, 'moving keeps the zoom'); if (m.see[0] < .99) near(m.x, .6, .003, 'moved'); }
+  assert.strictEqual(E.frame(c, va, ba, { zoom: Math.round(full * 100) / 100 }).fit, 'cover', 'whole percents meet the full frame');
+}
 let s = E.split(null, 10, 30, 5); assert.deepStrictEqual(s, [{ a: 10, b: 15 }, { a: 15, b: 30 }]); assert.strictEqual(E.split(null, 10, 30, .05), null);
 s = E.split(s, 10, 30, 12); assert.strictEqual(s.length, 3); s = E.remove(s, 1); near(E.long(E.play(s, 10, 30)), 13, 1e-9, 'gap closed');
 near(E.toShared(E.play(s, 10, 30), 6), 23, 1e-9, 'after the cut'); s[1].tr = { type: 'fade', d: 1 }; const p = E.play(s, 10, 30); near(E.long(p), 12, 1e-9, 'overlap'); near(p[1].at, 4, 1e-9, 'start'); near(E.toShared(p, 4.5), 22.5, 1e-9, 'in the transition');

@@ -402,6 +402,21 @@ Trim ⇥|Kürzen ⇥|Recortar ⇥|Rogner ⇥
 ◆ Keyframe|◆ Keyframe|◆ Clave|◆ Clé
 Keyframe|Keyframe|Fotograma clave|Image clé
 Linked|Verbunden|Enlazado|Lié
+Zoom in the frame|Zoom im Rahmen|Zoom en el cuadro|Zoom dans le cadre
+Picture left / right|Bild links / rechts|Imagen izquierda / derecha|Image gauche / droite
+Picture up / down|Bild hoch / runter|Imagen arriba / abajo|Image haut / bas
+100% shows the whole video. A layout that fills its frame zooms in further.|100 % zeigt das ganze Video. Ein Layout, das seinen Rahmen füllt, zoomt weiter hinein.|100 % muestra el vídeo entero. Un diseño que llena su cuadro acerca más.|100 % montre toute la vidéo. Une disposition qui remplit son cadre zoome davantage.
+From the left|Von links|Desde la izquierda|Depuis la gauche
+From the top|Von oben|Desde arriba|Depuis le haut
+Whole picture|Ganzes Bild|Imagen completa|Image entière
+Magnifier|Lupe|Lupa|Loupe
+Preview larger|Vorschau größer|Vista previa más grande|Aperçu plus grand
+Preview smaller|Vorschau kleiner|Vista previa más pequeña|Aperçu plus petit
+Preview larger (mouse wheel). The video stays the same|Vorschau größer (Mausrad). Das Video bleibt gleich|Vista previa más grande (rueda del ratón). El vídeo no cambia|Aperçu plus grand (molette). La vidéo ne change pas
+Move the view|Ausschnitt verschieben|Mover la vista|Déplacer la vue
+Move the view by dragging. Off: move videos, logos and texts|Ausschnitt durch Ziehen verschieben. Aus: Videos, Logos und Texte verschieben|Mover la vista arrastrando. Desactivado: mover vídeos, logos y textos|Déplacer la vue en glissant. Désactivé : déplacer vidéos, logos et textes
+Wheel|Mausrad|Rueda|Molette
+Magnify the preview; the video stays the same|Vorschau vergrößern, das Video bleibt gleich|Ampliar la vista previa; el vídeo no cambia|Agrandir l’aperçu, la vidéo ne change pas
 Position and size|Position und Größe|Posición y tamaño|Position et taille
 Size|Größe|Tamaño|Taille
 Left / right|Links / rechts|Izquierda / derecha|Gauche / droite

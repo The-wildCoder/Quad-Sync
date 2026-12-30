@@ -170,7 +170,7 @@ function restore(s) {
   for (const c of clips) if (!s.refs.includes(c)) { c.v.pause(); c.a.pause(); c.el.remove(); }
   const gone = s.refs.filter(c => !clips.includes(c));
   clips.splice(0, clips.length, ...s.refs);
-  s.refs.forEach((c, i) => { for (const k of ['segs', 'keys', 'tf', 'lane', 'env', 'solo', 'comp', 'den', 'graded', 'autoMute']) delete c[k]; Object.assign(c, data.clips[i]); c.reseek = true; });
+  s.refs.forEach((c, i) => { for (const k of ['segs', 'keys', 'tf', 'lane', 'env', 'solo', 'comp', 'den', 'graded', 'autoMute', 'layCrop']) delete c[k]; Object.assign(c, data.clips[i]); c.reseek = true; });
   gone.forEach(mount);
   even = data.even; sections = data.sections || null; markers = data.markers; magnet = data.magnet; Music.load(data.songs); joint = scenePick = null;
   SETTINGS.forEach((k, i) => $('#' + k).value = data.settings[i]);
@@ -212,7 +212,7 @@ record();
 /* ---------- keyboard shortcuts, as in common video editors ---------- */
 function seekTo(t) { playing = false; T = Math.max(0, Math.min(total(), t)); }
 const SHORTCUTS = [['Space', 'Play or pause'], ['F', 'Full screen'], ['← →', 'One frame back or forward'], ['Shift + ← →', 'One second back or forward'], ['Home / End', 'Go to start or end'],
-  ['M', 'Split at the playhead'], ['I / O', 'Cut away what is before or after the playhead'], ['Del', 'Delete the selected scene'], ['Shift + Del', 'Delete it, but leave or close the gap the other way round'], ['V / B / Y / U', 'Tools: select, razor, slip, slide'], ['Shift + M', 'Set a marker or change its note'], ['Ctrl + ← →', 'Previous or next marker'], ['Alt + drag', 'Other moment in the same place (slip)'], ['N', 'Set or remove a keyframe'], ['Ctrl + wheel', 'Zoom the timeline, or the video under the pointer in the preview'], ['Ctrl+Z / Ctrl+Y', 'Undo or redo'],
+  ['M', 'Split at the playhead'], ['I / O', 'Cut away what is before or after the playhead'], ['Del', 'Delete the selected scene'], ['Shift + Del', 'Delete it, but leave or close the gap the other way round'], ['V / B / Y / U', 'Tools: select, razor, slip, slide'], ['Shift + M', 'Set a marker or change its note'], ['Ctrl + ← →', 'Previous or next marker'], ['Alt + drag', 'Other moment in the same place (slip)'], ['N', 'Set or remove a keyframe'], ['Wheel', 'Magnify the preview; the video stays the same'], ['Ctrl + wheel', 'Zoom the timeline, or the video under the pointer in the preview'], ['Ctrl+Z / Ctrl+Y', 'Undo or redo'],
   ['Ctrl+I', 'Add videos'], ['Ctrl+S / Ctrl+O', 'Save or open a project'], ['Ctrl+E', 'Export']];
 addEventListener('keydown', e => {
   if (e.defaultPrevented || document.querySelector('dialog[open]')) return;

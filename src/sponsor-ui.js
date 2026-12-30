@@ -436,7 +436,7 @@ function frame() {
     stopAt = null;
   }
   texts();
-  const W = stage.clientWidth, H = stage.clientHeight, dpr = devicePixelRatio, len = length(), t = previewTime();
+  const W = stage.clientWidth, H = stage.clientHeight, dpr = Math.min(devicePixelRatio, Math.sqrt(12e6 / (W * H || 1))), len = length(), t = previewTime();
   const now = tall(), [ew, eh] = exportSize();
   if (format !== null && format !== now) { for (const i of items) S.reframe(i, eh, ew, ew, eh); sync(); }
   format = now;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4.4
+
+The first three points were suggested by [RaphDuf](https://github.com/RaphDuf). Thank you!
+
+- Preview: magnify it with the mouse wheel, two fingers or the buttons above it, and move the view by dragging. The video and its export stay the same.
+- "Position and size" shows how far a layout zooms into a video to fill its frame. From there you can zoom in or back out to the whole picture, and move the picture in its frame.
+- Layout window: sliders and number fields for position, size, zoom and crop. A layout keeps the zoom and crop of every camera.
+- Safari: a cropped video now looks cropped in the preview, too.
+- Export on the desktop: a cropped picture is no longer up to two pixels beside the place shown in the preview.
+
 ## 2.4.3
 
 - License: the character patterns that read the on-screen display are now our own drawing (scripts/osd-patterns.js), and the package `ffmpeg-static` is replaced by a small script of our own. FFmpeg itself is the same program as before.
