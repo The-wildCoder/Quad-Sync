@@ -64,6 +64,9 @@ public class MainActivity extends Activity {
                 if (picking != null) picking.onReceiveValue(null);
                 picking = done;
                 Intent intent = params.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                // createIntent() only keeps the first type: the video picker takes sound recordings too.
+                String types = java.util.Arrays.toString(params.getAcceptTypes());
+                if (types.contains("audio/*") && types.contains("video/*")) intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "video/*", "audio/*" });
                 try { startActivityForResult(intent, 1); } catch (Exception e) { picking = null; return false; }
                 return true;
             }

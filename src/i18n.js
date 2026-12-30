@@ -197,6 +197,7 @@ Shows your stick movements. They are calculated from how the quad turns and how 
 No readable battery voltage in this video, so the throttle is only guessed.|In diesem Video ist keine Voltage lesbar, daher ist das Gas nur geschätzt.|No se puede leer el voltaje en este vídeo, así que el gas es solo una estimación.|Tension illisible dans cette vidéo : les gaz sont seulement estimés.
 The video of these sticks is no longer in the project.|Das Video zu diesen Sticks ist nicht mehr im Projekt.|El vídeo de estos sticks ya no está en el proyecto.|La vidéo de ces sticks n’est plus dans le projet.
 Add videos|Videos hinzufügen|Añadir vídeos|Ajouter des vidéos
+Sound only|Nur Ton|Solo sonido|Son seul
 Sync videos|Videos syncen|Sincronizar|Synchroniser
 Portrait 9:16|Hochformat 9:16|Vertical 9:16|Vertical 9:16
 Landscape 16:9|Querformat 16:9|Horizontal 16:9|Horizontal 16:9

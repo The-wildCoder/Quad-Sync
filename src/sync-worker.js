@@ -63,7 +63,7 @@ const loose = c => c.role === 'DVR';
   if (d.job === 'read') {
     const c = d.clip, file = c.file || c.path, pcm = c.audio ? await sound(file).catch(() => null) : null, tell = p => parentPort.postMessage({ progress: p });
     // Without a picture the sound may still do. Match clips has to know that a video cannot be read.
-    const seen = d.quick ? { still: false, turns: null, hands: null } : await picture(file, c.dur, tell, d.hw).catch(e => { if (d.hw) return picture(file, c.dur, tell); throw e; }).catch(e => { if (!d.sync || !pcm) throw e; return { still: false, turns: null, hands: null, start: null }; });
+    const seen = d.quick || c.sound ? { still: false, turns: null, hands: null } : await picture(file, c.dur, tell, d.hw).catch(e => { if (d.hw) return picture(file, c.dur, tell); throw e; }).catch(e => { if (!d.sync || !pcm) throw e; return { still: false, turns: null, hands: null, start: null }; });
     if (seen.still) seen.start = (pcm && S.motorStart(pcm)) ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
     parentPort.postMessage({ dur: c.dur, loose: loose(c) && !seen.still, pcm, sound: pcm && S.spectrum(pcm), gaps: c.silent && !d.quick ? await jumps(c.path).catch(() => []) : [], ...seen });
   } else if (d.job === 'match') {

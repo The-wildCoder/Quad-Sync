@@ -8,7 +8,7 @@ window.CleanUI = (() => {
   const wish = new WeakMap(), model = c => wish.get(c) ?? c.clean?.model ?? 'lux', fits = c => c.clean && c.clean.model === model(c);
   /** Projects from before 2.3 knew two models, by the name of what they do. */
   const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });
-  const list = () => clips.filter(c => c.role !== 'Handcam'), current = () => list().find(c => c.uid === from) || list().find(c => c.role === 'DVR') || list()[0];
+  const list = () => clips.filter(c => c.role !== 'Handcam' && !c.sound), current = () => list().find(c => c.uid === from) || list().find(c => c.role === 'DVR') || list()[0];
   const covers = c => c.clean && c.clean.from <= c.in + .05 && c.clean.to >= c.out - .05, fail = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const comparing = c => compare && !busy && Panes.now() === 'cleanup' && c === current();
 

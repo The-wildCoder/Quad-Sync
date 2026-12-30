@@ -106,3 +106,11 @@ try {
   }
   console.log('edit ok');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+// A sound recording is only heard: no box in any layout, and it does not shorten the videos.
+{
+  const C = require('../src/core'), a = require('assert'), v = { role: 'Action cam', dur: 27, offset: 0, rate: 1, nudge: 0 }, rec = { role: 'Sound', sound: true, dur: 20, offset: 3.2, rate: 1, nudge: 0 };
+  for (const mode of Object.keys(C.LAYOUTS)) { C.layout([v, rec], mode, true); a.ok(rec.hide && !v.hide, mode); }
+  C.trimToCommon([v, rec]); a.deepStrictEqual([v.in, v.out, rec.in, rec.out], [0, 27, 0, 20]);
+  console.log('sound recording ok');
+}

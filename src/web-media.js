@@ -211,15 +211,16 @@ const WebMedia = (() => {
     const input = await inputOf(e.blob), track = await input.getPrimaryVideoTrack().catch(() => null);
     const v = Object.assign(document.createElement('video'), { preload: 'metadata', muted: true });
     const seen = await new Promise(ok => { v.onloadedmetadata = () => ok(true); v.onerror = () => ok(false); v.src = e.url; });
-    if (!track && !(seen && v.videoWidth)) throw new Error('This browser cannot read the file.');
+    const sound = !track && !v.videoWidth && !!await input.getPrimaryAudioTrack().catch(() => null); // only a sound recording
+    if (!track && !(seen && v.videoWidth) && !sound) throw new Error('This browser cannot read the file.');
     const dur = seen && isFinite(v.duration) ? v.duration : await input.computeDuration();
     const fps = track ? await track.computePacketStats(120).then(s => s.averagePacketRate, () => 30) : 30;
     const audio = await packed(e.blob).then(s => !!s.data, () => false);
     // Recording time by the camera's own clock; goggle recorders have none and write 1979.
     const made = await mp4Created(e.file).catch(() => null), saved = e.file.lastModified - dur * 1e3;
     const start = made > Date.UTC(2010, 0) ? made : saved < Date.UTC(2010, 0) ? null : saved - new Date(saved).getTimezoneOffset() * 6e4;
-    const w = v.videoWidth || track.displayWidth, h = v.videoHeight || track.displayHeight, cam = [e.file.name.replace(/\d.*$/, ''), track?.codec, w, h].join('|'); // the same for all recordings of one camera
-    return { cam, start, dur, w, h, fps: fps || 30, audio };
+    const w = v.videoWidth || track?.displayWidth || 0, h = v.videoHeight || track?.displayHeight || 0, cam = [e.file.name.replace(/\d.*$/, ''), track?.codec, w, h].join('|'); // the same for all recordings of one camera
+    return { cam, start, dur, w, h, fps: fps || 30, audio: audio || sound, ...sound && { sound } };
   }
   async function picture(p, at, height) {
     const [w, h] = await size(p), H = Math.min(height, h), W = Math.round(w * H / h / 2) * 2;
@@ -327,7 +328,7 @@ const WebMedia = (() => {
   /** heard: what listen() answered before. */
   async function read(c, tell, quick, heard, of, first, sync) {
     const { pcm, sound, start } = heard || await listen(c);
-    const seen = quick ? { still: false, turns: null, hands: null } : { ...await movement(c.path, c.dur, tell, of, first).catch(e => { if (halted || !sync || !sound) throw e; console.warn(e); return { still: false, turns: null, hands: null, start: null }; }) }; // without a picture the sound may still do
+    const seen = quick || c.sound ? { still: false, turns: null, hands: null, start: null } : { ...await movement(c.path, c.dur, tell, of, first).catch(e => { if (halted || !sync || !sound) throw e; console.warn(e); return { still: false, turns: null, hands: null, start: null }; }) }; // without a picture the sound may still do
     if (seen.still) seen.start = start ?? (seen.start === null ? null : seen.start + 1); // hands on the sticks, a moment later it flies
     return { dur: c.dur, loose: c.role === 'DVR' && !seen.still, pcm, sound: sound ?? null, gaps: c.silent && !quick ? await jumps(c.path).catch(() => []) : [], ...seen };
   }

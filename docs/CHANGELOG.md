@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.9
+
+- Sound recordings (for example "pack 1.m4a") can be synced too, with "Sync videos" and "Match clips". They are matched by what both microphones heard (claps, voices, motors) and are only heard, not shown. Add them with "Add videos", in "Match clips", or by dropping them together with the videos; a sound file dropped alone is still music.
+
 ## 2.4.8
 
 - Clean a DVR folder: the progress bar, the time left and the buttons are always fully visible, also in a small window. The rest scrolls.

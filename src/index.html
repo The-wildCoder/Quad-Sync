@@ -303,7 +303,7 @@ const t0 = () => clips.length ? Math.min(...clips.map(c => span(c)[0])) : 0;
 const total = () => Edit.long(scenes()); // see timeline.js
 for (const [v, n] of Object.entries(LAYOUTS)) $('#mode').add(new Option(n, v));
 
-const rank = c => ({ 'Action cam': 0, DVR: 2 })[c.role] ?? 1;
+const rank = c => ({ 'Action cam': 0, DVR: 2, Sound: 3 })[c.role] ?? 1;
 const usualFit = c => c.role === 'Action cam' || c.role === 'DVR' ? 'cover' : 'contain';
 const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.autoMute ??= true; if ($('#mode').value === 'stack') c.fit = 'cover'; framed(c);
   const { x, y, w, h, ...look } = preset?.roles[c.role] || {};
@@ -312,6 +312,7 @@ const defaults = c => { c.fit = c.behind ? 'contain' : usualFit(c); c.autoMute ?
   if (c.v) applyGrade(c); };
 function reorder() { clips.sort((a, b) => rank(a) - rank(b)); clips.forEach((c, i) => c.main = !i); arrange(); }
 function role(name, m) {
+  if (m.sound) return 'Sound';
   if (/dvr|fpv|goggle|\.avi$/i.test(name) || m.h <= 576) return 'DVR';
   if (/hand/i.test(name) || m.h > m.w) return 'Handcam';
   if (/gopro|^gopr|^g[xh]\d|insta|action|dji/i.test(name)) return 'Action cam';
@@ -327,7 +328,7 @@ async function add(paths, quiet) {
   found.forEach(f => f.catch(() => {}));
   for (const [i, p] of paths.entries()) {
     try {
-      const m = await found[i], name = p.split(/[\\/]/).pop(), kind = quiet ? null : await ipc.invoke('kind', p, m.dur, m.w, m.h).catch(() => null);
+      const m = await found[i], name = p.split(/[\\/]/).pop(), kind = quiet || m.sound ? null : await ipc.invoke('kind', p, m.dur, m.w, m.h).catch(() => null);
       const c = { ...m, path: p, name, role: kind?.sure > .6 ? kind.name : role(name, m), offset: 0, rate: 1, nudge: 0, sync: { state: 'none' }, in: 0, out: m.dur, vol: 100, mute: false, fi: 0, fo: 0 };
       defaults(c);
       mount(c); clips.push(c); even = false; // not synchronized yet
@@ -420,7 +421,7 @@ function mount(c) {
     try { v.src = pathToFileURL(await ipc.invoke('proxy', c.path, c.dur)).href; }
     catch (e) { say(e.message); c.el.classList.remove('loading'); }
   };
-  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || proxy(); v.onloadeddata = () => { trimView(c); c.el.classList.remove('loading'); window.changed?.(); };
+  v.onerror = proxy; v.onloadedmetadata = () => v.videoWidth || c.sound || proxy(); v.onloadeddata = () => { trimView(c); c.el.classList.remove('loading'); window.changed?.(); };
   v.src = pathToFileURL(c.path).href;
   c.el.onpointerdown = e => {
     SponsorUI.deselect(); select(c);
@@ -458,7 +459,7 @@ function fit() {
 function arrange() {
   window.syncLayoutLabel?.();
   if (clips.length && !clips.some(c => c.main))
-    (clips.find(c => c.role === 'Action cam') || clips[0]).main = true;
+    (clips.find(c => c.role === 'Action cam') || clips.find(c => !c.sound) || clips[0]).main = true;
   hush(clips);
   const was = clips.filter(c => c.behind), mode = $('#mode').value; fit(); layout(clips, mode, tall());
   // In front of its own blurred picture a video is shown whole; afterwards it fills its box again as usual.
@@ -533,6 +534,7 @@ function cards() {
     if (c.sync.guess !== undefined) d.querySelector('.status').insertAdjacentHTML('afterend', '<button data-f="guess">Use best guess</button>');
     if (c.sync.places?.length > 1) d.querySelector('.status').insertAdjacentHTML('afterend', `<button data-f="next">Next suggestion (${c.sync.spot + 1} of ${c.sync.places.length})</button>`);
     Move.attach(c, d.querySelector('.moves')); Volume.attach(c, d.querySelector('.volume')); Pace.attach(d.querySelector('.pace'));
+    if (c.sound) d.querySelectorAll('.head,[data-g=move],[data-g=crop],[data-g=color]').forEach(x => x.remove());
     d.querySelectorAll('.group').forEach(g => g.ontoggle = () => { groups[g.dataset.g] = g.open; });
     d.oninput = e => {
       const k = e.target.dataset.k, v = +e.target.value;
@@ -641,7 +643,7 @@ async function repair(c) {
   Object.assign(c, { original: c.path, path: p, out: Math.min(c.out, m.dur), dur: m.dur, clean: undefined, strip: undefined }); c.v.src = pathToFileURL(p).href; forgetHistory(); // an older state would point into the other file
 }
 async function sync() {
-  const list = clips.slice(), found = await ipc.invoke('sync', list.map(({ path, name, dur, audio, role, w, h, codec }) => ({ path, name, dur, audio, role, w, h, codec })));
+  const list = clips.slice(), found = await ipc.invoke('sync', list.map(({ path, name, dur, audio, role, w, h, codec, sound }) => ({ path, name, dur, audio, role, w, h, codec, sound })));
   // File names say little (every GoPro names its files alike); the picture shows whether a camera sits over the radio.
   let changed = false;
   found.still.forEach((still, i) => {
@@ -831,8 +833,9 @@ ondrop = e => {
   const p = [...e.dataTransfer.files].map(f => webUtils.getPathForFile(f)).filter(Boolean), logo = f => /\.(png|svg|webp|jpe?g)$/i.test(f), pics = p.filter(logo);
   // Photos are images; other pictures go to the library that is open.
   if (pics.length) (Panes.now() === 'images' || pics.some(f => /jpe?g$/i.test(f)) ? SponsorUI.importImages : SponsorUI.importLogos)(pics);
-  const sounds = p.filter(f => Music.AUDIO.test(f)); if (sounds.length) guard(() => Music.bring(sounds, true));
-  const videos = p.filter(f => !logo(f) && !Music.AUDIO.test(f));
+  const sounds = p.filter(f => Music.AUDIO.test(f)), videos = p.filter(f => !logo(f) && !Music.AUDIO.test(f));
+  // Sound dropped together with videos (or into Match clips) is a recording to sync; alone it is music.
+  if (videos.length || Finder.isOpen()) videos.push(...sounds); else if (sounds.length) guard(() => Music.bring(sounds, true));
   if (Finder.isOpen()) return Finder.open(videos, e.target.closest?.('section')?.dataset.zone);
   if (videos.length) guard(() => bring(videos));
 };

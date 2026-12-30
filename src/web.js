@@ -228,7 +228,7 @@ if (!window.require) (() => {
 
   /* ---------- what the desktop app does in its main process ---------- */
   const calls = {
-    open: async () => (await choose('video/*,.avi,.mkv,.ts')).map(f => register(f)),
+    open: async () => (await choose('video/*,audio/*,.avi,.mkv,.ts,.flac,.opus')).map(f => register(f)),
     'open-logos': async () => Promise.all((await choose('.png,.svg,.webp')).map(stage)),
     'open-logo-folder': async () => 'Logos are stored inside the app. Use "Add logos".',
     sponsors: async (...a) => { await ready; return shelf(() => logos, ...a); },

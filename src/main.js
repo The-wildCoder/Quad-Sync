@@ -86,19 +86,19 @@ ipcMain.handle('open-images', async () => (await dialog.showOpenDialog({ propert
   filters: [{ name: 'Image (PNG, JPG, WebP, SVG)', extensions: PICTURES.map(t => t.slice(1)) }] })).filePaths);
 
 ipcMain.handle('open', async () => (await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'],
-  filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'avi', 'mkv', 'm4v', 'webm', 'ts'] }] })).filePaths);
+  filters: [{ name: 'Video or sound recording', extensions: ['mp4', 'mov', 'avi', 'mkv', 'm4v', 'webm', 'ts', ...AUDIO] }] })).filePaths);
 ipcMain.handle('probe', async (_, p) => {
   const j = JSON.parse(await run(FP, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', p]));
-  const v = j.streams.find(s => s.codec_type === 'video');
-  if (!v) throw new Error('No video stream');
-  const [n, d] = v.avg_frame_rate.split('/').map(Number);
+  const v = j.streams.find(s => s.codec_type === 'video' && !s.disposition?.attached_pic), sound = !v && j.streams.find(s => s.codec_type === 'audio'); // cover pictures of songs are no video
+  if (!v && !sound) throw new Error('No video stream');
+  const [n, d] = (v?.avg_frame_rate || '30/1').split('/').map(Number);
   // Recording time by the camera's own clock. Most cameras store local time; the file date is made comparable.
   const made = Date.parse(j.format.tags?.creation_time), saved = fs.statSync(p).mtimeMs - j.format.duration * 1e3;
   // Goggle recorders have no clock and write 1979.
   const start = made > Date.UTC(2010, 0) ? made : saved < Date.UTC(2010, 0) ? null : saved - new Date(saved).getTimezoneOffset() * 6e4;
   // cam: the same for all recordings of one camera with one setting
-  const tags = j.format.tags || {}, cam = [tags.firmware || tags['com.apple.quicktime.model'] || tags.encoder || '', v.tags?.encoder || '', path.basename(p).replace(/\d.*$/, ''), v.codec_name, v.width, v.height].join('|');
-  return { cam, codec: v.codec_name, start, dur: +j.format.duration, w: v.width, h: v.height, fps: n / d || 30, audio: j.streams.some(s => s.codec_type === 'audio') };
+  const tags = j.format.tags || {}, cam = [tags.firmware || tags['com.apple.quicktime.model'] || tags.encoder || '', v?.tags?.encoder || '', path.basename(p).replace(/\d.*$/, ''), (v || sound).codec_name, v?.width, v?.height].join('|');
+  return { cam, codec: (v || sound).codec_name, ...sound && { sound: true }, start, dur: +j.format.duration, w: v?.width || 0, h: v?.height || 0, fps: n / d || 30, audio: j.streams.some(s => s.codec_type === 'audio') };
 });
 // Synchronization is heavy, so every video gets its own thread; the comparison runs in one more.
 const syncJobs = new Set();
