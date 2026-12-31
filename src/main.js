@@ -34,15 +34,17 @@ let update = null, stopUpdate = null;
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 async function checkUpdate(tell) {
   if (process.platform === 'darwin') {
-    const r = await (await fetch(`https://api.github.com/repos/${REPO}/releases/latest`)).json(), version = r.tag_name?.replace(/^v/, '');
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: AbortSignal.timeout(20e3) });
+    if (!res.ok) throw new Error(`GitHub ${res.status}`);
+    const r = await res.json(), version = r.tag_name?.replace(/^v/, '');
     const file = r.assets?.find(a => a.name.endsWith(`mac-${process.arch}.dmg`));
     if (version && file && newer(version, app.getVersion())) { update = async () => { await shell.openExternal(file.browser_download_url); return 'browser'; }; tell(version); }
     return;
   }
   const { autoUpdater, CancellationToken } = require('electron-updater');
   autoUpdater.autoDownload = false; // the window asks first and then shows how far it is
-  autoUpdater.on('error', () => {}); // offline, or the release is still being built
-  autoUpdater.on('update-available', i => {
+  if (!autoUpdater.listenerCount('error')) autoUpdater.on('error', () => {}); // offline, or the release is still being built
+  const found = i => {
     update = async ev => {
       const show = p => ev.sender.isDestroyed() || ev.sender.send('update-progress', p);
       stopUpdate = new CancellationToken();
@@ -54,18 +56,22 @@ async function checkUpdate(tell) {
       setTimeout(() => autoUpdater.quitAndInstall(process.platform !== 'win32', true), 2500);
     };
     tell(i.version);
-  });
-  await autoUpdater.checkForUpdates();
+  };
+  autoUpdater.on('update-available', found);
+  try { await autoUpdater.checkForUpdates(); } finally { autoUpdater.off('update-available', found); }
 }
 app.whenReady().then(() => {
   const win = BrowserWindow.getAllWindows()[0];
   if (!app.isPackaged) return;
   const send = (...a) => win.isDestroyed() || win.webContents.send(...a);
-  win.webContents.once('did-finish-load', async () => {
-    let found = ''; send('update-state', 'Looking for updates…');
-    try { await checkUpdate(v => { found = v; send('update-ready', v); }); send('update-state', found ? `Version ${found} is available` : 'You have the newest version', !found); }
-    catch { send('update-state', 'Could not look for updates'); }
-  });
+  // The search starts at once, not only when the window has loaded. What it finds waits for the window.
+  const loaded = new Promise(r => win.webContents.once('did-finish-load', r)), say = async (...a) => { await loaded; send(...a); };
+  const look = async () => {
+    let found = ''; say('update-state', 'Looking for updates…');
+    try { await checkUpdate(v => { found = v; say('update-ready', v); }); say('update-state', found ? `Version ${found} is available` : 'You have the newest version', !found); }
+    catch { say('update-state', ''); setTimeout(look, 5 * 60e3); } // no message, just again later while the app is open
+  };
+  look();
 });
 ipcMain.handle('update-install', ev => update?.(ev));
 ipcMain.handle('update-cancel', () => stopUpdate?.cancel());

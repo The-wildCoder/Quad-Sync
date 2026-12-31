@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.12
+
+- The desktop app looks for updates right at the start, so the answer is there as soon as the window is.
+- "Could not look for updates" is gone. After a failed search the app tries again every 5 minutes while it is open.
+
 ## 2.4.11
 
 - Clean a DVR folder: noise at the start and at the end of a recording is cut off, picture and sound. Noise in between, for example between two packs, stays.

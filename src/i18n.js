@@ -570,7 +570,6 @@ Try again|Erneut versuchen|Intentar de nuevo|Réessayer
 Looking for updates…|Suche nach Updates…|Buscando actualizaciones…|Recherche de mises à jour…
 You have the newest version|Du bist auf dem neuesten Stand|Tienes la versión más reciente|Vous avez la dernière version
 Version {} is available|Version {} ist verfügbar|La versión {} está disponible|La version {} est disponible
-Could not look for updates|Updates konnten nicht geprüft werden|No se pudieron buscar actualizaciones|Impossible de rechercher des mises à jour
 Update available|Update verfügbar|Actualización disponible|Mise à jour disponible
 Update now|Jetzt aktualisieren|Actualizar ahora|Mettre à jour
 Later|Später|Más tarde|Plus tard
