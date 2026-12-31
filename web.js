@@ -292,10 +292,10 @@ if (!window.require) (() => {
       webFrame: { setZoomFactor: z => document.documentElement.style.zoom = z }
     },
     url: { pathToFileURL: p => ({ href: files.get(p)?.url || p }) },
-    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.10' } // filled in by build-web.js
+    fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.11' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'f9da8a28', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '9d69ee90', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);

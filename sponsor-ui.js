@@ -63,8 +63,8 @@ function addText(style = {}) {
   items.push(it); texts(); playing = false; stopAt = null; select(it.id); T = S.restTime(it, length()); timeline(); write();
 }
 /** Sticks (sticks-ui.js): the picture is drawn anew for every moment, everything else is the same as for a logo. */
-function addSticks(sticks) {
-  const none = { type: 'none', dur: .5, delay: 0, ease: 'smooth' }, it = S.create('', { name: 'Sticks', sticks, w: .5, h: .5 * Sticks.H / Sticks.W, x: .5, y: tall() ? .88 : .84, start: 0, end: length(), continuous: true, in: { ...none }, out: { ...none } });
+function addSticks(sticks, where) {
+  const none = { type: 'none', dur: .5, delay: 0, ease: 'smooth' }, it = S.create('', { name: 'Sticks', sticks, w: .5, h: .5 * Sticks.H / Sticks.W, x: .5, y: tall() ? .88 : .84, start: 0, end: length(), continuous: true, in: { ...none }, out: { ...none }, ...where });
   items.push(it); texts(); select(it.id); timeline();
 }
 const write = () => { const a = $('#spPanel textarea'); a?.focus(); a?.select(); };

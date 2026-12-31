@@ -223,12 +223,13 @@ window.CleanUI = (() => {
       if (s?.others[m]) { const { [m]: file, ...rest } = s.others; c.clean = { ...file, on: s.on, model: m, others: { ...rest, [s.model]: bare(s) } }; } else if ((s?.model ?? 'lux') !== m) wish.set(c, m);
       Panes.refresh();
     };
-    const ids = Object.keys(MODELS);
-    out.push(el('div', { className: 'strength' }, el('b', { textContent: 'Model selection' }), el('input', { type: 'range', min: 0, max: 2, step: 1, value: ids.indexOf(now), ariaLabel: 'Model selection', ariaValueText: MODELS[now], onchange: e => change(ids[e.target.value]) }),
-      ...ids.map(m => el('button', { ariaPressed: String(m === now), onclick: () => m === now || change(m) }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
+    const ids = Object.keys(MODELS), browser = window.webVersion && !window.Android; // Soren is left to the downloaded apps
+    out.push(el('div', { className: 'strength' }, el('b', { textContent: 'Model selection' }), el('input', { type: 'range', min: 0, max: 2, step: 1, value: ids.indexOf(now), ariaLabel: 'Model selection', ariaValueText: MODELS[now], onchange: e => { e.target.value = Math.min(e.target.value, browser ? 1 : 2); ids[e.target.value] === now || change(ids[e.target.value]); } }),
+      ...ids.map(m => el('button', { ariaPressed: String(m === now), disabled: browser && m === 'soren', onclick: () => m === now || change(m) }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
       ...(now === 'lux' ? [el('p', { className: 'hint', textContent: 'The lightest and weakest model. It keeps the picture natural, but black and white specks can stay.' })] : []));
-    if (now === 'soren') out.push(el('p', { className: 'hint', textContent: 'The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.' }),
-      ...(window.webVersion && !window.Android ? [el('p', { className: 'hint', textContent: 'The first time, the browser downloads the model (110 MB). Better use Wi-Fi.' })] : []));
+    if (now === 'soren') out.push(el('p', { className: 'hint', textContent: 'The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.' }));
+    if (browser) out.push(el('p', { className: 'hint', textContent: 'Soren 1.1 only works in the downloaded version.' }),
+      el('p', { className: 'hint' }, el('a', { href: 'https://github.com/The-wildCoder/Quad-Sync/releases/latest', target: '_blank', rel: 'noopener', textContent: 'Download the live version on GitHub' })));
     if (compare && rivals(c).length) out.push(el('select', { ariaLabel: 'Compare with', onchange: e => { against = e.target.value; Panes.refresh(); } }, new Option('Compare with the original', '', false, !rival(c)), ...rivals(c).map(m => new Option(`Compare with ${MODELS[m]}`, m, false, m === rival(c)))));
     if (c.clean && fits(c) && !covers(c)) out.push(el('p', { className: 'hint', textContent: 'A part of this video is not cleaned yet.' }));
     const some = sum(todo(c));

@@ -22,7 +22,31 @@ window.StickUI = (() => {
     const j = known.get(c.path); if (!j) { load(c).catch(e => say(`${c.name}: ${e.message}`, true)); return null; }
     const at = fileTime(c, t, list); return j.data && at > -1e6 ? Sticks.live(j.data, at, it.sticks) : null; // far below: a gap
   }
-  async function add(style) {
+  /** A tile can be clicked, or dragged onto the picture: then the sticks land where it was let go. */
+  function draggable(tile, style) {
+    let dragged = false;
+    tile.onclick = () => dragged ? dragged = false : add(style);
+    tile.onpointerdown = e => {
+      dragged = false; if (e.button || tile.disabled) return;
+      let ghost = null;
+      const move = m => {
+        if (!ghost && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return;
+        if (!ghost) { const c = tile.querySelector('canvas'); ghost = el('canvas', { width: c.width, height: c.height, className: 'dragsticks' }); ghost.getContext('2d').drawImage(c, 0, 0); document.body.append(ghost); }
+        Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
+      };
+      const end = u => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+        if (!ghost) return;
+        ghost.remove(); dragged = true;
+        const r = $('#stage').getBoundingClientRect(), x = (u.clientX - r.left) / r.width, y = (u.clientY - r.top) / r.height;
+        if (u.type === 'pointerup' && x >= 0 && x <= 1 && y >= 0 && y <= 1) add(style, { x, y });
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    };
+    return tile;
+  }
+
+  async function add(style, where) {
     const list = clips.filter(c => c.role !== 'Handcam' && !c.sound), c = list.find(x => ids(x) === from) || list.find(x => x.role === 'DVR') || list[0];
     if (!c) return say('Add a video from the drone first.');
     if (!known.get(c.path)?.data) {
@@ -31,7 +55,7 @@ window.StickUI = (() => {
       catch (e) { box.close(); return /Cancelled\./.test(e.message) ? undefined : say(`${c.name}: ${e.message}`, true); }
     }
     if (!clips.includes(c)) return;
-    SponsorUI.addSticks({ ...Sticks.PLAIN, ...style, clip: ids(c) });
+    SponsorUI.addSticks({ ...Sticks.PLAIN, ...style, clip: ids(c) }, where);
     if (note(c)) say(note(c), true);
   }
   const note = c => ({ bild: 'No readable battery voltage in this video, so the throttle is only guessed.' })[known.get(c?.path)?.data?.mode] || '';
@@ -39,7 +63,7 @@ window.StickUI = (() => {
     const list = clips.filter(c => c.role !== 'Handcam' && !c.sound), now = list.find(c => ids(c) === from) || list.find(c => c.role === 'DVR') || list[0];
     const pick = el('select', { ariaLabel: 'Video', onchange: e => from = e.target.value }, ...list.map(c => new Option(c.name, ids(c), false, c === now)));
     return [el('p', { className: 'hint', textContent: 'Shows your stick movements. They are calculated from how the quad turns and how the battery voltage drops.' }), ...(list.length > 1 ? [pick] : []),
-      el('div', { className: 'tilesx' }, ...Object.entries(Sticks.LOOKS).map(([look, n]) => { const c = el('canvas', { width: Sticks.W, height: Sticks.H }), b = el('button', { className: 'fx', disabled: !list.length, onclick: () => add({ look }) }, c, el('span', { textContent: n })); c.style.width = '100%'; if (look === 'plain') Object.assign(c.style, { background: '#46525f', borderRadius: '8px' }); Sticks.draw(c.getContext('2d'), [-.25, .3, .55, .4], { ...Sticks.PLAIN, look }); return b; }))];
+      el('div', { className: 'tilesx' }, ...Object.entries(Sticks.LOOKS).map(([look, n]) => { const c = el('canvas', { width: Sticks.W, height: Sticks.H }), b = el('button', { className: 'fx', disabled: !list.length }, c, el('span', { textContent: n })); c.style.width = '100%'; if (look === 'plain') Object.assign(c.style, { background: '#46525f', borderRadius: '8px' }); Sticks.draw(c.getContext('2d'), [-.25, .3, .55, .4], { ...Sticks.PLAIN, look }); return draggable(b, { look }); }))];
   }
   /** Export: every overlay needs its data first. */
   const ready = items => Promise.all(items.filter(i => i.sticks && i.visible && clipOf(i)).map(i => load(clipOf(i))));
