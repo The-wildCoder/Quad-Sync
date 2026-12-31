@@ -109,7 +109,6 @@ The app is in `src`, the tests are in `test`, the build steps in `scripts` and t
 - Camera recognition was trained on few recordings, for the stick cam on just one. The menu on each clip corrects it.
 - The preview shows the outgoing scene of a transition as a still picture; the export blends both moving pictures.
 - Texts and music stay at their time when you cut the video.
-- The desktop app has been used on Windows only. The Linux and macOS packages are built automatically and have not been tried by hand.
 
 ## License
 
