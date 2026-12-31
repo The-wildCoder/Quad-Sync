@@ -18,4 +18,9 @@ const run = args => new Promise((ok, no) => execFile(ff, args, e => e ? no(e) : 
   await Promise.all([make(snow(6), 'snow.avi'), make('color=white:s=640x480:r=10:d=6', 'white.avi'), make(`${snow(12)}[a];testsrc2=s=640x480:r=10:d=12[b];[a][b]overlay=enable='between(t,4,8)'`, 'part.avi')]);
   assert.strictEqual(await F.recorded(read, at('snow.avi'), 6), null); assert.strictEqual(await F.recorded(read, at('white.avi'), 6), null); const real = await F.recorded(read, at('part.avi'), 12); assert(real > 4 && real < 8, String(real));
   const three = await F.compare(read, [{ name: 'part.avi', path: at('part.avi'), clean: at('part.avi'), dur: 12, fps: 10, real }]); assert.strictEqual(three.length, 3); assert(three.every(p => p.at >= 3.9 && p.at <= 8.1 && p.before.length > 1000 && p.after.length > 1000), three.map(p => p.at).join()); console.log('folder ok');
+  // Two packs: the noise before the first and after the last one is cut off, the noise between them stays. The sound is cut the same way.
+  await make(`${snow(18)}[a];testsrc2=s=640x480:r=10:d=18[b];[a][b]overlay=enable='between(t,4,8)+between(t,12,14)'`, 'packs.avi');
+  const [from, to] = await F.signal(read, at('packs.avi'), 18); assert(from > 3.5 && from <= 4.05 && to >= 13.95 && to < 14.6, `${from} ${to}`);
+  assert.deepStrictEqual(await F.signal(read, at('snow.avi'), 6), [0, 6], 'nothing found: nothing cut');
+  await F.save({ clean: at('c.mp4'), original: at('o.avi'), out: path.join(out, 'cut.mp4'), run, from: .5, to: 1.5 }); assert(Math.abs(info(path.join(out, 'cut.mp4'))[1].split(',')[1] - 1) < .1, 'sound of the kept part only');
 } finally { fs.rmSync(out, { recursive: true, force: true }); fs.rmSync(dir, { recursive: true, force: true }); } })().catch(e => { console.error(e); process.exit(1); });

@@ -49,7 +49,7 @@ const FolderClean = (() => {
   /** One picture with three random places before and after, saved with the clean copies. */
   let picture = ''; const shown = blob => { if (picture) URL.revokeObjectURL(picture); picture = blob ? URL.createObjectURL(blob) : ''; };
   async function compare() {
-    const rows = await ipc.invoke('folder-compare', dir, files.filter(f => f.state === 'done' || f.state === 'there').map(({ name, path, twin, dur, fps, real }) => ({ name, path, twin, dur, fps, real })), model); if (!rows.length) return;
+    const rows = await ipc.invoke('folder-compare', dir, files.filter(f => f.state === 'done').map(({ name, path, twin, dur, fps, real, from, to }) => ({ name, path, twin, dur, fps, real, from, to })), model); if (!rows.length) return;
     const H = 480, HEAD = 56, GAP = 8, bits = b => createImageBitmap(new Blob([b])), pairs = await Promise.all(rows.map(async r => ({ ...r, a: await bits(r.before), b: await bits(r.after) }))), width = p => Math.round(p.b.width * H / p.b.height), W = Math.max(...pairs.map(width));
     const c = el('canvas', { width: W * 2 + GAP, height: HEAD + pairs.length * (H + GAP) - GAP }), g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '600 28px system-ui';
     g.fillText(tr('Before'), W / 2, HEAD / 2); g.fillText(`${tr('After')} (${MODELS[model]})`, W * 1.5 + GAP, HEAD / 2); g.textAlign = 'left'; g.font = '18px system-ui';
@@ -66,7 +66,8 @@ const FolderClean = (() => {
     try {
       for (const f of list) {
         if (job.off) break; f.state = 'work'; job.id = `folder-${++count}`; now = f; report = v => { f.share = v * .98; step(f); }; step(f); f.el.scrollIntoView({ block: 'nearest' });
-        try { const made = await ipc.invoke('cleanup', job.id, f.path, 0, f.dur, model); if (job.off) throw new Error('Cancelled.'); await ipc.invoke('folder-save', dir, { name: f.name, twin: f.twin }, model, made); f.state = 'done'; f.on = false; f.share = 1; good++; }
+        try { const [a, b] = await ipc.invoke('folder-signal', f.path, f.dur); if (job.off) throw new Error('Cancelled.');
+          const made = await ipc.invoke('cleanup', job.id, f.path, a, b, model); if (job.off) throw new Error('Cancelled.'); await ipc.invoke('folder-save', dir, { name: f.name, twin: f.twin }, model, made); f.from = made.from; f.to = made.to; f.state = 'done'; f.on = false; f.share = 1; good++; }
         catch (e) { f.share = 0; f.state = ''; if (!/Cancelled\./.test(e.message)) { f.error = fail(e); f.state = 'error'; } } // one bad video does not stop the others
         ready += f.dur; row(f);
       }

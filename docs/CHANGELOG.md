@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.11
+
+- Clean a DVR folder: noise at the start and at the end of a recording is cut off, picture and sound. Noise in between, for example between two packs, stays.
+- Sticks can be dragged from the side panel onto the picture and land where you let go.
+- Web version: Soren 1.1 only works in the downloaded version, the browser offers Lux and Miko.
+
 ## 2.4.10
 
 Thanks to [MRV FPV](https://www.instagram.com/mrv_fpv/) for the detailed report and the measurements from a real Mac!

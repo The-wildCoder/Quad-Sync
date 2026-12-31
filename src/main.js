@@ -336,11 +336,12 @@ require('./cleanup-main')(encoder, async () => require('./tidy').tidy);
   ipcMain.handle('folder-show', (_, dir) => shell.openPath([folder.place(dir), path.join(dir, folder.OLD)].find(p => fs.existsSync(p)) || dir));
   const read = args => new Promise((ok, no) => execFile(FF, args, { encoding: 'buffer', maxBuffer: 1e8, windowsHide: true }, (e, out) => e ? no(e) : ok(out)));
   ipcMain.handle('folder-recorded', (_, file, dur) => folder.recorded(read, file, dur));
+  ipcMain.handle('folder-signal', (_, file, dur) => folder.signal(read, file, dur));
   ipcMain.handle('folder-compare', (_, dir, list, model) => folder.compare(read, list.map(f => ({ ...f, clean: folder.copy(dir, f, model) })).filter(f => f.clean)));
   ipcMain.handle('folder-picture', (_, dir, name, data) => fs.promises.writeFile(path.join(folder.place(dir), name), data));
   ipcMain.handle('folder-awake', (_, on) => { if (awake !== null) powerSaveBlocker.stop(awake); awake = on ? powerSaveBlocker.start('prevent-app-suspension') : null; });
   // fresh: made for this folder, not for a project, so the picture without sound is not needed any more
-  ipcMain.handle('folder-save', async (_, dir, f, model, { path: clean, fresh }) => { await folder.save({ clean, original: path.join(dir, f.name), out: at(dir, f, model), run: args => run(FF, args) }); if (fresh) for (const p of [clean, `${clean}.json`]) await fs.promises.rm(p, { force: true }).catch(() => {}); });
+  ipcMain.handle('folder-save', async (_, dir, f, model, { path: clean, fresh, from, to }) => { await folder.save({ clean, from, to, original: path.join(dir, f.name), out: at(dir, f, model), run: args => run(FF, args) }); if (fresh) for (const p of [clean, `${clean}.json`]) await fs.promises.rm(p, { force: true }).catch(() => {}); });
 }
 ipcMain.handle('cancel', () => { stopped = true; job?.kill('SIGKILL'); });
 // Asked before the sponsor frames are rendered, so cancelling the dialog costs nothing.

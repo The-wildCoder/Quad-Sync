@@ -23,8 +23,8 @@ async function videos(dir, deep = 4) {
   return found.map(f => ({ ...f, twin: often.get(key(f)) > 1 }));
 }
 /** run(args): starts FFmpeg. clean: the picture without sound, original: the recording it comes from. */
-async function save({ clean, original, out, run }) {
-  const part = `${out}.part.mp4`, args = sound => ['-v', 'error', '-y', '-i', clean, ...(sound ? ['-i', original, '-map', '0:v:0', '-map', '1:a:0?', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']), '-c:v', 'copy', '-movflags', '+faststart', part];
+async function save({ clean, original, out, run, from = 0, to }) {
+  const part = `${out}.part.mp4`, args = sound => ['-v', 'error', '-y', '-i', clean, ...(sound ? [...(to ? ['-ss', from.toFixed(3), '-t', (to - from).toFixed(3)] : []), '-i', original, '-map', '0:v:0', '-map', '1:a:0?', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']), '-c:v', 'copy', '-movflags', '+faststart', part];
   await fs.promises.mkdir(path.dirname(out), { recursive: true });
   try { await run(args(true)).catch(() => run(args(false))); await fs.promises.rename(part, out); } finally { await fs.promises.rm(part, { force: true }).catch(() => {}); }
 }
@@ -44,17 +44,35 @@ async function recorded(read, file, dur) {
   for (let i = 0; i < n; i += 3) { const some = at.slice(i, i + 3), s = await Promise.all(some.map(t => shows(read, file, t))); if (s.includes(true)) return some[s.indexOf(true)]; if (s.includes(false)) seen = true; }
   return seen ? null : 0; // nothing could be read: the cleanup will tell what is wrong
 }
+/**
+ * [from, to] without the noise before the first and after the last picture of the recording. Noise in between stays, for example between two packs.
+ * One picture in the noise does not count: the next one half a second further has to show something too.
+ */
+async function signal(read, file, dur) {
+  const edge = async (start, dir) => {
+    const on = async t => t >= 0 && t < dur && await shows(read, file, t) === true;
+    for (let k = 0; k < dur; k++) {
+      const t = start + dir * k; if (!(await on(t) && await on(t + dir * .5))) continue;
+      let e = t; while (await on(e - dir * .25) && Math.abs(e - t) < 1) e -= dir * .25;
+      return e;
+    }
+    return null;
+  };
+  const [a, b] = await Promise.all([edge(0, 1), edge(Math.max(0, dur - .2), -1)]);
+  if (a === null || b === null || b <= a) return [0, dur];
+  return [a < .5 ? 0 : a - .25, b > dur - 1 ? dur : Math.min(dur, b + .25)]; // less than that is not worth a cut
+}
 /** Three random places with a real picture, before and after. list: { path, clean, dur, fps, real }, from different videos if there are enough. */
 async function compare(read, list, n = 3) {
   const mixed = list.map(f => [Math.random(), f]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   return (await Promise.all([...Array(n).keys()].map(async k => {
     const f = mixed[k % mixed.length]; let at = f.real;
-    for (let i = 0; i < 12; i++) { const t = f.dur * (i < 6 ? (k + Math.random()) / n : Math.random()) * .98; if (await shows(read, f.path, t)) { at = t; break; } }
+    for (let i = 0; i < 12; i++) { const lo = f.from || 0, t = lo + ((f.to || f.dur) - lo) * (i < 6 ? (k + Math.random()) / n : Math.random()) * .98; if (await shows(read, f.path, t)) { at = t; break; } }
     at = (Math.floor(at * f.fps) + .5) / f.fps; // between two pictures, so rounding cannot pick different ones
     // Goggles leave out pictures. The clean copy holds the one before instead, so the original is asked for the last one up to that time.
     const jpg = ['-c:v', 'mjpeg', '-q:v', '2', '-f', 'image2pipe'], back = Math.min(1, at), last = picture(read, f.path, at - back, '-t', '3', '-vf', `select=lte(t\\,${(back + .98 / f.fps).toFixed(4)}),reverse`, ...jpg);
-    const [before, after] = await Promise.all([last.then(b => b?.length ? b : picture(read, f.path, at, ...jpg)), picture(read, f.clean, at, ...jpg)]);
+    const [before, after] = await Promise.all([last.then(b => b?.length ? b : picture(read, f.path, at, ...jpg)), picture(read, f.clean, at - (f.from || 0), ...jpg)]);
     return before?.length && after?.length && { before, after, at, name: f.name };
   }))).filter(Boolean);
 }
-module.exports = { videos, place, target, copy, save, recorded, compare, OLD };
+module.exports = { videos, place, target, copy, save, recorded, signal, compare, OLD };
