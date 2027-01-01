@@ -4,7 +4,7 @@
 window.CleanUI = (() => {
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
   const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = '', split = .5; // against: the model to compare with, or '' for the original
-  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.1' }, LEVEL = { lux: 'Weakest', miko: 'Medium', soren: 'Strongest' };
+  const MODELS = { lux: 'Lux 1.1', miko: 'Miko 1.1', soren: 'Soren 1.1' }, LEVEL = { lux: 'Weakest', miko: 'Medium', soren: 'Strongest' };
   // From 1 to 3. Lux and Miko are the same network, trained differently: they take equally long.
   const METERS = { Quality: { lux: 1, miko: 2, soren: 3 }, 'PC usage': { lux: 1, miko: 1, soren: 3 }, Time: { lux: 1, miko: 1, soren: 3 } };
   /** What a button for a model says: its name, how good it is and what that costs. */
