@@ -16,6 +16,11 @@ const { exportArgs } = require('../src/core'), ff = require('../src/ffmpeg'), di
   assert(!exportArgs([{ ...clip, in: 2, out: 4, mute: true }], { height: 90, fps: 30, out: 'x.mp4' }).args.includes(at('a.mp4')), 'a covered and muted original is not opened');
   const [a, b] = ['model', 'specks'].map(n => fs.readFileSync(path.join(__dirname, '../src/cleanup', `${n}.onnx`))); // one network for each choice; the same file twice would make both choices share their result
   assert(!a.equals(b) && Math.abs(a.length - b.length) < 1e4, 'two networks of the same kind');
+  { // the lens: nothing at 0, the same size in the middle, pulled towards it at the edges, and before the cut in the export
+    const { lensOf } = require('../src/core'), m = (o, r) => 1 + o.k1 * r * r + o.k2 * r ** 4, o = lensOf({ lens: 65 }), a = .975; assert.strictEqual(lensOf({ lens: 0 }), null); assert.strictEqual(lensOf({}), null);
+    for (const r of [.25, .5, .75, 1]) assert(Math.abs(m(o, r) - Math.atan(a * r) / (a * r)) < .01, `lens at ${r}`); for (let s = 5; s <= 100; s += 5) { let was = 0; for (let r = .05; r <= 1; r += .05) { const v = r * m(lensOf({ lens: s }), r); assert(v > was && v <= r, `lens ${s}`); was = v; } }
+    const f = exportArgs([{ ...clip, clean: null, lens: 65, cropL: 10 }], { height: 90, fps: 30, out: 'x.mp4' }).args.join(' '); assert(/lenscorrection=k1=-0\.\d+:k2=0\.\d+:i=bilinear,crop=/.test(f), f); assert(!/lenscorrection/.test(r.args.join(' ')));
+  }
   // Automatic colours: a pale, dark, bluish picture gets the whole range and less blue; a good one stays nearly as it is.
   const { autoGrade, grade, curve, COLOR } = require('../src/core'), ramp = (f, n = 3000) => Uint8Array.from({ length: n * 3 }, (_, i) => f(Math.floor(i / 3) / n, i % 3)), lim = v => Math.max(0, Math.min(1, v));
   const use = (k, p) => { const q = p.map((v, i) => curve(k, i, v / 255)); return k.mix.map(m => 255 * lim(m[0] * q[0] + m[1] * q[1] + m[2] * q[2])); };

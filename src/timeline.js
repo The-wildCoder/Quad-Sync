@@ -29,12 +29,12 @@ const Backdrop = (() => {
     g.drawImage(from, -M * k, -M * k, w, h); g.restore();
   }
   function tick(now) {
-    const c = clips.findLast(c => c.behind && c.el.style.visibility === 'visible'), v = c && CleanUI.picture(c); box.hidden = !v?.videoWidth; if (box.hidden) { key = ''; return; }
-    const upright = tall(), is = [c.uid, v.currentSrc, v.currentTime, v.readyState, c.cropL, c.cropR, c.cropT, c.cropB, upright].join(); if (is !== key) { key = is; since = now; }
+    const c = clips.findLast(c => c.behind && c.el.style.visibility === 'visible'), v = c && Lens.seen(CleanUI.picture(c), c), film = c && CleanUI.picture(c); box.hidden = !v?.videoWidth; if (box.hidden) { key = ''; return; }
+    const upright = tall(), is = [c.uid, c.lens, film.currentSrc, film.currentTime, film.readyState, c.cropL, c.cropR, c.cropT, c.cropB, upright].join(); if (is !== key) { key = is; since = now; }
     const [w, h] = BACK.size(upright), look = `${colors(c)} blur(${BACK.blur / BACK.side * 100}cqmin)`, style = view.style;
     if (box.style.opacity !== c.el.style.opacity) box.style.opacity = c.el.style.opacity;
     if (view.dataset.look !== look + upright) { view.dataset.look = look + upright; style.filter = look; Object.assign(style, { left: `${-M / w * 100}%`, top: `${-M / h * 100}%`, width: `${(1 + 2 * M / w) * 100}%`, height: `${(1 + 2 * M / h) * 100}%` }); }
-    if (now - since < 500 && v.readyState > 1) fill(view, v, c, upright); // a picture that was searched may arrive a little later; one that stands still is not drawn again and again
+    if (now - since < 500 && film.readyState > 1) fill(view, v, c, upright); // a picture that was searched may arrive a little later; one that stands still is not drawn again and again
   }
   return { tick, onto };
 })();
@@ -45,7 +45,7 @@ const Scene = (() => {
   function paint(g, W, H) {
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     for (const c of [...clips].sort((a, b) => a.z - b.z)) {
-      const v = CleanUI.picture(c); if (c.el.style.visibility === 'hidden' || !v.videoWidth) continue;
+      const v = Lens.seen(CleanUI.picture(c), c); if (c.el.style.visibility === 'hidden' || !v.videoWidth) continue;
       const t = toLocal(c, Edit.toShared(scenes(), T)), s = Edit.value(c, 'scale', t), w = c.w * W, h = c.h * H, sx = v.videoWidth * c.cropL / 100, sy = v.videoHeight * c.cropT / 100, sw = v.videoWidth * (1 - (c.cropL + c.cropR) / 100), sh = v.videoHeight * (1 - (c.cropT + c.cropB) / 100), k = (c.fit === 'cover' ? Math.max : Math.min)(w / sw, h / sh), dw = sw * k, dh = sh * k;
       if (c.behind) { g.save(); g.globalAlpha = Edit.value(c, 'opacity', t); Backdrop.onto(g, W, H, v, c, tall()); g.restore(); }
       g.save(); g.globalAlpha = Edit.value(c, 'opacity', t); g.translate((c.x + c.w / 2 + Edit.value(c, 'x', t)) * W, (c.y + c.h / 2 + Edit.value(c, 'y', t)) * H); g.rotate(Edit.value(c, 'rot', t) * Math.PI / 180); g.scale(s, s);
@@ -446,6 +446,7 @@ const Panes = (() => {
     },
     music() { return Music.pane(); },
     cleanup() { return CleanUI.pane(); },
+    lens() { return Lens.pane(); },
     sticks() { return StickUI.pane(); },
     logos() { SponsorUI.shelf('logos'); return [$('#lib')]; },
     images() { SponsorUI.shelf('images'); return [$('#lib')]; }

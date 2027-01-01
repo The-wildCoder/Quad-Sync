@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.16
+
+- New in the sidebar: Lens. It straightens the bent edges of wide-angle FPV cameras, in the preview and in the export.
+- Website and Android app: goggle recordings (AVI) whose recorder writes wrong lengths are read completely. Before, only the first picture was imported.
+- Website and Android app: the cleanup saves every 20 seconds of video. After an interruption it goes on from there instead of starting again.
+- Website: a clear message when the browser cannot store a video.
+
 ## 2.4.15
 
 - Sticks calculated from a goggle recording stay calm during breakup: disturbed pictures are found and left out, and the average of the good ones before and after takes their place.

@@ -55,11 +55,24 @@ const WebMedia = (() => {
   async function readAvi(file) {
     const text = (d, at) => String.fromCharCode(d.getUint8(at), d.getUint8(at + 1), d.getUint8(at + 2), d.getUint8(at + 3));
     const view = async (at, n) => new DataView(await file.slice(at, at + n).arrayBuffer());
-    const video = [], audio = []; let fps = 30, codec = '', sound = null, kind = '';
+    const video = [], audio = [], movies = []; let index = null, fps = 30, codec = '', sound = null, kind = '';
+    // Goggles fill every block up to 512 bytes without saying so: the next chunk is searched from where it should be.
+    async function next(at, to) {
+      for (const step = 65536; at + 8 <= to; at += step) {
+        const d = new Uint8Array(await file.slice(at, Math.min(to, at + step + 10)).arrayBuffer()), digit = c => c > 47 && c < 58;
+        for (let i = 0; i + 8 <= d.length && i < step; i++) if (digit(d[i]) && digit(d[i + 1]) && (d[i + 2] === 119 && d[i + 3] === 98 || d[i + 2] === 100 && (d[i + 3] === 99 || d[i + 3] === 98)) // wb, dc, db
+          && d[i + 7] === 0 && (d[i + 2] === 119 || d[i + 8] === 255 && d[i + 9] === 216 || !(d[i + 4] | d[i + 5] | d[i + 6]))) return at + i; // pictures begin with FF D8, lost ones are empty
+      }
+      return to;
+    }
     async function walk(from, to) {
-      for (let at = from; at + 8 <= to;) {
-        const h = await view(at, 12), id = text(h, 0), n = h.getUint32(4, true);
-        if (id === 'RIFF' || id === 'LIST') await walk(at + 12, Math.min(to, at + 8 + n));
+      for (let at = from; at + 12 <= to;) {
+        const h = await view(at, 12), id = text(h, 0), n = h.getUint32(4, true), list = id === 'RIFF' || id === 'LIST';
+        if (!/^(RIFF|LIST|JUNK|idx1|hdrl|avih|str[hfdn]|vprp|ISFT|\d\d(d[cb]|wb|ix)|ix\d\d)$/.test(id) || !list && at + 8 + n > file.size) { at = await next(at + 1, to); continue; }
+        if (list && !n) { if (text(h, 8) === 'movi') movies.push([at + 8, to]); else await walk(at + 12, to); return; } // the recorder lost power before it wrote the length
+        if (list && text(h, 8) === 'movi') movies.push([at + 8, Math.min(to, at + 8 + n)]);
+        else if (list) await walk(at + 12, Math.min(to, at + 8 + n));
+        else if (id === 'idx1') index = [at + 8, n];
         else if (id === 'strh') { const d = await view(at + 8, Math.min(n, 56)); kind = text(d, 0); if (kind === 'vids') { codec = text(d, 4).toUpperCase(); fps = d.getUint32(24, true) / d.getUint32(20, true) || 30; } }
         else if (id === 'strf' && kind === 'auds') { const d = await view(at + 8, 16); sound = { format: d.getUint16(0, true), channels: d.getUint16(2, true), rate: d.getUint32(4, true), bits: d.getUint16(14, true) }; }
         else if (/^\d\dd[cb]$/.test(id)) video.push([at + 8, n]); // an empty one stands for a lost picture and still takes its time
@@ -67,7 +80,21 @@ const WebMedia = (() => {
         at += 8 + n + n % 2;
       }
     }
-    await walk(0, file.size);
+    /** The list of all chunks at the end of the file. It names a picture twice where one was lost, so the clock stays right. */
+    async function listed() {
+      if (!index || movies.length !== 1) return false;
+      const d = await view(...index), all = [], n = Math.floor(d.byteLength / 16); let base = 0;
+      for (let i = 0; i < n; i++) all.push([text(d, i * 16), d.getUint32(i * 16 + 8, true), d.getUint32(i * 16 + 12, true)]);
+      const fits = async ([id, at]) => at + base + 8 <= file.size && text(await view(at + base, 4), 0) === id;
+      const some = [all[0], all[n >> 1], all[n - 1]]; if (!n) return false;
+      for (base of [movies[0][0], 0]) if ((await Promise.all(some.map(fits))).every(Boolean)) { video.length = audio.length = 0;
+        for (const [id, at, size] of all) if (/^\d\dd[cb]$/.test(id)) video.push([at + base + 8, size]); else if (/^\d\dwb$/.test(id) && size) audio.push([at + base + 8, size]);
+        return video.length > 0;
+      }
+      return false;
+    }
+    await walk(0, file.size); if (!await listed()) for (const [a, b] of movies) await walk(a + 4, b);
+    if (!(fps >= 1 && fps <= 240)) fps = 30;
     if (!video.some(v => v[1]) || !/MJPG|JPEG/.test(codec)) throw new Error('Only MJPEG AVI files can be read here.');
     return { video, audio, fps, sound: sound?.format === 1 && sound.bits === 16 ? sound : null };
   }
@@ -76,29 +103,35 @@ const WebMedia = (() => {
   async function aviVideo(e, gaps = []) {
     const M = await bunny(), avi = await aviOf(e);
     const jpeg = i => createImageBitmap(e.file.slice(avi.video[i][0], avi.video[i][0] + avi.video[i][1], 'image/jpeg'));
-    const first = await jpeg(avi.video.findIndex(v => v[1])), c = canvas(first.width & ~1, first.height & ~1), g = c.getContext('2d');
-    const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
+    const file = collect(), first = await jpeg(avi.video.findIndex(v => v[1])), c = canvas(first.width & ~1, first.height & ~1), g = c.getContext('2d');
+    const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: false }), target: new M.StreamTarget(file.stream, { chunked: true }) });
     const pictures = new M.CanvasSource(c, { codec: 'avc', bitrate: 6e6, fullCodecString: await h264(c.width, c.height, 6e6) }); out.addVideoTrack(pictures);
-    let tone = null, samples = null;
+    let tone = null, speak = async () => {};
     if (avi.sound && avi.audio.length) {
       const parts = await Promise.all(avi.audio.map(([at, n]) => e.file.slice(at, at + n).arrayBuffer()));
       const all = new Int16Array(await new Blob(parts).arrayBuffer()), ch = avi.sound.channels, n = Math.floor(all.length / ch);
-      samples = new AudioBuffer({ length: Math.max(1, n), numberOfChannels: ch, sampleRate: avi.sound.rate });
-      for (let k = 0; k < ch; k++) { const d = samples.getChannelData(k); for (let i = 0; i < n; i++) d[i] = all[i * ch + k] / 32768; }
+      // Goggles record 8000 values per second, which the AAC encoders of browsers refuse. Ten seconds at a time, so a long recording fits into the memory.
+      const from = avi.sound.rate, rate = from < 44100 ? 48000 : from, total = Math.floor(n * rate / from); let done = 0;
+      speak = async until => {
+        while (done < total && done / rate <= until) {
+          const length = Math.min(rate * 10, total - done), part = new AudioBuffer({ length, numberOfChannels: ch, sampleRate: rate });
+          for (let k = 0; k < ch; k++) { const d = part.getChannelData(k); for (let i = 0; i < length; i++) { const x = (done + i) * from / rate, j = Math.floor(x), a = all[j * ch + k], b = all[Math.min(n - 1, j + 1) * ch + k]; d[i] = (a + (b - a) * (x - j)) / 32768; } }
+          done += length; await tone.add(part);
+        }
+      };
       tone = new M.AudioBufferSource({ codec: 'aac', bitrate: 192000 }); out.addAudioTrack(tone);
       await aac(M);
     }
     await out.start();
-    if (tone) await tone.add(samples);
     for (let i = 0; i < avi.video.length; i++) {
       const t = i / avi.fps; if (!avi.video[i][1] && gaps.some(g => t < g.at - .001 && t > g.at - g.len - .5 / avi.fps)) continue;
-      const b = avi.video[i][1] ? await jpeg(i).catch(() => null) : null;
+      await speak(t); const b = avi.video[i][1] ? await jpeg(i).catch(() => null) : null;
       if (b) { g.drawImage(b, 0, 0); b.close(); }
       await pictures.add(t - missed(gaps, t), 1 / avi.fps);
       if (i % 60 === 0) say(`Converting ${e.file.name}: ${Math.round(i / avi.video.length * 100)}%`);
     }
-    await out.finalize();
-    return new Blob([out.target.buffer], { type: 'video/mp4' });
+    await speak(Infinity); await out.finalize();
+    return new Blob(file.parts, { type: 'video/mp4' });
   }
   async function convertAvi(p) {
     const e = Web.files.get(p);

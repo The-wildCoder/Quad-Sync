@@ -15,7 +15,8 @@ if (!window.require) (() => {
     const t = (await opened).transaction(store, mode), req = fn(t.objectStore(store));
     return new Promise((ok, no) => { t.oncomplete = () => ok(req?.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed.')); });
   }
-  const full = e => say(`Not saved on this device: ${e.name === 'QuotaExceededError' ? 'not enough free space.' : e.message}`, true);
+  // "Failed to write blobs": the drive is full, or the chosen file cannot be read any more, for example because its card was taken out.
+  const full = e => say(e.name === 'QuotaExceededError' || /write blobs|IOError/i.test(e.message) ? 'This video could not be stored in the browser. You can go on working, but do not close this page before the export. Check the free space on your drive, and copy videos from a memory card to the device first.' : `Not saved on this device: ${e.message}`, true);
 
   // A small file system, so the desktop code for projects and logos runs unchanged. /app stays, /tmp is forgotten.
   const mem = new Map();
@@ -84,6 +85,11 @@ if (!window.require) (() => {
     navigator.storage?.persist?.();
     await db('media', 'readwrite', s => s.put(files.get(p).file, p));
   }).catch(full);
+  /** A piece of something unfinished: stored quietly, and from then on read from the storage instead of the memory. */
+  async function stow(p) {
+    try { await db('media', 'readwrite', s => s.put(files.get(p).file, p)); const f = await db('media', 'readonly', s => s.get(p)); if (f) { URL.revokeObjectURL(files.get(p).url); files.delete(p); register(f, p); } } catch {}
+  }
+  const drop = p => { const e = files.get(p); if (e) URL.revokeObjectURL(e.url); files.delete(p); db('media', 'readwrite', s => s.delete(p)).catch(() => {}); };
   // Everything a project plays: videos, their originals where a copy is used, clean versions, songs.
   const played = d => [...d.clips.flatMap(c => [c.path, c.original, c.clean?.other?.path, ...[c.clean, ...Object.values(c.clean?.others || {})].flatMap(s => s ? [s, ...s.more || []].map(p => p.path) : [])]), ...(d.songs || []).map(s => s.path)].filter(Boolean);
   const readProject = f => { try { return played(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return []; } };
@@ -94,7 +100,8 @@ if (!window.require) (() => {
     const used = new Set([...under('/app/projects').flatMap(readProject), ...songList().map(s => s.path)]);
     for (const k of await db('media', 'readonly', s => s.getAllKeys())) {
       const seen = /^seen-\w+\/(.*)/.exec(k), old = seen && !used.has(seen[1]) && (await db('media', 'readonly', s => s.get(k))).at < Date.now() - 7 * 864e5;
-      if (seen ? old : !used.has(k)) await db('media', 'readwrite', s => s.delete(k));
+      const part = k.startsWith('part/') && (await db('media', 'readonly', s => s.get(k))).lastModified > Date.now() - 7 * 864e5; // pieces of a cleanup that was interrupted
+      if (seen ? old : !used.has(k) && !part) await db('media', 'readwrite', s => s.delete(k));
     }
   }
 
@@ -295,7 +302,7 @@ if (!window.require) (() => {
     fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '__VERSION__' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: '__BUILD__', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, kept: () => copying, stow, drop, handlers, fs, cjs, build: '__BUILD__', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);

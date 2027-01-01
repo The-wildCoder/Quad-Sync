@@ -21,6 +21,12 @@ const ff = require('../src/ffmpeg'), dir = fs.mkdtempSync(path.join(os.tmpdir(),
   Object.assign(globalThis, { window: { webVersion: true }, Mediabunny: require('mediabunny'), document: { head: { append: s => s.onload() }, createElement: () => ({}) },
     Web: { load: async p => files.get(p) || assert.fail(), register: (f, p) => files.set(p, { file: f, blob: f }), keep() {} } });
   const M = new Function(`${fs.readFileSync(src('web-media.js'), 'utf8')};return WebMedia`)(), big = t => Math.max(...t.slice(1).map((v, i) => v - t[i])), before = await M.stamps('gap'), made = await M.repair('gap'), after = await M.stamps(made);
+  { // A goggle recorder that fills every block up to 512 bytes without saying so, and names a lost picture twice in its index; the other file lost power before the lengths were written.
+    x('-f', 'lavfi', '-i', 'testsrc=s=160x90:r=30:d=0.4', '-c:v', 'mjpeg', at('p.avi')); const b = fs.readFileSync(at('p.avi')), m = b.indexOf('movi'), head = b.subarray(0, m - 8), body = [], index = []; let size = 4;
+    for (let k = m + 4; b.toString('latin1', k, k + 4) === '00dc';) { const n = b.readUInt32LE(k + 4), c = b.subarray(k, k + 8 + n), fill = Buffer.alloc((512 - (size + c.length) % 512) % 512, 'f'), e = Buffer.alloc(16); e.write('00dc'); e.writeUInt32LE(size, 8); e.writeUInt32LE(n, 12); index.push(e); if (index.length === 5) index.push(e); body.push(c, fill); size += c.length + fill.length; k += 8 + n + n % 2; }
+    const list = n => { const l = Buffer.alloc(12); l.write('LIST'); l.writeUInt32LE(n, 4); l.write('movi', 8); return l; }, idx = Buffer.alloc(8); idx.write('idx1'); idx.writeUInt32LE(index.length * 16, 4);
+    for (const [name, parts, want] of [['full.avi', [head, list(size), ...body, idx, ...index], 13], ['power.avi', [head, list(0), ...body], 12]]) { parts[0] = Buffer.from(head); parts[0].writeUInt32LE(name === 'full.avi' ? Buffer.concat(parts).length - 8 : 0, 4); const file = new File(parts, name); files.set(name, { file, blob: file }); const t = await M.stamps(name); assert.strictEqual(t.length, want, name); assert(Math.abs(t.at(-1) - (want - 1) / 30) < .001, name); }
+  }
   assert(big(before) > 1.2); assert(big(after) < .035, `step ${big(after)}`); assert.strictEqual(after.length, 180); assert.strictEqual(await M.repair('gap'), made);
   assert.strictEqual(x('-i', at('gap.mp4'), '-f', 'null', '-').length, 0); fs.writeFileSync(at('out.mp4'), Buffer.from(await files.get(made).blob.arrayBuffer())); x('-xerror', '-i', at('out.mp4'), '-f', 'null', '-');
 
