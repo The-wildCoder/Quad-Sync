@@ -1,7 +1,7 @@
 {
   "name": "quad-sync",
   "productName": "Quad Sync",
-  "version": "2.4.12",
+  "version": "2.4.13",
   "main": "src/main.js",
   "scripts": {
     "postinstall": "node scripts/get-ffmpeg.js",

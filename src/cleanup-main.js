@@ -1,18 +1,18 @@
 // Video cleanup: a neural network repairs analog recordings in separate processes, one job after the other. The original file stays as it is.
 const { app, ipcMain, utilityProcess } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), { createHash } = require('crypto'), { pathToFileURL } = require('url'), { execFile } = require('child_process');
-const { fastest, stopwatch } = require('./cleanup-speed');
+const { fastest, stopwatch, watchdog } = require('./cleanup-speed');
 const bin = p => p.replace('app.asar', 'app.asar.unpacked'), hash = s => createHash('sha1').update(s).digest('hex').slice(0, 16);
 const HOME = bin(path.join(__dirname, 'cleanup')), folder = () => path.join(app.getPath('userData'), 'cleanup');
 /** Puts the parts one after the other without encoding again. */
 const join = (files, [n, d], out) => new Promise((ok, no) => execFile(require('./ffmpeg'), ['-v', 'error', '-y', '-f', 'h264', '-framerate', `${n}/${d}`, '-i', `concat:${files.join('|')}`, '-c', 'copy', '-bsf:v', `setts=ts=round(N*${d}/(${n}*TB))`, '-movflags', '+faststart', out], { windowsHide: true }, (e, _, log) => e ? no(new Error(String(log).slice(-600))) : ok()));
 exports = module.exports = (encoder, tidy) => {
   app.whenReady().then(async () => (await tidy())(folder())).catch(console.error);
-  // One process leaves the graphics card half idle. Three, each with its own part of the video, keep it busy; more gain nearly nothing.
-  // Macs differ too much and have more than one way to compute, so each finds out for itself (tune). On Linux the processor does the work and one
-  // network already uses all of it.
+  // One process leaves the graphics card half idle. More of them, each with its own part of the video, keep it busy. How many, and which way of
+  // computing is the fastest, differs too much, so every computer finds out for itself (tune). On Linux the processor does the work and one network
+  // already uses all of it.
   // SHORT: below this many seconds, starting three costs more than it gains.
-  const MAC = process.platform === 'darwin', PARTS = process.platform === 'win32' ? 3 : 1, SHORT = { lux: 12, miko: 12, soren: 3 }, hosts = []; let active = null, line = Promise.resolve(); const versions = {};
+  const MAC = process.platform === 'darwin', WAYS = { darwin: ['webgpu', 'program', 'coreml'], win32: ['whole', 'steps'] }[process.platform], WEEK = 7 * 864e5, SHORT = { lux: 12, miko: 12, soren: 3 }, hosts = []; let active = null, line = Promise.resolve(); const versions = {};
   const dropped = new Set(), stop = () => hosts.forEach(h => h?.kill());
   function start(k) {
     const mine = hosts[k] = utilityProcess.fork(path.join(HOME, 'host.mjs'), [], { serviceName: 'Quad Sync cleanup', env: { ...process.env, FFMPEG_PATH: require('./ffmpeg'), FFPROBE_PATH: bin(require('ffprobe-static').path) } });
@@ -22,20 +22,21 @@ exports = module.exports = (encoder, tidy) => {
     return mine;
   }
   // What was learned about this computer: { runtime, [model]: { way, parts, tried, pace: { [parts]: { start, each } } } }, each: seconds per picture and pixel of its width.
-  const file = path.join(app.getPath('userData'), 'cleanup-speed.json'), runtime = `${require('onnxruntime-node/package.json').version} ${process.platform === 'darwin' ? 'c' : 'b'}`; // the letter changes when everything has to be measured anew
+  const file = path.join(app.getPath('userData'), 'cleanup-speed.json'), runtime = `${require('onnxruntime-node/package.json').version} c`; // the letter changes when everything has to be measured anew
   let speeds = {}; try { speeds = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {} if (speeds.runtime !== runtime) speeds = { runtime };
-  const known = model => speeds[model] ||= {}, wayOf = model => known(model).way || (MAC ? 'webgpu' : undefined), save = () => { try { fs.writeFileSync(file, JSON.stringify(speeds)); } catch {} };
-  const partsFor = (model, seconds) => seconds < SHORT[model] ? 1 : MAC ? known(model).parts || 1 : PARTS;
+  const known = model => speeds[model] ||= {}, wayOf = model => known(model).way || WAYS?.[0], save = () => { try { fs.writeFileSync(file, JSON.stringify(speeds)); } catch {} };
+  const partsFor = (model, seconds) => seconds < SHORT[model] ? 1 : known(model).parts || 1;
   /** jobs run side by side, one per process. The answer is the list of their answers. */
   const work = (id, jobs, report) => {
     if (process.platform === 'darwin' && process.arch === 'x64') return Promise.reject(new Error('Cleanup does not run on Macs with an Intel chip.')); // ONNX Runtime has no build for them
     const job = line.then(async () => {
       if (dropped.delete(id)) throw new Error('Cancelled.');
-      active = id; const share = jobs.map(() => 0); report?.(0, share);
-      const all = jobs.map((data, k) => new Promise((ok, no) => { const h = hosts[k] || start(k); h.task = { ok, no, report: v => { share[k] = v; report?.(share.reduce((a, b) => a + b) / jobs.length, share); } }; h.warm = data.model; h.postMessage(data); }));
+      active = id; const share = jobs.map(() => 0), dog = watchdog(jobs.length); let stuck = false; report?.(0, share);
+      const guard = setInterval(() => { if (!MAC && dog.stuck()) { stuck = true; stop(); } }, 1000);
+      const all = jobs.map((data, k) => new Promise((ok, no) => { const h = hosts[k] || start(k); h.task = { ok: v => { dog.seen(k, true); ok(v); }, no, report: v => { dog.seen(k); share[k] = v; report?.(share.reduce((a, b) => a + b) / jobs.length, share); } }; h.warm = data.model; h.postMessage(data); }));
       try { return await Promise.all(all); }
-      catch (e) { stop(); await Promise.allSettled(all); throw dropped.delete(id) ? new Error('Cancelled.') : e; }
-      finally { active = null; }
+      catch (e) { stop(); await Promise.allSettled(all); throw dropped.delete(id) ? new Error('Cancelled.') : stuck ? new Error('The graphics card did not answer.') : e; }
+      finally { clearInterval(guard); active = null; }
     });
     line = job.catch(() => {});
     return job;
@@ -55,6 +56,7 @@ exports = module.exports = (encoder, tidy) => {
     finally { await Promise.all(pieces.map(f => fs.promises.rm(f, { force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {}))); }
   }
   /**
+   * Windows: all steps as one, or one by one? Measured again every week, because the card may have been busy with something else.
    * Macs: Metal through WebGPU, or one of the two formats of Core ML? And how many parts side by side? Tried once for each model. Core ML leaves
    * steps it does not know to the processor, which can make it a hundred times slower, so WebGPU comes first and is used until this is known.
    */
@@ -62,13 +64,14 @@ exports = module.exports = (encoder, tidy) => {
   let tuning = Promise.resolve();
   const tune = (id, o) => { const next = tuning.then(() => tuneNow(id, o)); tuning = next.catch(() => {}); return next; };
   async function tuneNow(id, o) {
-    const s = known(o.model); if (!MAC || s.ready) return;
+    if (!WAYS) return; if (!MAC && known(o.model).ready && !(Date.now() - known(o.model).at < WEEK)) delete speeds[o.model];
+    const s = known(o.model); if (s.ready) return;
     const see = way => work(id, [{ video: o.video, at: (o.from + o.to) / 2, model: o.model, way }]).then(r => r[0].data); let first = null;
     const best = () => Math.min(...Object.values(s.tried || {}).filter(v => v > 0));
-    await fastest(s, { ways: ['webgpu', 'program', 'coreml'], safe: 'coreml', most: Math.max(1, Math.min(3, Math.floor(os.totalmem() / 7.5e9))), save,
+    await fastest(s, { ways: WAYS, safe: WAYS.at(-1), most: !MAC ? 3 : Math.max(1, Math.min(3, Math.floor(os.totalmem() / 7.5e9))), save,
       measure: async (way, n) => { let timer; try { return await Promise.race([sample(id, { ...o, way }, n), new Promise((_, no) => timer = setTimeout(() => { stop(); no(new Error('Too slow.')); }, Math.min(9e4, 25e3 + best() * 6e4)))]); } finally { clearTimeout(timer); } },
-      alike: async way => { const b = await see(way), a = first ||= await see('cpu').catch(e => { if (/Cancelled/.test(e.message)) throw e; return b; }); let sum = 0; for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2; return sum / a.length < 10; } }); // 38 dB
-    delete s.pace; // measured with other ways, too
+      alike: async way => { const b = await see(way), a = first ||= await see(MAC ? 'cpu' : 'steps').catch(e => { if (/Cancelled/.test(e.message)) throw e; return b; }); let sum = 0; for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2; return sum / a.length < 10; } }); // 38 dB
+    s.at = Date.now(); delete s.pace; // measured with other ways, too
   }
   app.on('will-quit', stop);
   ipcMain.handle('cleanup-cancel', (_, id) => { dropped.add(id); if (active === id) stop(); });
@@ -93,7 +96,7 @@ exports = module.exports = (encoder, tidy) => {
       const n = partsFor(model, to - from), use = await encoder('h264'); pieces.push(...Array.from({ length: n }, (_, k) => `${out}.part${k}.h264`));
       const run = list => make(id, { video, from, to, model, encoder: use }, list, v => ev.sender.isDestroyed() || ev.sender.send('cleanup-progress', id, v)).then(({ got }) => join(list, got[0].rate, part).then(() => got));
       // A graphics card with little memory may not hold three networks, but it holds one.
-      const got = await run(pieces).catch(e => { if (n < 2 || /Cancelled/.test(e.message)) throw e; console.warn(e.message); return run(pieces.slice(0, 1)); });
+      const got = await run(pieces).catch(e => { if (n < 2 || /Cancelled/.test(e.message)) throw e; console.warn(e.message); if (!MAC) { delete known(model).ready; delete known(model).tried; } return run(pieces.slice(0, 1)); }); // and next time it measures anew
       const r = { path: out, from: got[0].from, to: got.at(-1).to };
       fs.renameSync(part, out); fs.writeFileSync(info, JSON.stringify(r)); return { ...r, fresh: true };
     } finally { await Promise.all([part, ...pieces].map(f => fs.promises.rm(f, { force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {}))); }

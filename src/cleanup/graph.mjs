@@ -29,6 +29,16 @@ function node({ raw, body }) {
   if (k[0] < 5 || k[0] !== k[1] || a.strides?.some(s => s !== 1) || a.pads?.some(p => p)) return [raw];
   return [make('AveragePool', [from], `${to} rows`, ints('kernel_shape', [1, k[1]])), make('AveragePool', [`${to} rows`], to, ints('kernel_shape', [k[0], 1]))];
 }
+const inside = (b, id, change) => glue(fields(b).map(f => f.id === id ? change(f) : f.raw));
+/**
+ * Windows and Linux: writes the picture size, size = { h, w }, into the inputs of a network. ONNX Runtime for Node ignores freeDimensionOverrides,
+ * and without a fixed size DirectML sends every step on its own instead of all of them as one, which takes about twice as long.
+ */
+export function sized(file, size) {
+  const deeper = ([id, ...rest], change) => f => field(f.id, inside(f.body, id, rest.length ? deeper(rest, change) : change));
+  // graph > input > type > tensor > shape > dimension > its name
+  return inside(file, 7, deeper([11, 2, 1, 2, 1, 2], f => { const n = size[read(f.body)]; return n ? whole(1, n) : f.raw; }));
+}
 export function fit(file) {
   const half = field(5, glue([whole(2, 1), text(8, HALF), field(9, new Uint8Array(new Float32Array([.5]).buffer))]));
   const graph = b => { const list = fields(b), out = list.flatMap(f => f.id === 1 ? node(f) : [f.raw]); return glue([...out, half]); };

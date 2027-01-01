@@ -139,9 +139,12 @@ Before|Vorher|Antes|Avant
 After|Nachher|Después|Après
 Before / after|Vorher / Nachher|Antes / después|Avant / après
 Compare before and after|Vorher und nachher vergleichen|Comparar antes y después|Comparer avant et après
-Low|Low|Bajo|Faible
+Weakest|Schwächstes|El más débil|Le plus faible
 Medium|Mittel|Medio|Moyen
-Super|Super|Súper|Super
+Strongest|Stärkstes|El más potente|Le plus puissant
+Quality|Qualität|Calidad|Qualité
+PC usage|PC-Last|Uso del PC|Charge du PC
+Time|Dauer|Tiempo|Durée
 Model selection|Modellauswahl|Selección de modelo|Choix du modèle
 Compare with {}|Mit {} vergleichen|Comparar con {}|Comparer avec {}
 The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.|Das neueste und beste Modell. Es repariert auch stark gestörte Stellen mit den Bildern davor und danach. Es braucht am längsten.|El modelo más nuevo y mejor. También repara zonas muy dañadas con las imágenes de antes y después. Es el que más tarda.|Le modèle le plus récent et le meilleur. Il répare aussi les zones très abîmées avec les images d’avant et d’après. C’est le plus long.
@@ -250,7 +253,6 @@ File type|Dateityp|Tipo de archivo|Type de fichier
 Resolution|Auflösung|Resolución|Résolution
 Full HD (1080p)|Full HD (1080p)|Full HD (1080p)|Full HD (1080p)
 Frames per second|Bilder pro Sekunde|Fotogramas por segundo|Images par seconde
-Quality|Qualität|Calidad|Qualité
 Small file|Kleine Datei|Archivo pequeño|Petit fichier
 Good|Gut|Buena|Bonne
 Best|Beste|Máxima|Maximale
@@ -282,6 +284,8 @@ Almost done|Gleich fertig|Casi listo|Presque fini
 Remove all clips|Alle Clips entfernen|Quitar todos los clips|Retirer tous les clips
 Empties the list only. Your video files stay where they are.|Leert nur die Liste. Deine Videodateien bleiben, wo sie sind.|Solo vacía la lista. Tus archivos de vídeo se quedan donde están.|Vide seulement la liste. Tes fichiers vidéo restent en place.
 Looking for matches to {}|Suche passend zu {}|Buscando pareja para {}|Recherche pour {}
+Looking for the other parts of the DVR recording|Suche die weiteren Teile der DVR-Aufnahme|Buscando las otras partes de la grabación DVR|Recherche des autres parties de l’enregistrement DVR
+Follows on|Schließt an|A continuación|À la suite
 1 file cannot be read.|1 Datei ist nicht lesbar.|1 archivo no se puede leer.|1 fichier est illisible.
 {} files cannot be read.|{} Dateien sind nicht lesbar.|{} archivos no se pueden leer.|{} fichiers sont illisibles.
 Use this|Diesen nehmen|Usar este|Utiliser celui-ci

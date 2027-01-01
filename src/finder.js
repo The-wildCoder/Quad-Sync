@@ -26,6 +26,48 @@ const Finder = (() => {
     return { take, unsure, no };
   }
 
+  /* ---------- a goggle recording split into several files ---------- */
+  /** A match found against hub, on the clock of the clip hub itself was matched with. */
+  function through(hub, edge) {
+    const at = v => hub.offset + hub.rate * v;
+    return edge && { ...edge, offset: at(edge.offset), rate: hub.rate * edge.rate, ...(edge.guess !== undefined && { guess: at(edge.guess) }), ...(edge.places && { places: edge.places.map(at) }) };
+  }
+  const span = c => [c.edge.offset, c.edge.offset + c.edge.rate * c.dur];
+  const overlap = (a, b) => Math.min(span(a)[1], span(b)[1]) - Math.max(span(a)[0], span(b)[0]);
+  /** One camera cannot film twice at the same time. */
+  const clash = (list, c) => list.some(o => o.role === c.role && overlap(o, c) > 1);
+  /**
+   * Goggle recorders cut a long recording into numbered files. A part without a place of its own goes where the file before it ends
+   * (or the one after it begins): at a place it named itself around there, or exactly there if the earlier file is a full one.
+   * placed: clips with their place. Gives a place to parts of open and returns those.
+   */
+  function follow(placed, open) {
+    const series = c => c.name.replace(/\d+(?=\D*$)/, '#'), no = c => +c.name.match(/\d+(?=\D*$)/);
+    const dvr = [...placed, ...open].filter(c => c.role === 'DVR'), full = c => dvr.every(o => series(o) !== series(c) || c.dur >= o.dur - 2);
+    const found = [];
+    for (let again = true; again;) {
+      again = false;
+      for (const c of open) {
+        if (c.role !== 'DVR' || found.includes(c)) continue;
+        const known = [...placed, ...found];
+        for (const p of known) {
+          const step = no(c) - no(p);
+          if (p.role !== 'DVR' || Math.abs(step) !== 1 || series(p) !== series(c)) continue;
+          const rate = p.edge.rate, at = step > 0 ? span(p)[1] : p.edge.offset - rate * c.dur;
+          // a pause between the files only moves them further apart
+          const named = [c.edge?.guess, ...c.edge?.places || []].find(v => v !== undefined && (v - at) * step > -3 && (v - at) * step < 10);
+          const offset = named ?? (full(step > 0 ? p : c) ? at : undefined);
+          if (offset === undefined) continue;
+          const next = { ...c, edge: { ...c.edge, ok: true, faint: true, offset, rate } };
+          // it has to lie on what another camera filmed
+          if (clash(known, next) || !known.some(o => o.role !== 'DVR' && overlap(o, next) > 1)) continue;
+          c.edge = next.edge; found.push(c); again = true; break;
+        }
+      }
+    }
+    return found;
+  }
+
   /** Places everything on the clock of the main video, whichever side was searched from. list = [{ offset, rate }] on the clock of the reference. */
   const onClockOf = (main, list) => list.map(p => ({ offset: (p.offset - main.offset) / main.rate, rate: p.rate / main.rate }));
   /**
@@ -48,7 +90,7 @@ const Finder = (() => {
   }
   /** Clips still worth a look: those of cameras whose samples disagree or are unsure. */
   const doubtful = list => { const bad = new Set(); for (const c of list) if (c.chance && (Math.max(...c.chance) < .6 || list.some(o => o.cam === c.cam && o.chance && best(o.chance) !== best(c.chance)))) bad.add(c.cam); return list.filter(c => !c.chance && bad.has(c.cam)); };
-  if (typeof document === 'undefined') return { apart, order, choose, covers, canShare, onClockOf, decide, samples, doubtful };
+  if (typeof document === 'undefined') return { apart, order, choose, covers, canShare, through, follow, onClockOf, decide, samples, doubtful };
 
   const KINDS = { DVR: 'DVR', 'Action cam': 'Action cam', Handcam: 'Stick cam', Sound: 'Sound only' }, items = [];
   let all = ''; // the kind chosen for all clips to search, '' = recognize them
@@ -123,7 +165,7 @@ const Finder = (() => {
   }
   /** Empties the whole selection for a new search. The files stay untouched. */
   function clear() { looks++; items.forEach(c => c.el.remove()); items.length = 0; chosen = null; all = $d('.all').value = ''; draw(); }
-  function reset() { for (const o of items) { o.edge = undefined; mark(o, '', ''); o.el.querySelector('.use')?.remove(); } }
+  function reset() { for (const o of items) { o.edge = o.to = undefined; mark(o, '', ''); o.el.querySelector('.use')?.remove(); } }
   function assign(c, name) {
     c.role = name; const s = c.el.querySelector('select'); if (s.value !== name) { s.classList.remove('known'); void s.offsetWidth; } s.value = name; if (name) s.classList.add('known');
   }
@@ -174,15 +216,38 @@ const Finder = (() => {
 
   async function search() {
     const ref = chosen, list = order(ref, rivals()), stop = $d('[data-a=stop]'), go = $d('.go');
-    reset(); searching = true; stopped = false; left = null; share = {}; begun = Date.now(); live = list; go.dataset.p = 0; bar(0); draw(); stop.hidden = false; stop.disabled = false;
-    list.forEach(c => mark(c, 'wait', '')); tell(`Looking for matches to ${ref.name}`);
+    // Other files of a split goggle recording cannot overlap the chosen one: they are searched in what fits it.
+    const parts = ref.role === 'DVR' ? items.filter(c => c !== ref && c.role === 'DVR') : [];
+    reset(); searching = true; stopped = false; draw(); stop.hidden = false; stop.disabled = false;
     const plain = ({ path, name, dur, audio, role, w, h, fps, start, sound }) => ({ path, name, dur, audio, role, w, h, fps, start, sound });
-    let answers = [], error = '';
-    try { answers = await ipc.invoke('find', plain(ref), list.map(plain)); } catch (e) { error = e.message.replace(/^.*?Error: /, ''); }
-    list.forEach((c, i) => Object.assign(c, answers[i])); stop.hidden = true; $d('.time').textContent = '';
-    const { take: fits, unsure, no } = choose(ref, list);
+    let error = '';
+    const look = async (hub, targets, text) => {
+      left = null; share = {}; begun = Date.now(); live = targets; go.dataset.p = 0; bar(0);
+      targets.forEach(c => { c.edge = c.skipped = c.cut = undefined; mark(c, 'wait', ''); }); tell(text);
+      let answers = [];
+      try { answers = await ipc.invoke('find', plain(hub), targets.map(plain)); } catch (e) { error = e.message.replace(/^.*?Error: /, ''); }
+      targets.forEach((c, i) => Object.assign(c, answers[i]));
+    };
+    await look(ref, list, `Looking for matches to ${ref.name}`);
+    ref.edge = { ok: true, offset: 0, rate: 1 };
+    const fits = choose(ref, list).take, placed = [ref, ...fits];
+    // Action cams first, they film the longest. What is found this way can show where even more parts are.
+    fits.sort((a, b) => (b.role === 'Action cam') - (a.role === 'Action cam') || b.dur - a.dur);
+    for (const hub of parts.length ? placed : []) {
+      if (stopped || error) break;
+      if (hub.role === 'DVR') continue;
+      const open = [...parts, ...list].filter(c => !placed.includes(c) && c.role !== hub.role);
+      if (!open.some(c => c.role === 'DVR')) continue;
+      const targets = order(hub, open); await look(hub, targets, 'Looking for the other parts of the DVR recording');
+      const { take } = choose(hub, targets);
+      for (const c of targets) { c.edge = through(hub.edge, c.edge); if (c.cut) c.cut = [false, c.cut[1]]; }
+      for (const c of take) if (!clash(placed, c)) { c.to = hub.name; placed.push(c); fits.push(c); }
+    }
+    if (!stopped) fits.push(...follow(placed, [...parts, ...list].filter(c => !placed.includes(c))));
+    stop.hidden = true; $d('.time').textContent = '';
+    const rest = choose(ref, [...list, ...parts].filter(c => !fits.includes(c))), unsure = [...rest.take, ...rest.unsure], no = rest.no;
     if (!stopped && !error) { bar(1); new Audio('done.ogg').play().catch(() => {}); } // a search can take minutes, so it rings when it is done
-    fits.forEach(c => mark(c, 'ok', 'Fits')); unsure.forEach(c => mark(c, 'warn', 'Not sure'));
+    fits.forEach(c => c.edge.faint ? mark(c, 'warn', 'Follows on') : mark(c, 'ok', 'Fits')); unsure.forEach(c => mark(c, 'warn', 'Not sure'));
     no.forEach(c => mark(c, 'no', c.skipped ? 'Not needed' : c.edge ? 'Does not fit' : 'Not checked'));
     if (fits.length && !stopped) {
       tell(fits.length === 1 ? 'Match found!' : `${fits.length} matches found!`); d.classList.add('done');
@@ -218,10 +283,11 @@ const Finder = (() => {
       n.lane = all.filter(x => x.c.role === c.role).length > 1 ? c.role : undefined;
       Object.assign(n, spots[i], { nudge: 0 });
       const other = c === ref ? list[0] : ref, how = (c === ref ? list[0] : c).edge;
-      n.sync = n === main.n ? { state: 'ref' } : how?.ok && !how.faint ? { state: 'ok', text: `Synced to ${other.name} by ${how.how}.${n.rate === 1 ? '' : ` Its clock is ${(Math.abs(n.rate - 1) * 100).toFixed(2)}% off; corrected.`}` } : { state: 'warn', text: 'Best guess used. Please check it in the preview.' };
+      n.sync = n === main.n ? { state: 'ref' } : how?.ok && !how.faint ? { state: 'ok', text: `Synced to ${c.to || other.name} by ${how.how}.${n.rate === 1 ? '' : ` Its clock is ${(Math.abs(n.rate - 1) * 100).toFixed(2)}% off; corrected.`}` } : { state: 'warn', text: 'Best guess used. Please check it in the preview.' };
     });
     reorder(); clips.forEach(c => c.main = c === main.n); sections = joint = scenePick = null; even = list.every(c => c.edge?.ok); arrange(); MyLayouts.first(); T = 0; Panes.open('media');
-    d.close(); say(even ? 'Matching clips found and synced. Check the preview.' : 'Best guess used. Please check it in the preview.', !even);
+    const sure = even && !list.some(c => c.edge.faint);
+    d.close(); say(sure ? 'Matching clips found and synced. Check the preview.' : 'Best guess used. Please check it in the preview.', !sure);
     added(false);
   }
   /** Many files dropped on the editor belong into the match window. */

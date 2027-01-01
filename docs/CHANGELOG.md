@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.13
+
+- Match clips also finds goggle recordings that were split into several files. Parts placed only by their file number are marked "Follows on"; please check them.
+- Cleanup on Windows is faster. Each PC tests once per model which way is the fastest, and again every week. On a Radeon RX 7600 XT, Lux and Miko take about a quarter less time and Soren about 9% less.
+- Cleanup in the browser: in some browsers the graphics chip failed and the much slower processor did the work. Now the graphics chip is used there, too.
+- The model selection shows quality, PC usage and time of each model.
+
 ## 2.4.12
 
 - The desktop app looks for updates right at the start, so the answer is there as soon as the window is.

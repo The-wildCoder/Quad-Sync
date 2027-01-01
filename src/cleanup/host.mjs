@@ -1,31 +1,25 @@
 // Runs the cleanup network in its own process (see cleanup-main.js). One part of a video or one picture at a time.
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import fs from 'node:fs';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
-import ort from 'onnxruntime-node';
+import { Worker } from 'node:worker_threads';
 import { around, soren } from './soren.mjs';
-import { fit } from './graph.mjs';
+import { network, run } from './net.mjs';
 
 const { FFMPEG_PATH: FF, FFPROBE_PATH: FP } = process.env, H = 480;
 const REACH = 4; // the pictures the network looks at, counted from the current one
 const QUALITY = { nvenc: ['-preset', 'p5', '-rc', 'vbr', '-cq', '19', '-b:v', '0'], qsv: ['-global_quality', '19'], amf: ['-rc', 'cqp', '-qp_i', '19', '-qp_p', '19'], videotoolbox: ['-q:v', '65'], libx264: ['-preset', 'veryfast', '-crf', '17'] };
 
-const FILES = { lux: ['model.onnx'], miko: ['specks.onnx'], soren: ['soren.onnx', 'repair.onnx'] };
-let sessions = [], ready = '';
-/** way, on Macs: 'webgpu' (Metal), 'program' (the newer format of Core ML) or 'coreml'; 'cpu' shows how it has to look. */
-async function network(w, model, way) {
-  const key = `${model} ${w} ${way}`;
-  if (ready === key) return sessions;
-  const open = async (file, ep, at = fileURLToPath(new URL(file, import.meta.url))) => ort.InferenceSession.create(ep === 'webgpu' || ep.name ? fit(fs.readFileSync(at)) : at, { executionProviders: [ep], freeDimensionOverrides: { h: H, w }, logSeverityLevel: 3,
-    ...((ep === 'webgpu' || ep.name) && file.startsWith('soren') && { externalData: ['soren-1.0-a.bin', 'soren-1.0-b.bin'].map(path => ({ path, data: fs.readFileSync(new URL(path, import.meta.url)) })) }) }); // a changed graph has no place on the disk to find its weights from
-  const usual = { win32: 'dml', darwin: 'coreml' }[process.platform], gpu = way === 'webgpu' || way === 'cpu' ? way : way === 'program' ? { name: 'coreml', coreMlFlags: 0x10 } : usual;
-  // Without a usable graphics card it is slow, but it works. Soren then looks at each picture once instead of four times.
-  const slow = file => open(file.replace('soren.', 'soren-fast.'), 'cpu');
-  ready = ''; for (const s of sessions.splice(0)) await s.release();
-  for (const file of FILES[model]) sessions.push(await (gpu ? open(file, gpu).catch(e => { if (gpu === usual) throw e; console.warn(e.message); return open(file, usual); }).catch(() => slow(file)) : slow(file)));
-  ready = key; return sessions;
+// Where the networks run: in a thread of their own on Windows, right here on the others.
+let nets;
+function engine() {
+  if (process.platform !== 'win32') return { open: async (...a) => (await network(...a)).length, run };
+  const w = new Worker(new URL('net.mjs', import.meta.url)), open = new Map(); let id = 0;
+  const fail = e => { nets = null; for (const { no } of open.values()) no(e); open.clear(); };
+  w.on('message', m => { const { ok, no } = open.get(m.id); open.delete(m.id); m.error ? no(new Error(m.error)) : ok(m.value); });
+  w.on('error', fail); w.on('exit', () => fail(new Error('The cleanup stopped unexpectedly. Please try again.')));
+  const ask = (m, give = []) => new Promise((ok, no) => { open.set(++id, { ok, no }); w.postMessage({ id, ...m }, give); });
+  return { open: (...a) => ask({ open: a }), run: (k, input) => ask({ k, input }, Object.values(input).map(([d]) => d.buffer)) };
 }
 function look(video) {
   const v = JSON.parse(execFileSync(FP, ['-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', video], { windowsHide: true })).streams[0], [n, d] = v.avg_frame_rate.split('/').map(Number);
@@ -43,19 +37,19 @@ async function* pictures(video, i, first, count) {
 }
 /** Clean pictures number from … from + count - 1. Pictures around that range help, but are not answered. */
 async function* clean(video, i, from, count, model, way) {
-  const [net, repair] = await network(i.W, model, way), size = i.W * H * 3, first = Math.max(0, from - REACH), source = pictures(video, i, first, from - first + count + REACH), have = new Map(), work = [];
-  const ask = async (net, input) => { const { clean: out } = await net.run(input), data = out.data; out.dispose?.(); return data; }, bytes = (d, n) => new ort.Tensor('uint8', d, [n, H, i.W, 3]);
-  const one = input => ask(net, { frames: bytes(input, 7) });
-  const two = repair && soren(i.W, H, one, ({ was, now, dead }) => ask(repair, { was: bytes(was, 5), now: bytes(now, 5), dead: new ort.Tensor('uint8', dead, [5]) }));
-  const run = async (before, next) => { await before; return next(); };
-  let end = first, over = false, last = null; // the next picture is always waiting, so the graphics card has no pause
+  const net = nets ||= engine(), repair = await net.open(i.W, model, way) > 1, size = i.W * H * 3, first = Math.max(0, from - REACH), source = pictures(video, i, first, from - first + count + REACH), have = new Map(), work = [];
+  const bytes = (d, n) => [d, [n, H, i.W, 3]], one = input => net.run(0, { frames: bytes(input, 7) });
+  const two = repair && soren(i.W, H, one, ({ was, now, dead }) => net.run(1, { was: bytes(was, 5), now: bytes(now, 5), dead: [dead, [5]] }));
+  const wait = async (before, next) => { await before; return next(); };
+  let end = first, over = false, last = null; // the next pictures are always waiting, so the graphics card has no pause
   try {
     for (let k = from; k < from + count; k++) {
       while (!over && end <= k + REACH) { const f = await source.next(); if (f.done) over = true; else have.set(end++, f.value); }
       if (k >= end) break;
       const input = two ? new Map(have) : around(k, have, first, end, size), stop = end;
       have.delete(k - REACH);
-      work.push(last = run(last, () => two ? two(k, input, first, stop) : one(input))); last.catch(() => {});
+      const next = () => two ? two(k, input, first, stop) : one(input);
+      work.push(last = process.platform === 'win32' ? next() : wait(last, next)); last.catch(() => {}); // on Windows the thread of the networks keeps the order
       if (work.length > 2) yield await work.shift();
     }
     while (work.length) yield await work.shift();
@@ -68,7 +62,7 @@ async function whole({ video, from, to, out, encoder, model, way, part, parts },
   const p = spawn(FF, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${i.W * 2}x${H * 2}`, '-r', String(i.fps), '-i', '-', '-an',
     '-vf', `scale=${Math.round(i.w * H * 2 / i.h / 2) * 2}:${H * 2}:out_color_matrix=${colour}:out_range=tv,setsar=1,format=yuv420p`, ...(i.space ? ['-colorspace', i.space] : []),
     '-c:v', encoder, ...QUALITY[encoder.replace('h264_', '')], '-g', '30', '-bf', '0', '-f', 'h264', out], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
-  let log = '', n = 0; p.stderr.on('data', d => log = (log + d).slice(-600)); p.stdin.on('error', () => {});
+  let log = '', n = 0, told = 0; p.stderr.on('data', d => log = (log + d).slice(-600)); p.stdin.on('error', () => {});
   const closed = once(p, 'close');
   // Soren also uses its own last results. A later part begins a few pictures earlier, so no seam shows where two parts meet.
   const early = model === 'soren' && part ? Math.min(5, start) : 0; let skip = early;
@@ -76,7 +70,7 @@ async function whole({ video, from, to, out, encoder, model, way, part, parts },
     if (skip && skip--) continue;
     if (p.exitCode !== null) break;
     if (!p.stdin.write(f)) await Promise.race([once(p.stdin, 'drain'), closed]);
-    if (++n % 5 === 0) tell({ value: n / count });
+    if (++n && performance.now() - told > 200) { told = performance.now(); tell({ value: n / count }); }
   }
   p.stdin.end();
   const [code] = await closed;

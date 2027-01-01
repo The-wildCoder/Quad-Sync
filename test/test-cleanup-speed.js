@@ -1,5 +1,5 @@
 // The cleanup finds the fastest way to compute by itself, and says beforehand how long it will take.
-const assert = require('assert'), { fastest, stopwatch } = require('../src/cleanup-speed');
+const assert = require('assert'), { fastest, stopwatch, watchdog } = require('../src/cleanup-speed');
 const run = async (speeds, { most = 3, odd = [], memory = {} } = {}) => {
   const asked = [], o = { ways: ['a', 'b', 'c'], most, save() {}, alike: async way => !odd.includes(way), measure: async (way, n) => { asked.push(`${way} ${n}`); const s = speeds[`${way} ${n}`]; if (s instanceof Error) throw s; return s ?? 9; } };
   try { await fastest(memory, o); } catch (e) { memory.error = e.message; } return { ...memory, asked };
@@ -15,5 +15,15 @@ const run = async (speeds, { most = 3, odd = [], memory = {} } = {}) => {
   delete memory.error; r = await run({ 'b 1': .5, 'c 1': 2 }, { memory, most: 1 }); assert.deepStrictEqual([r.way, r.asked], ['b', ['b 1', 'c 1']]); // goes on where it was cancelled
   let t = 0; const w = stopwatch(() => t); w.see([0, 0]); for (let i = 1; i <= 10; i++) { t = 5 + i; w.see([i / 10, i / 10]); } // 5 s to load, then 100 pictures in 10 s
   const { start, each } = w.end(100); assert(Math.abs(start - 5) < 1e-9 && Math.abs(each - .1) < 1e-9, `${start} ${each}`);
+  { // a part that stays silent while the others get on is noticed; all of them being slow, or finished ones, are not
+    let t = 0; const d = watchdog(3, 20, () => t); t = 15; d.seen(0); d.seen(1); assert(!d.stuck()); t = 21; assert(d.stuck()); d.seen(2, true); assert(!d.stuck()); t = 50; d.seen(0, true); assert(d.stuck()); d.seen(1, true); t = 99; assert(!d.stuck());
+    t = 0; const slow = watchdog(2, 20, () => t); t = 60; assert(!slow.stuck()); const one = watchdog(1, 20, () => t); t = 200; assert(!one.stuck());
+  }
+  { // the picture size gets into the network, and nothing else changes
+    const { sized } = await import('../src/cleanup/graph.mjs'), ort = require('onnxruntime-node'), fs = require('fs'), dir = require('path').join(__dirname, '../src/cleanup'), W = 64;
+    const file = fs.readFileSync(dir + '/repair.onnx'), five = () => new ort.Tensor('uint8', Uint8Array.from({ length: 5 * W * W * 3 }, (_, i) => i * 7 % 251), [5, W, W, 3]), input = () => ({ was: five(), now: five(), dead: new ort.Tensor('uint8', new Uint8Array(5), [5]) });
+    const run = async f => (await (await ort.InferenceSession.create(f)).run(input())).clean.data; assert.deepStrictEqual(await run(sized(file, { h: W, w: W })), await run(file));
+    await assert.rejects(run(sized(file, { h: W, w: 80 })), 'the size is fixed');
+  }
   console.log('cleanup speed ok');
 })().catch(e => { console.error(e); process.exit(1); });

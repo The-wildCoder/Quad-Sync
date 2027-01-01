@@ -28,4 +28,12 @@ function stopwatch(now = () => performance.now() / 1e3) {
     }
   };
 }
-module.exports = { fastest, stopwatch };
+/**
+ * Several parts at once can overstrain a graphics card so much that it never answers one of them. seen(k, done) tells that part k got on; stuck()
+ * is true once a part has been silent for limit seconds while another one got on.
+ */
+function watchdog(parts, limit = 20, now = () => performance.now() / 1e3) {
+  const last = Array(parts).fill(now()), over = Array(parts).fill(false);
+  return { seen(k, done = false) { last[k] = now(); over[k] = done; }, stuck: () => last.some((t, k) => !over[k] && now() - t > limit && last.some((o, j) => j !== k && o > t)) };
+}
+module.exports = { fastest, stopwatch, watchdog };

@@ -50,12 +50,26 @@ export const weights = matrix => /2020/.test(matrix) ? [.2627, .0593] : matrix =
 export async function rgb(f, w, h, matrix) {
   const p = await planes(f), out = new Uint8ClampedArray(w * h * 3);
   if (p.r) { [p.r, p.g, p.b].forEach((c, k) => { const v = scale(c, w, h); for (let i = 0; i < v.length; i++) out[i * 3 + k] = v[i]; }); return new Uint8Array(out.buffer); }
+  if (p.y.w === w && p.y.h === h && p.u.w * 2 === w && p.u.h * 2 === h) return plain(p, out, w, h, matrix);
   // Where colours are stored coarser, FFmpeg gives two neighbours the same one, and rounds down after scaling and while converting.
   const coarse = p.u.w < p.y.w, same = p.y.w === w && p.y.h === h, down = c => { if (coarse && !same) for (let i = 0; i < c.length; i++) c[i] = Math.floor(c[i]); return c; };
   const colour = c => !coarse ? scale(c, w, h) : nearest(same ? c : { data: down(scale(c, w / 2, h)), at: 0, stride: w / 2, step: 1, w: w / 2, h }, w, h);
   const Y = down(scale(p.y, w, h)), U = colour(p.u), V = colour(p.v), [lr, lg, lb] = !coarse ? [0, 0, 0] : same ? [1, 1.5, 1] : matrix === 'bt709' ? [2.3, 1.8, 2.1] : [1.9, 1.2, 1.5];
   const [kr, kb] = weights(matrix), kg = 1 - kr - kb, low = p.full ? 0 : 16, a = p.full ? 1 : 255 / 219, c = p.full ? 1 : 255 / 224, rv = 2 * (1 - kr) * c, bu = 2 * (1 - kb) * c, gv = rv * kr / kg, gu = bu * kb / kg;
   for (let i = 0, o = 0; i < Y.length; i++, o += 3) { const y = (Y[i] - low) * a, u = U[i] - 128, v = V[i] - 128; out[o] = y + rv * v - lr; out[o + 1] = y - gu * u - gv * v - lg; out[o + 2] = y + bu * u - lb; }
+  return new Uint8Array(out.buffer);
+}
+/** rgb() for the recorders' own case, colours halved both ways and nothing to scale, without the steps in between: 2 x 2 pixels share the colour. */
+function plain({ y: Y, u: U, v: V, full }, out, w, h, matrix) {
+  const [kr, kb] = weights(matrix), kg = 1 - kr - kb, low = full ? 0 : 16, a = full ? 1 : 255 / 219, c = full ? 1 : 255 / 224, rv = 2 * (1 - kr) * c, bu = 2 * (1 - kb) * c, gv = rv * kr / kg, gu = bu * kb / kg;
+  const data = Y.data;
+  for (let row = 0; row < h; row++) {
+    let o = row * w * 3, q = Y.at + row * Y.stride, iu = U.at + (row >> 1) * U.stride, iv = V.at + (row >> 1) * V.stride;
+    for (let x = 0; x < w; x += 2, iu += U.step, iv += V.step) {
+      const u = U.data[iu] - 128, v = V.data[iv] - 128, r = rv * v, g1 = gu * u, g2 = gv * v, b = bu * u;
+      for (let k = 0; k < 2; k++, q++, o += 3) { const y = (data[q] - low) * a; out[o] = y + r - 1; out[o + 1] = y - g1 - g2 - 1.5; out[o + 2] = y + b - 1; }
+    }
+  }
   return new Uint8Array(out.buffer);
 }
 /** Grey bytes, w x h. */
