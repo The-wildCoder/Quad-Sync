@@ -186,7 +186,7 @@ addEventListener('pointerdown', () => held = true, true);
 addEventListener('pointerup', () => held = false, true);
 /* A double click or double tap on a slider or its name brings back the usual value. */
 {
-  const USUAL = { ...COLOR, ...PICTURE, ...SOUND, fi: 0, fo: 0, nudge: 0, shift: 0, in: 0, scale: 100, opacity: 100, x: 0, y: 0, rot: 0, 'text.stroke': 0, 'in.dur': .5, 'out.dur': .5, 'in.delay': 0, 'out.delay': 0, 'sticks.angle': Sticks.PLAIN.angle, 'sticks.travel': Sticks.PLAIN.travel, 'sticks.trail': Sticks.PLAIN.trail, 'sticks.tail': Sticks.PLAIN.tail };
+  const USUAL = { lens: 0, ...COLOR, ...PICTURE, ...SOUND, fi: 0, fo: 0, nudge: 0, shift: 0, in: 0, scale: 100, opacity: 100, x: 0, y: 0, rot: 0, 'text.stroke': 0, 'in.dur': .5, 'out.dur': .5, 'in.delay': 0, 'out.delay': 0, 'sticks.angle': Sticks.PLAIN.angle, 'sticks.travel': Sticks.PLAIN.travel, 'sticks.trail': Sticks.PLAIN.trail, 'sticks.tail': Sticks.PLAIN.tail };
   /** The usual value of a slider, or undefined for one that has none, such as the playhead or the place found by the sync. */
   const usual = i => {
     const d = i.dataset, logo = !!i.closest('#spPanel');

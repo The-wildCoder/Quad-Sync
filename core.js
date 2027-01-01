@@ -172,6 +172,13 @@ function gradeFilter(c) {
 }
 
 // Picture: borders cut away (percent of each side), blur and sharpness (0 to 100). Sound: tone (dB), side (-100 to 100), evened loudness.
+const lensFilter = c => { const o = lensOf(c); return o ? `lenscorrection=k1=${o.k1.toFixed(6)}:k2=${o.k2.toFixed(6)}:i=bilinear,` : ''; };
+/** The lens as FFmpeg's lenscorrection wants it. A wide lens draws the angle from the middle, a straight picture needs its tangent; both agree in the middle. */
+function lensOf(c) {
+  if (!(c.lens > 0)) return null;
+  const a = c.lens / 100 * 1.5, off = r => Math.atan(a * r) / (a * r) - 1, k2 = (off(.5) - off(1) / 4) / (1 / 16 - 1 / 4); // exact half way and in the corners
+  return { k1: off(1) - k2, k2 };
+}
 const PICTURE = { cropL: 0, cropR: 0, cropT: 0, cropB: 0, blur: 0, sharp: 0 }, SOUND = { eqL: 0, eqM: 0, eqH: 0, pan: 0 };
 const cropped = c => [c.cropL, c.cropT, c.cropR, c.cropB].some(v => v > 0);
 /** Strength of the blur as a share of the height of the finished picture, and of the sharpening as FFmpeg counts it. */
@@ -297,7 +304,7 @@ function exportArgs(clips, o) {
         x = `${X}+(${Edit.expression(c, 'x', when)})*${W}+(${w}-overlay_w)/2`; y = `${Y}+(${Edit.expression(c, 'y', when)})*${H}+(${h}-overlay_h)/2`;
       }
       // Frames keep their own time: moving the first one to the cut would shift the picture by up to a frame.
-      const film = `[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${fps}:start_time=${s},${gradeFilter(c)}${clip}`, seen = `enable='between(t,${s},${e})`;
+      const film = `[${at}:v]trim=${from}:${to},setpts=(PTS-${from}/TB)*${rate(c)}+${s}/TB,fps=${fps}:start_time=${s},${gradeFilter(c)}${lensFilter(c)}${clip}`, seen = `enable='between(t,${s},${e})`;
       if (!c.hide && c.behind) { // read once, used twice
         const [bw, bh] = BACK.size(o.tall);
         f.push(`${film}split[${id}f][${id}g]`, `[${id}g]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},setsar=1,format=yuv444p,gblur=sigma=${BACK.blur}:steps=6,scale=${W}:${H},format=yuv420p${dim(`${id}b`)}[${id}b]`,
@@ -381,4 +388,4 @@ function exportArgs(clips, o) {
   args.push(o.out);
   return { args, dur };
 }
-if (typeof module !== 'undefined') module.exports = { COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, hush, audible, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range, cleanParts, withClean, uncleaned };
+if (typeof module !== 'undefined') module.exports = { lensOf, COLOR, curve, autoGrade, SPOTS, clearest, PICTURE, SOUND, panOf, hush, audible, silent, MINE, LAYOUTS, BACK, layout, track, grade, pieces, exportArgs, span, toTime, toLocal, trimToCommon, range, cleanParts, withClean, uncleaned };

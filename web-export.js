@@ -256,7 +256,18 @@ const WebExport = (() => {
       // The whole picture without borders: the blurred one behind it is made of the same.
       if (c.behind) { const k = Math[c.fit === 'cover' ? 'max' : 'min'](w / width, h / height); Object.assign(options, { width: even(width * k), height: even(height * k), fit: 'fill' }); l.whole = [options.width, options.height]; }
     }
+    // The lens is straightened in the whole picture, so cutting and fitting come after it.
+    if (lensOf(c)) {
+      const t = await (await WebMedia.inputOf(blob)).getPrimaryVideoTrack(), W = t.displayWidth, H = t.displayHeight, q = Math.min(1, 2048 / Math.max(W, H)), { left, top, width, height } = options.crop || { left: 0, top: 0, width: W, height: H };
+      l.bent = { to: canvas(options.width, options.height), from: [left / W, top / H, width / W, height / H], fit: options.fit }; return [blob, { width: even(W * q), height: even(H * q), fit: 'fill', alpha: false }];
+    }
     return [blob, options];
+  }
+  /** Straightens the lens and then does what the decoder does otherwise: cuts the picture and fits it into its size. */
+  function unbent(image, { c, bent: { to, from, fit } }) {
+    const v = Lens.straight(image, c, image.width, image.height), [x, y, w, h] = from.map((f, i) => f * (i % 2 ? image.height : image.width)), g = to.getContext('2d'), kx = to.width / w, ky = to.height / h;
+    const k = fit === 'cover' ? Math.max(kx, ky) : Math.min(kx, ky), dw = fit === 'fill' ? to.width : w * k, dh = fit === 'fill' ? to.height : h * k;
+    g.fillStyle = '#000'; g.fillRect(0, 0, to.width, to.height); g.drawImage(v, x, y, w, h, (to.width - dw) / 2, (to.height - dh) / 2, dw, dh); return to;
   }
 
   /** Draws the finished video frame by frame and hands every one to each(canvas, number). */
@@ -281,7 +292,7 @@ const WebExport = (() => {
         if (k < l.from || k >= l.to) { if (k >= l.to && l.frames) { l.frames.return(); l.frames = null; } continue; }
         const { c, w, h } = l;
         if (!l.frames) { const [blob, options] = await open(l); l.frames = pictures(blob, l.shots.slice(k - l.from), options, l.rev); }
-        const image = (await l.frames.next()).value;
+        const raw = (await l.frames.next()).value, image = raw && l.bent ? unbent(raw, l) : raw;
         // A cutaway shows for a few seconds out of every twelve.
         const first = 8 - (c.z - 1) * 4 % 8, at = k / fps % 12;
         if (!image || c.cut && !(at >= first && at <= first + 3.9)) continue;

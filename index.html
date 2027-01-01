@@ -20,7 +20,7 @@ input[type=number]{width:72px}input[type=range]{width:100%;accent-color:var(--ho
 main{display:grid;place-items:center;container-type:size;min-height:0;min-width:0}
 #stage{position:relative;width:min(96cqw,170cqh);aspect-ratio:16/9;background:#000;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 12px 32px #0007}
 #stage.tall{width:min(96cqw,54cqh);aspect-ratio:9/16}
-.box{position:absolute;cursor:move}.box video{width:100%;height:100%;pointer-events:none}
+.box{position:absolute;cursor:move}.box :is(video,.lensed){width:100%;height:100%;pointer-events:none}.box .lensed{position:absolute;inset:0}.box .lensed[hidden]{display:none}.lenses{grid-template-columns:1fr 1fr}.lenses [aria-pressed=true]{border-color:var(--hot)}
 #backdrop{position:absolute;inset:0;overflow:hidden;pointer-events:none}#backdrop canvas{position:absolute}
 .box:hover{outline:2px solid var(--hot)}.grip{position:absolute;right:0;bottom:0;width:14px;height:14px;background:var(--hot);cursor:nwse-resize;opacity:0;transition:opacity var(--fast) var(--hover-ease)}.box:hover .grip{opacity:1}
 aside{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-left:1px solid var(--line)}
@@ -235,14 +235,14 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 #view.near{overflow:hidden;touch-action:none}#view.hand #stage *{cursor:grab}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=cc6dd4dd"></script>
+<script src="settings.js?v=044a76fc"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button><button class="update" hidden></button>
 <button id="auto">Sync videos</button>
 <i class="gap"></i><span id="projectName"></span><i class="gap"></i>
 <button id="projectMenu" aria-haspopup="menu">Project ▾</button><button id="settings">Settings</button><button id="exportOpen">Export</button>
 </header>
-<nav id="rail" aria-label="Tools"><button data-pane="media" aria-pressed="true"><i>▶</i>Media</button><button data-pane="layout" aria-pressed="false"><i>▦</i>Layout</button><button data-pane="transitions" aria-pressed="false"><i>⧓</i>Transitions</button><button data-pane="animate" aria-pressed="false"><i>◆</i>Animate</button><button data-pane="text" aria-pressed="false"><i>T</i>Text</button><button data-pane="cleanup" aria-pressed="false"><i>✦</i>Cleanup</button><button data-pane="sticks" aria-pressed="false"><i>✛</i>Sticks</button><button data-pane="music" aria-pressed="false"><i>♫</i>Music</button><button data-pane="logos" aria-pressed="false"><i>★</i>Logos</button><button data-pane="images" aria-pressed="false"><i>▧</i>Images</button></nav>
+<nav id="rail" aria-label="Tools"><button data-pane="media" aria-pressed="true"><i>▶</i>Media</button><button data-pane="layout" aria-pressed="false"><i>▦</i>Layout</button><button data-pane="transitions" aria-pressed="false"><i>⧓</i>Transitions</button><button data-pane="animate" aria-pressed="false"><i>◆</i>Animate</button><button data-pane="text" aria-pressed="false"><i>T</i>Text</button><button data-pane="cleanup" aria-pressed="false"><i>✦</i>Cleanup</button><button data-pane="lens" aria-pressed="false"><i>◎</i>Lens</button><button data-pane="sticks" aria-pressed="false"><i>✛</i>Sticks</button><button data-pane="music" aria-pressed="false"><i>♫</i>Music</button><button data-pane="logos" aria-pressed="false"><i>★</i>Logos</button><button data-pane="images" aria-pressed="false"><i>▧</i>Images</button></nav>
 <section id="pane" data-pane="media"></section>
 <main><div id="shape" role="group" aria-label="Video format"><button data-shape="tall" title="Portrait, for Reels, TikTok and Shorts"><i></i>9:16</button><button data-shape="wide" title="Landscape, for YouTube"><i></i>16:9</button></div><div id="view"><button id="large" title="Full screen (F)" aria-label="Full screen">⛶</button><div id="stage" class="tall"><div id="scene"></div><canvas id="past"></canvas><div id="empty"><h2>Drop your videos here</h2><button id="emptyAdd">Add videos</button><ol><li>1. Add action cam, handcam or DVR</li><li>2. Press Sync videos</li><li>3. Export</li></ol></div></div></div>
 <input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Playback position">
@@ -270,16 +270,16 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 <div id="muteNote" class="hint" role="alert" hidden><p>All your videos are muted, so the finished video has no sound.</p><button id="unmute">Turn the sound on</button></div>
 <p id="cleanNote" class="hint" role="alert" hidden>A part of this video is not cleaned yet.</p>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=cc6dd4dd"></script>
-<script src="web.js?v=cc6dd4dd"></script>
-<script src="web-media.js?v=cc6dd4dd"></script>
-<script src="web-export.js?v=cc6dd4dd"></script>
-<script src="edit.js?v=cc6dd4dd"></script>
-<script src="core.js?v=cc6dd4dd"></script>
-<script src="motion.js?v=cc6dd4dd"></script>
-<script src="sync.js?v=cc6dd4dd"></script>
-<script src="sponsor.js?v=cc6dd4dd"></script>
-<script src="sticks.js?v=cc6dd4dd"></script>
+<script src="mp4audio.js?v=044a76fc"></script>
+<script src="web.js?v=044a76fc"></script>
+<script src="web-media.js?v=044a76fc"></script>
+<script src="web-export.js?v=044a76fc"></script>
+<script src="edit.js?v=044a76fc"></script>
+<script src="core.js?v=044a76fc"></script>
+<script src="motion.js?v=044a76fc"></script>
+<script src="sync.js?v=044a76fc"></script>
+<script src="sponsor.js?v=044a76fc"></script>
+<script src="sticks.js?v=044a76fc"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -412,7 +412,7 @@ function mount(c) {
   c.el.innerHTML = '<video preload="auto"></video><div class="grip"></div>';
   const v = c.v = c.el.firstChild;
   // Sound plays from its own element, so it can be slid against the picture.
-  v.muted = true; for (const [k, v] of Object.entries({ ...COLOR, ...PICTURE, ...SOUND })) c[k] ??= v; c.a = new Audio(); c.shift = c.shift || 0;
+  v.muted = true; for (const [k, v] of Object.entries({ lens: 0, ...COLOR, ...PICTURE, ...SOUND })) c[k] ??= v; c.a = new Audio(); c.shift = c.shift || 0;
   c.uid ||= Math.random().toString(36).slice(2, 10); c.gain = ctx.createGain(); c.gain.connect(master); c.fx = soundTools(c.gain); c.ears = bothEars(ctx.createMediaElementSource(c.a), c.fx.input);
   if (!c.ear && c.audio) ipc.invoke('ear', c.path).then(e => c.ear = e).catch(() => {});
   applyGrade(c);
@@ -623,7 +623,7 @@ function tick(now) {
     // A changed fine offset seeks at once, even if it is smaller than the normal playback tolerance.
     const wide = back ? 0 : Math.max(1, pace); // faster pieces may stray further before a seek; backwards every picture is sought
     if (on && c.v.readyState && (c.reseek || astray(c.v, local, .01, wide)) && free && !c.v.seeking) { jump(c.v, local, back); c.reseek = false; }
-    follow(c.v, local, c); CleanUI.tick(c, local, shown, free);
+    follow(c.v, local, c); CleanUI.tick(c, local, shown, free); Lens.tick(c);
     if (playing && on && !back) { if (c.v.paused) c.v.play().catch(() => {}); } else if (!c.v.paused) c.v.pause();
     const a = c.a, t = local - c.shift, sound = c.audio && on && !back && t >= 0 && t < c.dur;
     const src = c.v.src;
@@ -841,22 +841,23 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=cc6dd4dd"></script>
-<script src="cleanup-ui.js?v=cc6dd4dd"></script>
-<script src="sponsor-ui.js?v=cc6dd4dd"></script>
-<script src="music.js?v=cc6dd4dd"></script>
-<script src="timeline.js?v=cc6dd4dd"></script>
-<script src="menu.js?v=cc6dd4dd"></script>
-<script src="finder.js?v=cc6dd4dd"></script>
-<script src="info.js?v=cc6dd4dd"></script>
-<script src="presets.js?v=cc6dd4dd"></script>
-<script src="magnify.js?v=cc6dd4dd"></script>
-<script src="layout-menu.js?v=cc6dd4dd"></script>
-<script src="layout-editor.js?v=cc6dd4dd"></script>
-<script src="editor.js?v=cc6dd4dd"></script>
-<script src="projects.js?v=cc6dd4dd"></script>
-<script src="folder-ui.js?v=cc6dd4dd"></script>
+<script src="sticks-ui.js?v=044a76fc"></script>
+<script src="cleanup-ui.js?v=044a76fc"></script>
+<script src="lens.js?v=044a76fc"></script>
+<script src="sponsor-ui.js?v=044a76fc"></script>
+<script src="music.js?v=044a76fc"></script>
+<script src="timeline.js?v=044a76fc"></script>
+<script src="menu.js?v=044a76fc"></script>
+<script src="finder.js?v=044a76fc"></script>
+<script src="info.js?v=044a76fc"></script>
+<script src="presets.js?v=044a76fc"></script>
+<script src="magnify.js?v=044a76fc"></script>
+<script src="layout-menu.js?v=044a76fc"></script>
+<script src="layout-editor.js?v=044a76fc"></script>
+<script src="editor.js?v=044a76fc"></script>
+<script src="projects.js?v=044a76fc"></script>
+<script src="folder-ui.js?v=044a76fc"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=cc6dd4dd"></script>
+<script src="i18n.js?v=044a76fc"></script>

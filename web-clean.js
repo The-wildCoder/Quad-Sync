@@ -1,7 +1,7 @@
 // Web and Android: the cleanup and the stick overlay, the jobs of cleanup-main.js and flight-main.js. Loaded when first needed.
 // The page decodes and encodes; the network (web-clean-worker.js) and the analysis (flight/host.js) run in workers beside it.
 const WebClean = (() => {
-  const H = 480, REACH = 4, AHEAD = 3;
+  const H = 480, REACH = 4, PIECE = 20, AHEAD = 3;
   const dropped = new Set(), active = new Map(); let idle = 0;
   const gone = () => new Error('Cancelled.');
   /** One after the other. fn gets the job; job.stop is called when it is cancelled. */
@@ -97,28 +97,44 @@ const WebClean = (() => {
     if (end <= start) throw new Error('This video cannot be read.');
     if (await Web.load(path).then(() => true, () => false)) return made;
     const M = await WebMedia.bunny(), w = Math.round(i.w * H * 2 / i.h / 2) * 2, h = H * 2, kind = await format(w, h, i.fps);
-    for (let tries = 0; ; tries++) {
+    // Piece by piece, each stored at once: after a fault or a closed page the work goes on where it was, and a long video does not fill the memory.
+    const step = Math.max(1, Math.round(PIECE * i.fps)), pieces = [];
+    for (let a = start; a < end; a += step) pieces.push([a, end - a < step * 1.5 ? end : a + step]), a = pieces.at(-1)[1] - step;
+    const name = ([a, b]) => `part/${a}-${b}/${path}`, save = (parts, to) => Web.register(new File(parts, `clean.${kind.type}`, { type: `video/${kind.type}` }), to);
+    const tell = n => Web.handlers['cleanup-progress']?.(null, id, n / (end - start));
+    for (const piece of pieces) if (!await Web.load(name(piece)).then(() => true, () => false)) { save(await make(...piece), name(piece)); await Web.stow(name(piece)); } else tell(piece[1] - start);
+    if (pieces.length === 1) save([(await Web.load(name(pieces[0]))).file], path);
+    else {
+      const file = WebMedia.collect(), out = new M.Output({ format: kind.format, target: new M.StreamTarget(file.stream, { chunked: true }) }), video = new M.EncodedVideoPacketSource(kind.video.codec); out.addVideoTrack(video); await out.start();
+      for (const piece of pieces) {
+        const track = await (await WebMedia.inputOf((await Web.load(name(piece))).file)).getPrimaryVideoTrack(), decoderConfig = await track.getDecoderConfig(), late = (piece[0] - start) / i.fps;
+        for await (const x of new M.EncodedPacketSink(track).packets()) await video.add(x.clone({ timestamp: x.timestamp + late }), { decoderConfig });
+      }
+      await out.finalize(); save(file.parts, path);
+    }
+    Web.keep(path); await Web.kept(); for (const piece of pieces) Web.drop(name(piece));
+    return made;
+    /** The clean pictures a … b - 1 as the parts of a file. */
+    async function make(a, b) { for (let tries = 0; ; tries++) {
       const sleeps = Web.sleeps(), file = WebMedia.collect(), out = new M.Output({ format: kind.format, target: new M.StreamTarget(file.stream, { chunked: true }) }), video = new M.VideoSampleSource({ ...kind.video, keyFrameInterval: 1 });
       out.addVideoTrack(video);
       try {
         await out.start(); let n = 0;
-        for await (const { data, space } of clean(job, i, start, end, model, { w, matrix: i.matrix })) {
+        for await (const { data, space } of clean(job, i, a, b, model, { w, matrix: i.matrix })) {
           // The colours carry the same label as in the original, so the player shows both alike.
           const colorSpace = { primaries: 'bt709', transfer: 'bt709', matrix: i.matrix, ...space, fullRange: false };
           const s = new M.VideoSample(data, { format: 'I420', codedWidth: w, codedHeight: h, timestamp: n / i.fps, duration: 1 / i.fps, colorSpace });
           try { await Web.alive(video.add(s)); } finally { s.close(); }
-          if (++n % 5 === 0) Web.handlers['cleanup-progress']?.(null, id, n / (end - start));
+          if (++n % 5 === 0) tell(a - start + n);
         }
         await Web.alive(out.finalize());
-        Web.register(new File(file.parts, `clean.${kind.type}`, { type: `video/${kind.type}` }), path); Web.keep(path);
-        return made;
+        return file.parts;
       } catch (e) {
         await out.cancel().catch(() => {});
-        // shortcut: when the system takes the encoder away in the background, the video starts again from its beginning; join pieces if that happens often.
         if (job.off || sleeps === Web.sleeps() && !document.hidden || tries > 1) throw e;
         await Web.visible();
       }
-    }
+    } }
   });
   /** Seconds the cleanup of from … to will take. The first time, a few pictures are cleaned to find out. */
   async function time(id, p, from, to, model) {
