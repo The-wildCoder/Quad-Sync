@@ -59,5 +59,5 @@ export async function analyze(file, { boxes = {} } = {}, progress = () => {}) {
       coverage: osd[k].filter(x => x.value !== null).length / osd[k].length, match: fields[k].score,
     };
   }
-  return { meta, duration: Math.max(meta.duration, last), osd, fields: info, motion: cleanMotion(motion) };
+  return { meta, duration: Math.max(meta.duration, last), osd, fields: info, motion: cleanMotion(motion, pool.out.map(o => o.rough)) };
 }

@@ -1,5 +1,5 @@
 // Bildbewegung zwischen Nachbarbildern: Drehung, Verschiebung, Zoom. Daraus grobe Drehraten.
-const H = 36, VFOV = 95; // angenommener vertikaler Bildwinkel in Grad
+const H = 36, BANDS = 24, JUMP = 600, VFOV = 95; // angenommener vertikaler Bildwinkel in Grad
 
 /** Aktiver Bildbereich ohne schwarze Balken, aus zeitlicher Schwankung der Stichprobe. */
 export function activeRect(samples, w, h) {
@@ -97,17 +97,53 @@ export function createMotion(rect, w) {
       shift: (Math.hypot(best.dx, best.dy) + Math.abs(best.th) * H / 3) / H, conf: Math.min(1, Math.max(0, (best.v - .35) / .4)),
     };
   };
+  /** Wie stark sich Nachbarzeilen unterscheiden, für 24 Streifen von oben nach unten. Bei Funkstörung sind Zeilen verschoben oder verrauscht. */
+  const rough = img => Array.from({ length: BANDS }, (_, b) => {
+    const at = k => Math.floor(rect.y0 + k * (rect.y1 - rect.y0) / BANDS);
+    let d = 0, c = 0;
+    for (let y = at(b); y < at(b + 1) - 1; y += 2) for (let x = rect.x0; x < rect.x1; x += 4) { d += Math.abs(img[y * w + x] - img[(y + 1) * w + x]); c++; }
+    return c ? d / c : 0;
+  });
   let prev = null, prevT = 0;
   const track = (img, t) => { const cur = shrink(img), r = match(prev, cur, t, t - prevT); prev = cur; prevT = t; return r; };
-  return Object.assign(track, { shrink, match });
+  return Object.assign(track, { shrink, match, rough });
+}
+
+const middle = a => a.sort((x, y) => x - y)[a.length >> 1];
+/** Gestörte Bilder: in mindestens zwei Streifen sind die Zeilen viel unruhiger als sonst in den 3 s ringsum. */
+export function torn(rough, step) {
+  const far = Math.max(1, Math.round(1.5 / step)), skip = Math.max(1, Math.round(.1 / step));
+  return rough.map((r, i) => {
+    const near = []; for (let k = Math.max(0, i - far); k <= Math.min(rough.length - 1, i + far); k += skip) near.push(rough[k]);
+    return r.filter((v, b) => v > middle(near.map(x => x[b])) * 2 + 5).length >= 2;
+  });
+}
+/** Lässt die Bewegung aus gestörten Bildern weg. Dort steht der Durchschnitt der guten Bilder davor, der in den der guten danach übergeht. */
+function bridge(m, rough, step) {
+  const bad = torn(rough, step), out = m.map(s => ({ ...s })), apart = (a, b) => Math.hypot(a.roll - b.roll, a.pitch - b.pitch, a.yaw - b.yaw);
+  // Ein Sprung, den kein Nachbarbild mitmacht, ist keine Bewegung: auch schnelle Rollen dauern mehrere Bilder.
+  const jump = i => [m[i - 1], m[i + 1]].every(x => !x || apart(m[i], x) > JUMP), good = m.map((s, i) => !bad[i] && !bad[i - 1] && s.conf > .25 && !jump(i));
+  for (let i = 0; i < m.length; i++) if (!good[i]) {
+    let j = i; while (j < m.length && !good[j]) j++;
+    const around = d => { const a = []; for (let k = d < 0 ? i - 1 : j; good[k] && a.length < 5; k += d) a.push(m[k]); return a; };
+    const before = around(-1), after = around(1), mean = (a, k) => { const v = a.map(x => x[k]).sort((x, y) => x - y), c = v.length >> 2, u = v.slice(c, v.length - c); return u.reduce((s, x) => s + x, 0) / u.length; }; // ohne die Ausreißer
+    for (let q = i; q < j; q++) for (const k of ['roll', 'pitch', 'yaw', 'zoom', 'shift']) {
+      const a = mean(before.length ? before : after, k), b = mean(after.length ? after : before, k);
+      out[q][k] = (a + (b - a) * (q - i + 1) / (j - i + 1)) || 0;
+    }
+    for (let q = i; q < j; q++) out[q].conf = Math.max(out[q].conf, .3); // überbrückt, also brauchbar, aber kein Beleg für Stillstand
+    i = j;
+  }
+  return out;
 }
 
 /**
  * Median über rund 0,2 s: Einzelspitzen aus Bildfehlern oder Schnitten verschwinden, echte Rollen und Flips
  * dauern länger. Unsichere Bilder werden nicht als Bewegung gewertet.
  */
-export function cleanMotion(m) {
-  const step = m.length > 1 ? (m.at(-1).t - m[0].t) / (m.length - 1) : 1, w = Math.max(1, Math.min(4, Math.round(.09 / step)));
+export function cleanMotion(m, rough) {
+  const step = m.length > 1 ? (m.at(-1).t - m[0].t) / (m.length - 1) : 1; if (rough) m = bridge(m, rough, step);
+  const w = Math.max(1, Math.min(4, Math.round(.09 / step)));
   const v = Object.fromEntries(['roll', 'pitch', 'yaw', 'zoom'].map(k => [k, m.map(s => s.conf > .25 ? s[k] : 0)]));
   return m.map((s, i) => ({ ...s, ...Object.fromEntries(Object.entries(v).map(([k, a]) => {
     const near = a.slice(Math.max(0, i - w), i + w + 1).sort((x, y) => x - y);
