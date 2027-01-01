@@ -2,7 +2,7 @@
 const FolderClean = (() => {
   if (window.webVersion) return { open() {} }; // browsers cannot write into a folder
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k.filter(Boolean)); return e; }, fail = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  const { MODELS, LEVEL } = CleanUI, time = s => s < 60 ? `${Math.max(5, Math.ceil(s / 5) * 5)} s` : s < 3570 ? `${Math.max(1, Math.round(s / 60))} min` : `${(s / 3600).toFixed(1)} h`, length = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const { MODELS, label } = CleanUI, time = s => s < 60 ? `${Math.max(5, Math.ceil(s / 5) * 5)} s` : s < 3570 ? `${Math.max(1, Math.round(s / 60))} min` : `${(s / 3600).toFixed(1)} h`, length = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let d = null, dir = '', place = '', looking = false, files = [], model = localStorage.getItem('folderModel') || 'lux', job = null, count = 0, asking = 0;
   const chosen = () => files.filter(f => f.on && f.dur);
   async function open() { const got = await ipc.invoke('folder-pick'); if (got) await show(got); }
@@ -40,7 +40,7 @@ const FolderClean = (() => {
     const busy_ = !!job, over = !busy_ && files.some(f => f.state === 'done');
     d.replaceChildren(el('div', { className: 'rest' }, el('h2', { textContent: 'Clean a DVR folder' }), el('p', { className: 'hint', title: place, textContent: `The clean copies go into the folder "${place.split(/[\\/]/).pop()}" beside it. Your original files stay as they are.` }),
       el('div', { className: 'where' }, el('span', { textContent: dir, title: dir }), el('button', { textContent: 'Other folder', disabled: busy_, onclick: () => open() })),
-      el('div', { className: 'models', role: 'group', ariaLabel: 'Model selection' }, ...Object.keys(MODELS).map(m => el('button', { ariaPressed: String(m === model), disabled: busy_, onclick: async () => { model = m; localStorage.setItem('folderModel', m); shown(); quiet(); await marks(); draw(); estimate(); } }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
+      el('div', { className: 'models', role: 'group', ariaLabel: 'Model selection' }, ...Object.keys(MODELS).map(m => el('button', { ariaPressed: String(m === model), disabled: busy_, onclick: async () => { model = m; localStorage.setItem('folderModel', m); shown(); quiet(); await marks(); draw(); estimate(); } }, ...label(m)))),
       el('div', { className: 'files' }, ...(files.length ? files.map(f => (row(f), f.el)) : [el('p', { className: 'hint', textContent: error || 'No videos in this folder.' })])),
       picture && el('img', { src: picture, alt: 'Before / after', onclick: () => ipc.invoke('folder-show', dir) })), el('div', { className: 'pill', hidden: !busy_ }, el('i'), el('b', { textContent: '0%' })), el('p', { className: 'time', role: 'status' }),
       el('div', { className: 'buttons' }, over && el('button', { textContent: 'Show in folder', onclick: () => ipc.invoke('folder-show', dir) }), el('button', { textContent: busy_ ? 'Cancel' : 'Close', onclick: () => busy_ ? stop() : close() }), !busy_ && el('button', { className: 'primary', onclick: run })));

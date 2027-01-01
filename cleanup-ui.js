@@ -4,7 +4,12 @@
 window.CleanUI = (() => {
   const el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
   const parts = new WeakMap(), jobs = new Map(), checked = new Set(); let from = null, count = 0, compare = true, against = '', split = .5; // against: the model to compare with, or '' for the original
-  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.1' }, LEVEL = { lux: 'Low', miko: 'Medium', soren: 'Super' };
+  const MODELS = { lux: 'Lux', miko: 'Miko', soren: 'Soren 1.1' }, LEVEL = { lux: 'Weakest', miko: 'Medium', soren: 'Strongest' };
+  // From 1 to 3. Lux and Miko are the same network, trained differently: they take equally long.
+  const METERS = { Quality: { lux: 1, miko: 2, soren: 3 }, 'PC usage': { lux: 1, miko: 1, soren: 3 }, Time: { lux: 1, miko: 1, soren: 3 } };
+  /** What a button for a model says: its name, how good it is and what that costs. */
+  const label = m => [el('b', { textContent: MODELS[m] }), el('small', { textContent: LEVEL[m] }), ...Object.entries(METERS).map(([name, v]) => {
+    const dots = el('i', { className: name === 'Quality' ? 'meter good' : 'meter', role: 'img', ariaLabel: `${v[m]}/3` }, ...[1, 2, 3].map(n => el('i', { className: n <= v[m] ? 'on' : '' }))); return el('span', { className: 'rate' }, el('small', { textContent: name }), dots); })];
   const wish = new WeakMap(), model = c => wish.get(c) ?? c.clean?.model ?? 'lux', fits = c => c.clean && c.clean.model === model(c);
   /** Projects from before 2.3 knew two models, by the name of what they do. */
   const named = ({ specks, other, ...s }) => ({ ...s, model: specks ? 'miko' : 'lux', others: other ? { [specks ? 'lux' : 'miko']: other } : {} });
@@ -225,7 +230,7 @@ window.CleanUI = (() => {
     };
     const ids = Object.keys(MODELS), browser = window.webVersion && !window.Android; // Soren is left to the downloaded apps
     out.push(el('div', { className: 'strength' }, el('b', { textContent: 'Model selection' }), el('input', { type: 'range', min: 0, max: 2, step: 1, value: ids.indexOf(now), ariaLabel: 'Model selection', ariaValueText: MODELS[now], onchange: e => { e.target.value = Math.min(e.target.value, browser ? 1 : 2); ids[e.target.value] === now || change(ids[e.target.value]); } }),
-      ...ids.map(m => el('button', { ariaPressed: String(m === now), disabled: browser && m === 'soren', onclick: () => m === now || change(m) }, MODELS[m], el('small', { textContent: LEVEL[m] })))),
+      ...ids.map(m => el('button', { ariaPressed: String(m === now), disabled: browser && m === 'soren', onclick: () => m === now || change(m) }, ...label(m)))),
       ...(now === 'lux' ? [el('p', { className: 'hint', textContent: 'The lightest and weakest model. It keeps the picture natural, but black and white specks can stay.' })] : []));
     if (now === 'soren') out.push(el('p', { className: 'hint', textContent: 'The newest and best model. It also repairs badly damaged spots with the pictures before and after. It takes the longest.' }));
     if (browser) out.push(el('p', { className: 'hint', textContent: 'Soren 1.1 only works in the downloaded version.' }),
@@ -257,5 +262,5 @@ window.CleanUI = (() => {
   }
   const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) j.stop(); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
-  return { MODELS, LEVEL, tick, seeking, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
+  return { MODELS, label, tick, seeking, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
 })();
