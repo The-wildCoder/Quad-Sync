@@ -58,6 +58,7 @@ Both run entirely on the device and have the features of the desktop app. Projec
 are kept in the app's own storage on the phone; nothing is uploaded. They need iOS 17 or Android 10 or newer.
 On an iPhone, add the page to the Home Screen, so Safari does not clear the storage. Analyzing and exporting take
 longer than on a computer. Cleanup needs a browser that can use the graphics chip (WebGPU); without it, it is not practical.
+The website counts its visits per day, without cookies and without storing IP addresses. The apps count nothing.
 
 ## Quick start
 

@@ -19,7 +19,7 @@ run('javac', ['--release', '17', '-Xlint:-options', '-classpath', jar, '-d', pat
 const classes = fs.readdirSync(path.join(out, 'classes/at/quadsync/app')).map(f => path.join(out, 'classes/at/quadsync/app', f));
 run('java', ['-cp', path.join(tools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '29', '--lib', jar, '--output', path.join(out, 'dex'), ...classes]);
 // aapt2 on Windows writes subfolders of assets with backslashes, so the web files go in with jar.
-fs.cpSync(path.join(root, 'web-upload'), path.join(out, 'dex', 'assets'), { recursive: true });
+fs.cpSync(path.join(root, 'web-upload'), path.join(out, 'dex', 'assets'), { recursive: true, filter: f => path.basename(f) !== 'traffic' });
 run('jar', ['uf', path.join(out, 'unsigned.apk'), '-C', path.join(out, 'dex'), 'classes.dex', '-C', path.join(out, 'dex'), 'assets']);
 run(exe('zipalign'), ['-f', '-p', '4', path.join(out, 'unsigned.apk'), path.join(out, 'aligned.apk')]);
 const apk = path.join(root, 'dist', `Quad-Sync-${version}-android.apk`);

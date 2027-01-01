@@ -320,5 +320,6 @@ if (!window.require) (() => {
     addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     ready.then(sweep).catch(() => {});
     window.Android?.checkUpdate?.();
+    if (!window.Android && /(^|\.)quadsync\.space$/.test(location.hostname)) navigator.sendBeacon?.('traffic/hit.php', document.referrer); // counts the visit, without cookies
   });
 })();

@@ -27,6 +27,7 @@ for (const f of FLIGHT) fs.writeFileSync(`${OUT}/flight/${f.replace('.mjs', '.js
 // Browsers ask again before using a stored copy, so an update never mixes old and new files.
 // The two policies let the cleanup use several processor cores where a browser has no WebGPU (Safari before 26). They forbid files from other sites.
 fs.writeFileSync(`${OUT}/.htaccess`, '<FilesMatch "\\.(html|js|json|webmanifest)$">\n  Header set Cache-Control "no-cache"\n</FilesMatch>\nHeader set Cross-Origin-Opener-Policy "same-origin"\nHeader set Cross-Origin-Embedder-Policy "require-corp"\n');
+fs.cpSync('web/traffic', `${OUT}/traffic`, { recursive: true }); // counts visits on quadsync.space, see web/traffic/hit.php
 // Every script of the page must be in the list.
 for (const [, f] of fs.readFileSync('src/index.html', 'utf8').matchAll(/<script src="([^"]+)"/g)) if (!FILES.includes(f)) throw new Error(`build-web.js does not list ${f}`);
 // A new address for every build: a browser never pairs a stored old script with the new page.
