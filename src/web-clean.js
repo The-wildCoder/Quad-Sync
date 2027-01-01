@@ -152,7 +152,7 @@ const WebClean = (() => {
   /* ---------- stick overlay ---------- */
   const flights = queue();
   async function sticks(id, p) {
-    const known = `seen-sticks1/${p}`, old = await Web.recall(known);
+    const known = `seen-sticks2/${p}`, old = await Web.recall(known);
     if (old) return old;
     return flights(id, async job => {
       const i = await look(p), w = new Worker('flight/host.js', { type: 'module' }); let source = null;

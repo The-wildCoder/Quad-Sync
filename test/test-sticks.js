@@ -21,5 +21,11 @@ const near = (a, b, e, what) => assert(Math.abs(a - b) < e, `${what}: ${a} inste
   const [l] = Sponsor.plan([it], 2, 30, 1920, 1080, (_, t) => t < 1 ? [0, 0, 0, 0] : t < 1.5 ? [0, .5, 0, 0] : null);
   assert.deepStrictEqual(l.runs.map(r => r.count), [30, 15], 'one picture per stick position, none after the end'); assert.strictEqual(l.to, 45);
   assert.strictEqual(require('fs').readFileSync(require.resolve('../src/flight/glyphs.json'), 'utf8'), require('../scripts/osd-patterns')(), 'glyphs.json is not what scripts/osd-patterns.js draws');
+  { // breakup: torn pictures and impossible jumps are left out and bridged, a real roll stays
+    const { cleanMotion } = await import('../src/flight/motion.mjs'), m = Array.from({ length: 150 }, (_, i) => ({ t: i / 30, roll: i >= 100 && i < 112 ? 800 : 0, pitch: i < 60 ? 100 : 200, yaw: 0, zoom: 0, shift: .01, conf: 1 })), rough = m.map(() => Array(24).fill(6));
+    for (let i = 50; i < 70; i++) { rough[i][3] = rough[i][4] = 40; Object.assign(m[i], { roll: i % 2 ? 1500 : -1200, pitch: -900, yaw: i % 3 ? 1700 : -300 }); } Object.assign(m[130], { roll: -1500, yaw: 1500 });
+    const c = cleanMotion(m, rough); assert(c.slice(0, 95).every(x => Math.abs(x.roll) < 1 && Math.abs(x.yaw) < 1 && x.pitch >= 99 && x.pitch <= 201), 'breakup moves the sticks'); assert(c[60].pitch > 120 && c[60].pitch < 180, 'from one average to the other');
+    assert(c.slice(102, 110).every(x => x.roll === 800), 'a roll stays'); assert(Math.abs(c[130].roll) < 1, 'a single jump'); assert.strictEqual(c.length, m.length);
+  }
   console.log('sticks ok');
 })().catch(e => { console.error(e); process.exit(1); });

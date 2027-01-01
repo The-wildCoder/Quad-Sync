@@ -20,7 +20,7 @@ const work = (id, data, report) => new Promise((ok, no) => {
 ipcMain.handle('flight-cancel', (_, id) => { dropped.add(id); if (active?.id === id) active.host.kill(); });
 app.on('will-quit', () => active?.host.kill());
 ipcMain.handle('sticks', async (ev, id, video) => {
-  const s = fs.statSync(video), out = path.join(folder(), `${createHash('sha1').update(`${path.resolve(video)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16)}-sticks1.json`);
+  const s = fs.statSync(video), out = path.join(folder(), `${createHash('sha1').update(`${path.resolve(video)}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16)}-sticks2.json`);
   fs.mkdirSync(folder(), { recursive: true });
   try { const d = JSON.parse(fs.readFileSync(out, 'utf8')), t = new Date(); fs.utimesSync(out, t, t); return d; } catch {} // not there yet, or damaged
   const job = line.then(() => work(id, { video, out }, m => ev.sender.isDestroyed() || ev.sender.send('flight-progress', id, m)));

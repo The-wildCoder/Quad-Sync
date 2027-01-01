@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.15
+
+- Sticks calculated from a goggle recording stay calm during breakup: disturbed pictures are found and left out, and the average of the good ones before and after takes their place.
+
 ## 2.4.14
 
 - Forgot to rename Lux and Miko to 1.1. Their changes are already in 2.4.13: they are faster. The networks themselves are the same as in 1.0.
