@@ -235,7 +235,7 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 #view.near{overflow:hidden;touch-action:none}#view.hand #stage *{cursor:grab}
 @media(max-width:1050px){header strong,#version{display:none}}
 </style>
-<script src="settings.js?v=5cb5ab3c"></script>
+<script src="settings.js?v=a0ee0eea"></script>
 <header>
 <button id="home" title="Start menu"><img src="icon.png" alt="" width="26" height="26"><strong>Quad Sync</strong><small id="version" data-version></small></button><button class="update" hidden></button>
 <button id="auto">Sync videos</button>
@@ -270,16 +270,16 @@ main:fullscreen{background:#000}main:fullscreen :is(#shape,#near){display:none}m
 <div id="muteNote" class="hint" role="alert" hidden><p>All your videos are muted, so the finished video has no sound.</p><button id="unmute">Turn the sound on</button></div>
 <p id="cleanNote" class="hint" role="alert" hidden>A part of this video is not cleaned yet.</p>
 <div class="buttons"><button data-close>Cancel</button><button id="export">Export</button></div></dialog>
-<script src="mp4audio.js?v=5cb5ab3c"></script>
-<script src="web.js?v=5cb5ab3c"></script>
-<script src="web-media.js?v=5cb5ab3c"></script>
-<script src="web-export.js?v=5cb5ab3c"></script>
-<script src="edit.js?v=5cb5ab3c"></script>
-<script src="core.js?v=5cb5ab3c"></script>
-<script src="motion.js?v=5cb5ab3c"></script>
-<script src="sync.js?v=5cb5ab3c"></script>
-<script src="sponsor.js?v=5cb5ab3c"></script>
-<script src="sticks.js?v=5cb5ab3c"></script>
+<script src="mp4audio.js?v=a0ee0eea"></script>
+<script src="web.js?v=a0ee0eea"></script>
+<script src="web-media.js?v=a0ee0eea"></script>
+<script src="web-export.js?v=a0ee0eea"></script>
+<script src="edit.js?v=a0ee0eea"></script>
+<script src="core.js?v=a0ee0eea"></script>
+<script src="motion.js?v=a0ee0eea"></script>
+<script src="sync.js?v=a0ee0eea"></script>
+<script src="sponsor.js?v=a0ee0eea"></script>
+<script src="sticks.js?v=a0ee0eea"></script>
 <script>
 const { ipcRenderer: ipc, webUtils } = require('electron'), { pathToFileURL } = require('url');
 const $ = s => document.querySelector(s), ctx = new AudioContext();
@@ -841,22 +841,22 @@ ondrop = e => {
   if (videos.length) guard(() => bring(videos));
 };
 </script>
-<script src="sticks-ui.js?v=5cb5ab3c"></script>
-<script src="cleanup-ui.js?v=5cb5ab3c"></script>
-<script src="sponsor-ui.js?v=5cb5ab3c"></script>
-<script src="music.js?v=5cb5ab3c"></script>
-<script src="timeline.js?v=5cb5ab3c"></script>
-<script src="menu.js?v=5cb5ab3c"></script>
-<script src="finder.js?v=5cb5ab3c"></script>
-<script src="info.js?v=5cb5ab3c"></script>
-<script src="presets.js?v=5cb5ab3c"></script>
-<script src="magnify.js?v=5cb5ab3c"></script>
-<script src="layout-menu.js?v=5cb5ab3c"></script>
-<script src="layout-editor.js?v=5cb5ab3c"></script>
-<script src="editor.js?v=5cb5ab3c"></script>
-<script src="projects.js?v=5cb5ab3c"></script>
-<script src="folder-ui.js?v=5cb5ab3c"></script>
+<script src="sticks-ui.js?v=a0ee0eea"></script>
+<script src="cleanup-ui.js?v=a0ee0eea"></script>
+<script src="sponsor-ui.js?v=a0ee0eea"></script>
+<script src="music.js?v=a0ee0eea"></script>
+<script src="timeline.js?v=a0ee0eea"></script>
+<script src="menu.js?v=a0ee0eea"></script>
+<script src="finder.js?v=a0ee0eea"></script>
+<script src="info.js?v=a0ee0eea"></script>
+<script src="presets.js?v=a0ee0eea"></script>
+<script src="magnify.js?v=a0ee0eea"></script>
+<script src="layout-menu.js?v=a0ee0eea"></script>
+<script src="layout-editor.js?v=a0ee0eea"></script>
+<script src="editor.js?v=a0ee0eea"></script>
+<script src="projects.js?v=a0ee0eea"></script>
+<script src="folder-ui.js?v=a0ee0eea"></script>
 <script>
 Panes.open('media'); timeline(); requestAnimationFrame(tick);
 </script>
-<script src="i18n.js?v=5cb5ab3c"></script>
+<script src="i18n.js?v=a0ee0eea"></script>
