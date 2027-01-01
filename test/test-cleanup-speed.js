@@ -19,7 +19,7 @@ const run = async (speeds, { most = 3, odd = [], memory = {} } = {}) => {
     let t = 0; const d = watchdog(3, 20, () => t); t = 15; d.seen(0); d.seen(1); assert(!d.stuck()); t = 21; assert(d.stuck()); d.seen(2, true); assert(!d.stuck()); t = 50; d.seen(0, true); assert(d.stuck()); d.seen(1, true); t = 99; assert(!d.stuck());
     t = 0; const slow = watchdog(2, 20, () => t); t = 60; assert(!slow.stuck()); const one = watchdog(1, 20, () => t); t = 200; assert(!one.stuck());
   }
-  { // the picture size gets into the network, and nothing else changes
+  if (process.platform !== 'darwin' || process.arch !== 'x64') { // the picture size gets into the network, and nothing else changes (ONNX Runtime has no build for Intel Macs)
     const { sized } = await import('../src/cleanup/graph.mjs'), ort = require('onnxruntime-node'), fs = require('fs'), dir = require('path').join(__dirname, '../src/cleanup'), W = 64;
     const file = fs.readFileSync(dir + '/repair.onnx'), five = () => new ort.Tensor('uint8', Uint8Array.from({ length: 5 * W * W * 3 }, (_, i) => i * 7 % 251), [5, W, W, 3]), input = () => ({ was: five(), now: five(), dead: new ort.Tensor('uint8', new Uint8Array(5), [5]) });
     const run = async f => (await (await ort.InferenceSession.create(f)).run(input())).clean.data; assert.deepStrictEqual(await run(sized(file, { h: W, w: W })), await run(file));
