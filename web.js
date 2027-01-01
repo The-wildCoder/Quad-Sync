@@ -295,7 +295,7 @@ if (!window.require) (() => {
     fs, path, zlib, os: { tmpdir: () => '/tmp' }, '../package.json': { version: '2.4.14' } // filled in by build-web.js
   };
   window.require = name => modules[name] || {};
-  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'a0ee0eea', recall, remember, visible, alive, sleeps: () => sleeps };
+  window.Web = { files, load, register, keep, handlers, fs, cjs, build: 'babbd7ff', recall, remember, visible, alive, sleeps: () => sleeps };
 
   addEventListener('load', () => {
     modules.electron.webFrame.setZoomFactor(+Settings.size);
@@ -320,5 +320,6 @@ if (!window.require) (() => {
     addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     ready.then(sweep).catch(() => {});
     window.Android?.checkUpdate?.();
+    if (!window.Android && /(^|\.)quadsync\.space$/.test(location.hostname)) navigator.sendBeacon?.('traffic/hit.php', document.referrer); // counts the visit, without cookies
   });
 })();
