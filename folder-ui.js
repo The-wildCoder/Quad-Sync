@@ -61,7 +61,8 @@ const FolderClean = (() => {
   async function run() {
     const list = chosen(); if (!list.length || busy) return; quiet(); busy = true; job = { off: false, id: '', left: Edit.remaining() };
     const all = list.reduce((a, f) => a + f.dur, 0); let ready = 0, good = 0; for (const f of list) { f.state = 'wait'; f.error = ''; f.share = 0; } draw();
-    const step = f => { row(f); const p = (ready + f.dur * f.share) / all, s = p ? job.left(p, performance.now()) : null; d.style.setProperty('--p', p); d.querySelector('.pill b').textContent = `${Math.floor(p * 100)}%`; d.querySelector('.time').textContent = s === null ? 'Getting ready…' : `About ${time(s)} left`; };
+    const wait = waitPill(t => { d.querySelector('.pill').classList.add('waits'); d.querySelector('.time').textContent = t; }); stage = wait.stage;
+    const step = f => { row(f); if (!(ready + f.share > 0)) return; wait.end(); d.querySelector('.pill').classList.remove('waits'); const p = (ready + f.dur * f.share) / all, s = p ? job.left(p, performance.now()) : null; d.style.setProperty('--p', p); d.querySelector('.pill b').textContent = `${Math.floor(p * 100)}%`; d.querySelector('.time').textContent = s === null ? 'Getting ready…' : `About ${time(s)} left`; };
     ipc.invoke('folder-awake', true);
     try {
       for (const f of list) {
@@ -71,10 +72,10 @@ const FolderClean = (() => {
         catch (e) { f.share = 0; f.state = ''; if (!/Cancelled\./.test(e.message)) { f.error = fail(e); f.state = 'error'; } } // one bad video does not stop the others
         ready += f.dur; row(f);
       }
-    } finally { ipc.invoke('folder-awake', false); for (const f of list) if (f.state === 'wait') f.state = ''; if (good) await compare().catch(console.warn); busy = false; job = report = null; draw(); }
+    } finally { wait.end(); stage = null; d.querySelector('.pill').classList.remove('waits'); ipc.invoke('folder-awake', false); for (const f of list) if (f.state === 'wait') f.state = ''; if (good) await compare().catch(console.warn); busy = false; job = report = null; draw(); }
     d.querySelector('.time').textContent = good === list.length ? 'Your videos are clean!' : `${good} of ${list.length} videos are clean.`; if (good) new Audio('done.ogg').play().catch(() => {});
   }
-  let now = null, report = null; ipc.on('cleanup-progress', (_, id, v) => { if (job?.id === id) report?.(v); });
+  let now = null, report = null, stage = null; ipc.on('cleanup-stage', (_, id, s) => { if (job?.id === id) stage?.(s); }); ipc.on('cleanup-progress', (_, id, v) => { if (job?.id === id) report?.(v); });
   $('#startFolder').hidden = false; $('#startFolder').onclick = () => open();
   return { open, show };
 })();

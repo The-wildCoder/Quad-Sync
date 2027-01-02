@@ -172,7 +172,8 @@ window.CleanUI = (() => {
     const job = { id: '', share: 0, left: Edit.remaining(), box: null, off: false, done: 0, len: 0 }, all = sum(list_); jobs.set(c, job); playing = false;
     job.stop = () => { job.off = true; ipc.invoke('cleanup-cancel', job.id); };
     const words = s => s === null ? 'Getting ready…' : s < 60 ? `About ${Math.ceil(s / 5) * 5} seconds left` : `About ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} min left`;
-    job.step = part_ => { const v = (job.done + part_ * job.len) / all; job.share = v; job.note = words(v ? job.left(v, performance.now()) : null); job.box?.step(v, job.note); const bar = $('#pane .cleaning'); if (bar && current() === c) show(bar, job); };
+    job.wait = waitPill(t => { job.note = t; const bar = $('#pane .cleaning'); if (job.box) { job.box.d.querySelector('.pill').classList.add('waits'); job.box.step(0, t); } if (bar && current() === c) show(bar, job); });
+    job.step = part_ => { if (part_ > 0 && job.wait) { job.wait.end(); job.wait = null; job.box?.d.querySelector('.pill').classList.remove('waits'); } const v = (job.done + part_ * job.len) / all; job.share = v; job.note = words(v ? job.left(v, performance.now()) : null); job.box?.step(v, job.note); const bar = $('#pane .cleaning'); if (bar && current() === c) show(bar, job); };
     if (large) job.box = bigProgress('Cleaning up the video', [c], { 'Continue in the background': () => { job.box.close(); job.box = null; Panes.refresh(); }, Cancel: () => job.stop() });
     Panes.refresh();
     try {
@@ -182,10 +183,10 @@ window.CleanUI = (() => {
         const made = await ipc.invoke('cleanup', job.id, c.path, a, b, kind); checked.add(made.path); job.done += b - a;
         if (clips.includes(c)) { add(c, made, kind); if (parts.has(c)) parts.get(c).src = parts.get(c).under.src = null; timeline(); } // the player may have failed on the missing file
       }
-      jobs.delete(c); times.clear();
+      job.wait?.end(); jobs.delete(c); times.clear();
       if (job.box) await job.box.done('Your video is clean!'); else say(`${c.name} is clean.`);
       if (large && clips.includes(c)) choose(c); // not when a file is only made again
-    } catch (e) { jobs.delete(c); job.box?.close(); if (!/Cancelled\./.test(e.message)) say(`${c.name}: ${fail(e)}`, true); }
+    } catch (e) { job.wait?.end(); jobs.delete(c); job.box?.close(); if (!/Cancelled\./.test(e.message)) say(`${c.name}: ${fail(e)}`, true); }
     Panes.refresh();
   }
   /** Puts a new clean stretch beside those of the same model; stretches it holds anyway go. */
@@ -212,7 +213,7 @@ window.CleanUI = (() => {
     } catch (e) { say(`${c.name}: ${fail(e)}`, true); }
     Panes.refresh();
   }
-  function show(bar, job) { bar.style.setProperty('--p', job.share); bar.querySelector('b').textContent = `${Math.floor(job.share * 100)}%`; bar.note.textContent = job.note || 'Getting ready…'; }
+  function show(bar, job) { bar.classList.toggle('waits', !!job.wait); bar.style.setProperty('--p', job.share); bar.querySelector('b').textContent = `${Math.floor(job.share * 100)}%`; bar.note.textContent = job.note || 'Getting ready…'; }
   function pane() {
     const c = current(), out = [el('p', { className: 'hint', textContent: 'Removes lines, noise and wrong colours from analog recordings with machine learning. Your original file stays as it is.' })];
     if (!c) return [...out, el('button', { className: 'primary', textContent: 'Clean up video', disabled: true })];
@@ -262,5 +263,6 @@ window.CleanUI = (() => {
   }
   const rebuild = cards; cards = () => { for (const c of clips) c.clean = c.clean && !c.clean.model ? named(c.clean) : c.clean ?? null; rebuild(); clips.forEach(check); for (const [c, j] of jobs) if (!clips.includes(c)) j.stop(); };
   ipc.on('cleanup-progress', (_, id, v) => { for (const j of jobs.values()) if (j.id === id) j.step(v); });
+  ipc.on('cleanup-stage', (_, id, s) => { for (const j of jobs.values()) if (j.id === id) j.wait?.stage(s); });
   return { MODELS, label, tick, seeking, picture, pane, ready, choose, colorize, LOOKS, lookOf, shown: c => parts.get(c)?.pair.shown };
 })();
