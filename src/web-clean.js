@@ -93,6 +93,7 @@ const WebClean = (() => {
     throw new Error('This device cannot save the clean video.');
   }
   const run = (id, p, from, to, model) => work(id, async job => {
+    Web.handlers['cleanup-stage']?.(null, id, 'load');
     const i = await look(p), start = Math.floor(from * i.fps + 1e-6), end = Math.min(i.count, Math.ceil(to * i.fps - 1e-6)), path = `clean${{ lux: '', miko: '-specks', soren: '-soren' }[model]}1/${start}-${end}/${p}`, made = { path, from: start / i.fps, to: end / i.fps };
     if (end <= start) throw new Error('This video cannot be read.');
     if (await Web.load(path).then(() => true, () => false)) return made;

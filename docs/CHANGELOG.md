@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.17
+
+- The cleanup no longer stands at 0% for half a minute. Short videos start at once, and while something is loaded or tested, the bar moves and says what is going on.
+- The test that finds the fastest way to clean runs by itself in the background, once after the installation and after every update.
+
 ## 2.4.16
 
 - New in the sidebar: Lens. It straightens the bent edges of wide-angle FPV cameras, in the preview and in the export.
